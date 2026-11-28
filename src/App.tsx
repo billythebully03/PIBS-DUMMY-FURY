@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { startGame } from "./game/engine";
+import { drawMenuBust, startGame } from "./game/engine";
 import SpawnMenu from "./GUI/SpawnMenu";
 
 export default function App() {
@@ -24,6 +24,7 @@ export default function App() {
     <section id="game" aria-label="Песочница Dummy Fury">
       <canvas id="gameCv" aria-label="Игровая арена" />
       <SpawnMenu
+        renderBust={drawMenuBust}
         onPick={(skin) => api.current?.selectSkin(skin)}
         onOpenChange={(open) => api.current?.setMenuOpen(open)}
         onAction={(action) => api.current?.[action]()}
