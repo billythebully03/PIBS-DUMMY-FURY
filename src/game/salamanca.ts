@@ -3,7 +3,6 @@
 // ally ownership live in the engine; these functions only paint actual state.
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const mix = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t);
 function poly(g, color, points) {
   g.fillStyle = color; g.beginPath(); g.moveTo(points[0], points[1]);
@@ -64,101 +63,110 @@ export function drawDroppedAxe(g, b) {
   g.save(); g.translate(b.x, b.y); g.rotate(b.ang); if (b.flip < 0) g.scale(1, -1);
   g.translate(-38, 0); drawAxeShape(g, b.blood || 0); g.restore();
 }
-function tumbleweed(g, x, y, radius, turn) {
-  g.save(); g.translate(x, y); g.rotate(turn); g.strokeStyle = '#8b6938'; g.lineWidth = 2;
-  g.beginPath(); g.arc(0, 0, radius, 0, TAU); g.stroke();
-  for (let i = 0; i < 7; i++) {
-    const a = i * TAU / 7; line(g, i % 2 ? '#a07b41' : '#6f542e', 1.5,
-      Math.cos(a) * radius, Math.sin(a) * radius,
-      Math.cos(a + 2) * radius * .25, Math.sin(a + 2) * radius * .25,
-      Math.cos(a + 3.1) * radius * .85, Math.sin(a + 3.1) * radius * .85);
+// These are local, pixel-sized game assets.  They are deliberately rendered
+// nearest-neighbour rather than stretched as smooth CSS/gradient artwork.
+const desert = new Image();
+desert.src = '/scene/salamanca-desert.png';
+const sedan = new Image();
+sedan.src = '/scene/salamanca-car.png';
+export const CAR_LENGTH = 540;
+export const CAR_HEIGHT = 166;
+export const CAR_HALF = CAR_LENGTH / 2;
+
+export function drawFamilyDesert(g, W, H, special) {
+  g.save(); g.imageSmoothingEnabled = false;
+  if (desert.complete && desert.naturalWidth) {
+    // A very gentle parallax/dolly makes the cutaway a shot, not a static page.
+    const t = clamp(special.t / 2.2, 0, 1);
+    const scale = Math.max(W / desert.naturalWidth, H / desert.naturalHeight) * (1.045 + .025 * ease(t));
+    const width = desert.naturalWidth * scale, height = desert.naturalHeight * scale;
+    const drift = (t - .5) * Math.min(15, Math.max(0, width - W) * .18);
+    g.drawImage(desert, (W - width) / 2 + drift, (H - height) / 2, width, height);
+  } else {
+    // Local asset loading fallback: muted bands keep the shot legible, never a
+    // smooth gradient or a pair of flat geometric character illustrations.
+    g.fillStyle = '#aa7447'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#7e5e45'; g.fillRect(0, H * .48, W, H * .15);
+    g.fillStyle = '#735638'; g.fillRect(0, H * .63, W, H * .37);
   }
+  g.fillStyle = 'rgba(25,14,8,.12)'; g.fillRect(0, 0, W, H);
   g.restore();
 }
-function desertTwin(g, x, y, scale, portrait, jacket, shirt, caller, hasAxe, time, phase) {
-  const breath = Math.sin(time * 2.1 + phase);
-  g.save(); g.translate(x, y + breath * scale * 1.2); g.scale(scale, scale); g.rotate(breath * .006);
-  // Jacket and shirt are drawn to the waist, as in the supplied close-up.
-  poly(g, '#111214', [-82,0,-56,-18,-29,-26,29,-26,56,-18,82,0,96,150,-96,150]);
-  poly(g, jacket, [-75,2,-49,-16,-27,-22,-20,150,-91,150]);
-  poly(g, jacket, [75,2,49,-16,27,-22,20,150,91,150]);
-  poly(g, shirt, [-30,-24,0,5,30,-24,18,150,-18,150]);
-  poly(g, '#1c2022', [-28,-23,-9,16,-26,49,-48,-13]);
-  poly(g, '#1c2022', [28,-23,9,16,26,49,48,-13]);
-  line(g, '#a6a5a0', 2, -45, -12, -26, 43, -18, 150);
-  line(g, '#a6a5a0', 2, 45, -12, 26, 43, 18, 150);
-  g.fillStyle = '#17191a'; g.fillRect(-5, 47, 10, 4); g.fillRect(-5, 87, 10, 4);
-  // The user-provided matching portrait, with a neutral shape until loaded.
-  if (portrait?.complete && portrait.naturalWidth) g.drawImage(portrait, -43, -155, 86, 132);
-  else { g.fillStyle = '#a77b59'; g.fillRect(-39, -143, 78, 118); }
-  const hand='#b7815e';
-  if (caller) {
-    const lift = ease(clamp(time / .65, 0, 1));
-    const ex = mix(67, 72, lift), ey = mix(65, -48, lift);
-    const wx = mix(48, 51, lift), wy = mix(105, -86, lift);
-    line(g, '#171a1c', 29, 59, 4, ex, ey, wx, wy);
-    line(g, jacket, 22, 59, 4, ex, ey, wx, wy);
-    g.fillStyle = hand; g.fillRect(wx - 8, wy - 13, 19, 17);
-    drawPhone(g, wx - 5, wy - 16, 1, 1.4);
-  } else {
-    line(g, '#171a1c', 30, 59, 5, 67, 65, 48, 105);
-    line(g, jacket, 22, 59, 5, 67, 65, 48, 105);
-    g.fillStyle = hand; g.fillRect(38, 99, 18, 17);
+
+// A rotating metal rim overlays the fixed tire in the sprite; the angle is
+// driven by the real travel distance instead of a decorative timer.
+function sedanRim(g, x, y, angle) {
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#171c20'; g.beginPath(); g.arc(0, 0, 22, 0, TAU); g.fill();
+  g.strokeStyle = '#7b8588'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 20, 0, TAU); g.stroke();
+  g.rotate(angle);
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8;
+    line(g, i % 2 ? '#98a2a1' : '#c4ccca', 4, Math.cos(a) * 5, Math.sin(a) * 5, Math.cos(a) * 18, Math.sin(a) * 18);
   }
-  if (hasAxe) {
-    g.save(); g.translate(-54, 100); g.rotate(-1.17); g.scale(1.15, 1.15); drawAxeShape(g, 0); g.restore();
-    g.fillStyle = hand; g.fillRect(-64, 87, 18, 17);
-  } else {
-    line(g, '#171a1c', 30, -59, 5, -67, 67, -49, 105);
-    line(g, jacket, 22, -59, 5, -67, 67, -49, 105);
-    g.fillStyle = hand; g.fillRect(-58, 99, 18, 17);
-  }
+  g.fillStyle = '#cdd2ca'; g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fill();
+  g.fillStyle = '#414b4d'; g.beginPath(); g.arc(0, 0, 2.5, 0, TAU); g.fill();
   g.restore();
 }
-export function drawFamilyDesert(g, W, H, portrait, special) {
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#ba8752'); sky.addColorStop(.55, '#e5b76f'); sky.addColorStop(1, '#c19353');
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  poly(g, '#c99b60', [0,H*.64,W*.18,H*.52,W*.36,H*.61,W*.56,H*.49,W*.76,H*.62,W,H*.53,W,H,0,H]);
-  poly(g, '#d5ac6d', [0,H*.78,W*.2,H*.69,W*.43,H*.78,W*.69,H*.64,W,H*.74,W,H,0,H]);
-  tumbleweed(g, W*.11, H*.79, 14, special.t*.3);
-  tumbleweed(g, W*.89, H*.76, 9, -special.t*.26);
-  const scale = Math.min(W / 760, H / 430) * 1.08, y=H*.67;
-  desertTwin(g, W*.31, y, scale, portrait, '#a6a8a5', '#882b39', special.caller===0, special.axeIndex===0, special.t, 0);
-  desertTwin(g, W*.69, y, scale, portrait, '#414647', '#216c83', special.caller===1, special.axeIndex===1, special.t, 1.1);
+const DOORS = [
+  { left: 96, right: 171, points: [96,37, 119,7, 169,7, 171,91, 110,91, 107,67] },
+  { left: 171, right: 258, points: [172,7, 215,7, 256,38, 258,91, 172,91] },
+];
+function doorPath(g, points) {
+  g.beginPath(); g.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1]);
+  g.closePath();
+}
+function openedSedanDoor(g, door, openness) {
+  const d = clamp(openness, 0, 1), { left, right, points } = door;
+  g.save(); g.translate(-CAR_HALF, -CAR_HEIGHT);
+  g.scale(CAR_LENGTH / 384, CAR_HEIGHT / 118);
+  // The opening follows the real roof, window and sill rather than painting
+  // a black rectangle across the vehicle. A restrained seat and threshold
+  // give the visible interior depth while the door swings toward the viewer.
+  g.save(); doorPath(g, points); g.clip(); g.globalAlpha = d;
+  g.fillStyle = '#101619'; g.fillRect(left, 4, right - left, 90);
+  // The far-side glass retains the painted reflections and roof contours;
+  // the seat, cushion and sill remain visible below it.
+  g.drawImage(sedan, left, 7, right-left, 32, left, 7, right-left, 32);
+  g.fillStyle = 'rgba(10,18,19,.55)'; g.fillRect(left, 7, right-left, 32);
+  g.fillStyle = '#252d2b'; g.fillRect(left+18, 26, 13, 12);
+  g.fillStyle = '#51544c'; g.fillRect(left+19, 27, 11, 2);
+  poly(g, '#323833', [left+10,76, left+12,48, left+16,37, left+31,37, left+35,46, left+38,76]);
+  poly(g, '#1b2422', [left+14,73, left+15,47, left+18,40, left+29,40, left+32,47, left+34,73]);
+  g.fillStyle = '#4c5149'; g.fillRect(left+13, 46, 2, 23); g.fillRect(left+9, 76, 30, 3);
+  g.fillStyle = '#3a4240'; g.fillRect(left+5, 83, right-left-10, 3);
+  g.restore();
+  // Keep the painted door itself, clipped to its actual profile. The hinge
+  // stays fixed while its visible width narrows in the side-on perspective.
+  g.save(); g.translate(right, 2*d); g.scale(1-.65*d, 1); g.translate(-right, 0);
+  doorPath(g, points); g.clip(); g.drawImage(sedan, 0, 0, 384, 118);
+  g.restore();
+  if (d > .01) {
+    g.save(); g.translate(right, 2*d); g.scale(1-.65*d, 1); g.translate(-right, 0);
+    doorPath(g, points); g.globalAlpha = d; g.strokeStyle = '#6b7473'; g.lineWidth = 1.5; g.stroke();
+    g.restore();
+  }
+  g.restore();
 }
 export function drawMercedes(g, car) {
   g.save(); g.translate(car.x, car.y); g.scale(car.dir, 1);
-  // Wheels sit below a four-door passenger car, about twice a person's height
-  // in length, not a toy or a bus. Windows stay darkly tinted.
-  for (const x of [-116, 113]) {
-    g.fillStyle='#08090a'; g.beginPath(); g.arc(x,-23,25,0,TAU); g.fill();
-    g.fillStyle='#687071'; g.beginPath(); g.arc(x,-23,15,0,TAU); g.fill();
-    g.save();g.translate(x,-23);g.rotate(car.wheelAngle||0);
-    for(let i=0;i<6;i++){const a=i*TAU/6;line(g,'#c1c8c5',2,0,0,Math.cos(a)*12,Math.sin(a)*12);}
-    g.restore();g.fillStyle='#bfc7c5';g.beginPath();g.arc(x,-23,4,0,TAU);g.fill();
-  }
-  poly(g,'#07090a',[-187,-28,-182,-66,-160,-78,-115,-84,-67,-119,46,-124,103,-89,158,-79,183,-64,188,-31,175,-23,143,-24,136,-40,125,-48,101,-48,88,-40,84,-24,-88,-24,-93,-40,-105,-48,-128,-48,-142,-39,-147,-24,-180,-23]);
-  poly(g,'#23292a',[-168,-72,-116,-79,-66,-115,43,-119,96,-87,151,-76,173,-64,167,-54,-162,-54]);
-  poly(g,'#101a1e',[-106,-82,-61,-112,-11,-114,-11,-83]);
-  poly(g,'#101a1e',[-5,-114,40,-115,84,-87,-5,-83]);
-  poly(g,'#34454a',[-99,-84,-58,-109,-45,-110,-79,-84]);
-  poly(g,'#34454a',[9,-111,36,-112,71,-90,49,-91]);
-  line(g,'#727a78',2,-115,-81,95,-81,151,-72);
-  line(g,'#454d4d',2,-10,-81,-10,-28);line(g,'#454d4d',2,84,-80,84,-28);
-  line(g,'#555d5c',2,-161,-48,170,-48);line(g,'#66706d',2,-160,-31,168,-31);
-  g.fillStyle='#aeb6b1';g.fillRect(-63,-62,18,3);g.fillRect(35,-62,18,3);
-  // Headlight, tail lamp, chrome bumper, grille and three-pointed emblem.
-  g.fillStyle='#efdba5';g.fillRect(159,-65,17,9);g.fillStyle='#9a1b1a';g.fillRect(-179,-62,10,10);
-  g.fillStyle='#919c99';g.fillRect(169,-45,14,14);g.fillStyle='#313a3b';g.fillRect(172,-42,9,8);
-  g.strokeStyle='#cbd2ce';g.lineWidth=1.4;g.beginPath();g.arc(176,-38,4,0,TAU);g.stroke();
-  line(g,'#cbd2ce',1,176,-38,176,-42);line(g,'#cbd2ce',1,176,-38,173,-36);line(g,'#cbd2ce',1,176,-38,179,-36);
-  if (car.doors > 0) {
-    const d=clamp(car.doors,0,1);
-    line(g,'#090c0d',7,-80,-77,-80-30*d,-72,-80-40*d,-34);
-    line(g,'#586362',2,-80,-77,-80-30*d,-72,-80-40*d,-34);
-    line(g,'#090c0d',7,54,-77,54+30*d,-72,54+40*d,-34);
-    line(g,'#586362',2,54,-77,54+30*d,-72,54+40*d,-34);
+  g.imageSmoothingEnabled = false;
+  // The sprite is mirrored when driving left, so undo that mirror in local
+  // wheel space: on screen the rotation still follows the real displacement.
+  const angle = (car.wheelAngle || 0) * car.dir;
+  if (sedan.complete && sedan.naturalWidth) {
+    g.drawImage(sedan, -CAR_HALF, -CAR_HEIGHT, CAR_LENGTH, CAR_HEIGHT);
+    sedanRim(g, -157, -37, angle); sedanRim(g, 166, -37, angle);
+    if (car.doors > 0) {
+      for (const door of DOORS) openedSedanDoor(g, door, car.doors);
+    }
+  } else {
+    // A small asset-loading fallback, also rendered on the game's pixel layer.
+    g.fillStyle = '#101417'; g.fillRect(-CAR_HALF, -72, CAR_LENGTH, 50);
+    g.fillRect(-170, -130, 300, 70);
+    g.fillStyle = '#334247'; g.fillRect(-150, -120, 115, 43); g.fillRect(-20, -120, 120, 43);
+    sedanRim(g, -157, -37, angle); sedanRim(g, 166, -37, angle);
   }
   g.restore();
 }

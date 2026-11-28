@@ -58,12 +58,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -101,6 +101,20 @@ function advanceUntil(predicate, maxFrames = 900, dt = 1 / 60) {
 }
 
 function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function assertPhoneOutsideHead(r, aspect, description) {
+  const angle = Math.atan2(r.head.y-r.neck.y, r.head.x-r.neck.x)+Math.PI/2;
+  const width = 44*aspect, co = Math.cos(angle), si = Math.sin(angle);
+  const headLeft = r.head.x-Math.abs(co)*width/2-Math.abs(si)*27.4;
+  const headRight = r.head.x+Math.abs(co)*width/2+Math.abs(si)*27.4;
+  const headTop = r.head.y-Math.abs(si)*width/2-27.4*co;
+  const headBottom = r.head.y+Math.abs(si)*width/2+16.6*co;
+  const phoneTop = r.wN.y-8-14*1.1, phoneBottom = r.wN.y-8+10*1.1;
+  if (phoneTop < headBottom && phoneBottom > headTop) {
+    const phoneLeft = r.wN.x-5.5, phoneRight = r.wN.x+5.5;
+    assert.ok(phoneLeft >= headRight || phoneRight <= headLeft,
+      `${description}: handset ${phoneLeft}/${phoneRight}, head ${headLeft}/${headRight}`);
+  }
+}
 function kneeAngle(hip, knee, ankle) {
   const ux = hip.x - knee.x, uy = hip.y - knee.y;
   const vx = ankle.x - knee.x, vy = ankle.y - knee.y;
@@ -112,6 +126,19 @@ function kneeCross(rig, suffix) {
   const a = rig[`a${suffix}`], k = rig[`k${suffix}`], h = rig.pel;
   return ((a.x - h.x) * (k.y - h.y) - (a.y - h.y) * (k.x - h.x)) * rig.dir;
 }
+
+test('menu busts use the real body, face and front arm painters for every selectable skin', () => {
+  for (const skin of ['walt', 'homelander', 'saul', 'tubtrooper', 'negan', 'jane', 'chester', 'hector']) {
+    const previous = skinHeads[skin];
+    try {
+      skinHeads[skin] = { img: { complete: true, naturalWidth: 80, naturalHeight: 100 }, aspect: .8, loaded: true };
+      const canvas = makeCanvas(96, 112), cleanup = drawMenuBust(canvas, skin);
+      assert.equal(canvas.width, 96); assert.equal(canvas.height, 112);
+      assert.equal(canvas.getContext('2d').stats.drawImage, 3, `${skin}: body, portrait, and arm layers`);
+      assert.equal(typeof cleanup, 'function'); cleanup();
+    } finally { skinHeads[skin] = previous; }
+  }
+});
 
 test('Negan renders Lucille in idle, walking, attack and living ragdoll states', () => {
   const f = fighter(360, 1, 'negan');
@@ -1896,97 +1923,38 @@ test('ground wrestling and the underarm lift are removed, while the rear choke r
   }
 });
 
-test('only rare very strong impacts cause an attached, dark pixel wound that drips to the floor', () => {
-  for (const [pw, roll, shouldBleed] of [[.4, 0, false], [1, .99, false], [1, 0, true]]) {
-    Game.fighters = [];
-    const victim = fighter(420, 1), attacker = fighter(510, -1); disableAI(victim, attacker);
+test('strong impacts and severe falls cause only immediate damage, never bleeding or passive health loss', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const skin of ['jane', 'hector', 'negan']) {
+    Game.init({ sandbox: true });
+    const victim = fighter(400, 1, skin), attacker = fighter(700, -1); disableAI(victim, attacker);
     const random = Math.random;
-    try { Math.random = () => roll; victim.takeHit(attacker, { ...punch, pw, noStagger: true }); }
+    try { Math.random = () => 0; victim.takeHit(attacker, { ...punch, pw: 1, noStagger: true }); }
     finally { Math.random = random; }
-    assert.equal(!!victim.bleed, shouldBleed, `power ${pw}, roll ${roll}`);
+    const afterHit = victim.hp;
+    assert.equal(afterHit, 95, 'the direct blow still damages health');
+    assert.ok(Game.fx.bl.length > 0, 'impact blood remains a visual effect');
+    assert.equal(victim.bleed, undefined); assert.equal(typeof victim.startBleeding, 'undefined');
+    assert.equal(typeof victim.startPressure, 'undefined');
+    tick(12, dt);
+    assert.equal(victim.hp, afterHit, 'no health drains after the hit');
+    assert.notEqual(victim.state, 'bleed_collapse');
+    assert.equal(victim.startAttack(0), true, 'no hand is secretly occupied by a wound');
+    victim.toRagdoll(0, 0, true);
+    victim.fallDamage = { amount: 12, severe: true, source: attacker };
+    victim.applyFallDamage(victim.rig.pel);
+    const afterFall = victim.hp; assert.equal(afterFall, afterHit - 12);
+    tick(8, dt); assert.equal(victim.hp, afterFall, 'a severe fall has no delayed bleeding damage');
+    Game.clearBlood(); assert.equal(victim.hp, afterFall, 'cleanup does not heal damage');
   }
-  Game.fighters = [];
-  const victim = fighter(420, 1), attacker = fighter(620, -1); disableAI(victim, attacker);
-  const start = { x: (victim.rig.sh.x + victim.rig.pel.x) / 2, y: (victim.rig.sh.y + victim.rig.pel.y) / 2 };
-  assert.equal(victim.startBleeding(start.x, start.y, attacker), true);
-  assert.equal(victim.startBleeding(start.x, start.y, attacker), false, 'a wound is not duplicated');
-  assert.equal(victim.bleed.mark.seg, 'torso');
-  const p = surfacePoint(victim.rig, victim.bleed.mark);
-  victim.ctrl.mx = 1; tick(.3);
-  const moved = surfacePoint(victim.rig, victim.bleed.mark);
-  assert.ok(moved.x > p.x + 10, 'the wound follows its animated body segment');
-  victim.ctrl.mx = 0; tick(.7);
-  assert.ok(victim.bleed.flowTime >= .9 && victim.hp < 99, 'uncovered bleeding costs moderate health');
-  Game.render();
-  assert.ok(Game.bodyLayer.ctx.stats.colors.has('#690c1a'), 'dark pixels are drawn on the body layer');
-  tick(.7);
-  assert.ok(Game.fx.bloodField.cells.size > 0, 'small drops land and remain on the floor');
-  Game.render();
-  assert.ok(Game.bloodLayer.ctx.stats.colors.has('#5e0916'), 'floor drops are rendered as dark pixels');
-  Game.clearBlood();
-  assert.ok(victim.bleed, 'washing away stains does not silently heal an active wound');
-});
-
-test('pressing a reachable wound stops flow and damage, occupies one arm, and leaves the other arm usable', () => {
-  for (const skin of ['jane', 'negan', 'homelander']) for (const dir of [1, -1]) {
-    Game.fighters = [];
-    const victim = fighter(400, dir, skin), attacker = fighter(650, -dir); disableAI(victim, attacker);
-    const r = victim.rig, p = { x: (r.sh.x + r.pel.x) / 2, y: (r.sh.y + r.pel.y) / 2 };
-    victim.startBleeding(p.x, p.y, attacker);
-    assert.equal(victim.startPressure(), true); victim.bleed.pressT = 3;
-    const hp = victim.hp, flow = victim.bleed.flowTime;
-    tick(.4);
-    const wp = surfacePoint(victim.rig, victim.bleed.mark);
-    assert.ok(distance(victim.rig[`w${victim.bleed.arm}`], wp) < 8, 'the bent hand covers the wound');
-    assert.equal(victim.hp, hp); assert.equal(victim.bleed.flowTime, flow);
-    const blocked = victim.bleed.arm === 'N' ? 0 : 1;
-    const free = victim.bleed.arm === 'N' ? 1 : 0;
-    assert.equal(victim.startAttack(blocked), false, 'the pressing hand cannot attack');
-    assert.equal(victim.startAttack(free), true, 'the free hand can still strike');
-    assert.notEqual(victim.atk.fist, victim.bleed.arm);
-    tick(.5);
-    assert.equal(victim.hp, hp, 'pressure remains applied during a free-hand attack');
-    victim.bleed.pressT = 0;
-    tick(.5);
-    assert.equal(victim.bleed.pressing, false);
-    assert.ok(victim.hp < hp, 'bleeding resumes when pressure is released');
-  }
-});
-
-test('blood loss weakens walking and running, ends in a slow collapse, and stops shortly after death', () => {
-  for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
-    Game.fighters = []; Game.koCount = 0;
-    const f = fighter(300, 1), sourceF = fighter(800, -1); disableAI(f, sourceF);
-    const p = { x: (f.rig.sh.x + f.rig.pel.x) / 2, y: (f.rig.sh.y + f.rig.pel.y) / 2 };
-    f.startBleeding(p.x, p.y, sourceF);
-    const healthy = f.speedMul();
-    f.bleed.lost = 25; f.hp = 20;
-    assert.ok(f.speedMul() < healthy * .6, 'blood loss reduces walking speed');
-    f.state = 'run'; f.ctrl.run = true; f.ctrl.mx = 1; f.vx = 0;
-    tick(.6, dt);
-    assert.ok(Math.abs(f.vx) < 320, 'the same weakness reduces running speed');
-    f.state = 'idle'; f.ctrl.run = false; f.ctrl.mx = 0; f.vx = 0; f.hp = .6;
-    const oldBloodParticles = Game.fx.bl.filter(b => !b.drip).length;
-    advanceUntil(() => f.hp <= 0, Math.ceil(1 / dt), dt);
-    assert.equal(f.state, 'bleed_collapse'); assert.equal(f.rag, null, 'death does not instantly launch a ragdoll');
-    assert.equal(Game.koCount, 1); assert.equal(Game.tsT, 0, 'no impact hit-stop');
-    assert.ok(Game.fx.bl.filter(b => !b.drip).length <= oldBloodParticles, 'no explosive KO blood spray');
-    tick(.6, dt); assert.equal(f.state, 'bleed_collapse');
-    advanceUntil(() => f.state === 'ragdoll', Math.ceil(2 / dt), dt);
-    advanceUntil(() => f.bleed.stopped, Math.ceil(4 / dt), dt);
-    const flow = f.bleed.flowTime;
-    tick(1, dt);
-    assert.equal(f.bleed.flowTime, flow, 'bleeding stops after death');
-    assert.equal(Game.koCount, 1);
-  }
+  assert.doesNotMatch(source, /startBleeding|startPressure|updateBleeding|bleed_collapse|bleedOut/);
 });
 
 test('unattended fights keep defensive moves and rear chokes without the removed holds', () => {
-  const counts = { duck: 0, duckDodge: 0, space: 0, bleeding: 0, pressure: 0 };
+  const counts = { duck: 0, duckDodge: 0, space: 0 };
   const forbiddenStates = ['takedown', 'ground_pin', 'ground_choke', 'pinned', 'lift_hold', 'lift_jump', 'lifted'];
   const forbiddenModes = ['low_approach', 'lift_approach'];
   const dodges = new Set();
-  const names = ['startBleeding', 'startPressure', 'tryHit'];
+  const names = ['tryHit'];
   const originals = Object.fromEntries(names.map(name => [name, Fighter.prototype[name]]));
   try {
     for (const name of names) Fighter.prototype[name] = function (...args) {
@@ -1995,8 +1963,6 @@ test('unattended fights keep defensive moves and rear chokes without the removed
         const key = `${this.id}:${this.atkStamp}`;
         if (!dodges.has(key)) { dodges.add(key); counts.duckDodge++; }
       }
-      if (name === 'startBleeding' && result) counts.bleeding++;
-      if (name === 'startPressure' && result) counts.pressure++;
       return result;
     };
     for (const seed of [19, 31, 57, 83, 101, 133, 177, 251, 277, 301, 389, 491, 601, 701, 809, 907]) {
@@ -2055,7 +2021,7 @@ test('the audience breathes and walks without posters or combat randomness', () 
   } finally { Math.random = saved; }
 });
 
-test('the crowd cheers only a final KO, settles, and also celebrates bleed-out KOs', () => {
+test('the crowd cheers only a final KO and settles afterwards', () => {
   const a = fighter(350, 1, 'jane'), b = fighter(560, -1, 'walt'); disableAI(a, b);
   const crowd = Game.audience;
   b.toRagdoll(0, 0);
@@ -2066,8 +2032,8 @@ test('the crowd cheers only a final KO, settles, and also celebrates bleed-out K
   tick(3);
   assert.equal(crowd.cheerLeft, 0);
   const c = fighter(700, -1, 'saul'); disableAI(c);
-  Game.ko(c, a, { bleedOut: true });
-  assert.equal(crowd.cheerCount, 2, 'blood-loss KO also triggers a single celebration');
+  Game.ko(c, a, { noStagger: true, pw: .7 });
+  assert.equal(crowd.cheerCount, 2, 'a second real KO triggers a single celebration');
 });
 
 test('isolated drops grow and fuse into one connected, uniformly filled pool with a shared boundary', () => {
@@ -2170,7 +2136,7 @@ test('small drops leave a faint stain without splashing; soft steps and hovering
   } finally { Game.fx.splash = splash; }
 });
 
-test('puddle blood is masked into each skin shoe and lower leg, follows pose and clears without healing bleeding', () => {
+test('puddle blood is masked into each skin shoe and lower leg, follows pose and clears without restoring health', () => {
   for (const skin of ['jane', 'negan', 'homelander', 'walt', 'saul']) for (const dir of [1, -1]) {
     Game.fighters = []; Game.fx.clearBlood();
     const f = fighter(480, dir, skin); disableAI(f);
@@ -2192,11 +2158,10 @@ test('puddle blood is masked into each skin shoe and lower leg, follows pose and
     seen.length = 0; f.toRagdoll(0, 0); f.update(1 / 60, null, [f]); Game.render();
     assert.ok(seen.includes(shoe) && seen.includes(trouser), 'stains also follow the ragdoll');
     body.drawImage = oldDraw;
-    f.bleed = { mark: { layer: 'head', seg: 'head', lx: 0, ly: 0 }, stopped: true };
-    Game.clearBlood();
+    const health = f.hp; Game.clearBlood();
     assert.deepEqual(f.footBlood, { N: 0, F: 0 });
     assert.equal(Game.fx.bloodField.cells.size, 0); assert.equal(Game.fx.bl.length, 0);
-    assert.ok(f.bleed, 'washing blood does not heal the wound');
+    assert.equal(f.hp, health, 'clearing cosmetic blood does not restore health');
   }
 });
 
@@ -2243,10 +2208,9 @@ test('each knee and elbow stains on real blood contact and follows its own two l
         f.state = 'idle'; f.rag = null; f.x += 75 * dir; f.dir = -dir; f.cur = null; f.buildRig(dt); Game.render();
         assert.ok(seen.includes(first) && seen.includes(second), 'the stains move, bend and flip with the same limbs');
       } finally { contexts.forEach((g, i) => { g.drawImage = old[i]; }); }
-      f.bleed = { mark: { layer: 'head', seg: 'head', lx: 0, ly: 0 }, stopped: true };
-      Game.clearBlood();
+      const health = f.hp; Game.clearBlood();
       assert.deepEqual(f.jointBlood, { kN: 0, kF: 0, eN: 0, eF: 0 });
-      assert.ok(f.bleed, 'clearing the stains does not heal a wound');
+      assert.equal(f.hp, health, 'clearing the stains does not restore health');
     }
 });
 
@@ -2563,7 +2527,7 @@ test('new: an interrupted high fall deals damage once and a later normal jump is
   const f = fighter(480, 1, 'jane'); disableAI(f);
   const random = Math.random;
   try {
-    Math.random = () => .9; // no bleeding or incidental follow-up injury
+    Math.random = () => .9; // no incidental follow-up injury
     f.y = 600; f.state = 'air'; f.vy = 0; f.cur = null; f.buildRig(0);
     f.toRagdoll(0, 0, true);
     assert.ok(f.fallDamage?.severe);
@@ -3673,6 +3637,27 @@ test('Hector: walking and running turn real wheels and hands while the legs rema
   }
 });
 
+test('Hector: wheel strokes keep the same anatomical elbow bend without flipping', () => {
+  for (const dir of [1, -1]) {
+    Game.init({ sandbox: true });
+    const f = fighter(480, dir, 'hector'); disableAI(f); f.vx = 120 * dir;
+    const previous = {};
+    for (let i = 0; i <= 240; i++) {
+      f.chair.angle = dir * i * Math.PI * 2 / 120; f.buildRig(0);
+      for (const side of ['N', 'F']) {
+        const r = f.rig, shoulder = r.sh, elbow = r[`e${side}`], wrist = r[`w${side}`];
+        const dx = (wrist.x - shoulder.x) * dir, dy = wrist.y - shoulder.y;
+        const ex = (elbow.x - shoulder.x) * dir, ey = elbow.y - shoulder.y;
+        assert.ok(dx * ey - dy * ex > 1, `elbow bends consistently ${dir}/${side}/${i}`);
+        assert.ok(Math.abs(distance(shoulder, elbow) - 35.5) < .01);
+        assert.ok(Math.abs(distance(elbow, wrist) - 31) < .01);
+        if (previous[side]) assert.ok(distance(elbow, previous[side]) < 5, 'elbow moves smoothly');
+        previous[side] = { ...elbow };
+      }
+    }
+  }
+});
+
 test('Hector: punches are hand attacks, and jump inputs become grounded rams or dodges', () => {
   for (const i of [0, 1, 2, 3]) {
     Game.init({ sandbox: true });
@@ -3755,17 +3740,86 @@ test('Hector: death leaves a ragdoll and detached chair until bodies are cleared
   Game.render(); Game.clearBodies(); assert.ok(!Game.fighters.includes(f));
 });
 
+test('Hector call: the hand and phone go around the head without elbow flips', () => {
+  const oldHead = skinHeads.hector;
+  try {
+    for (const aspect of [.55, .9, 1.35]) for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
+      skinHeads.hector = { img: { complete: true, naturalWidth: aspect * 100, naturalHeight: 100 }, aspect, loaded: true };
+      Game.init({ sandbox: true });
+      const h = fighter(dir > 0 ? 300 : 660, dir, 'hector'), enemy = fighter(dir > 0 ? 800 : 150, -dir);
+      disableAI(h, enemy); h.specialCombatT = 9;
+      assert.ok(Game.beginHectorSpecial(h));
+      let last = null, checked = 0, frames = 0;
+      while (Game.special && Game.special.phase !== 'unzoom' && frames++ < Math.ceil(8 / dt)) {
+        Game.update(dt);
+        const s = Game.special;
+        if (!s || !['phone', 'return'].includes(s.phase) || !s.phoneVisible) { last = null; continue; }
+        const r = h.rig;
+        assertPhoneOutsideHead(r, aspect, `Hector: aspect ${aspect}, dt ${dt}, dir ${dir}, ${s.phase} ${s.t}`);
+        const ex = (r.eN.x-r.sh.x)*dir, ey = r.eN.y-r.sh.y;
+        const wx = (r.wN.x-r.sh.x)*dir, wy = r.wN.y-r.sh.y;
+        assert.ok(wx*ey-wy*ex > 1, 'the elbow keeps its bend side');
+        assert.ok(Math.abs(distance(r.sh,r.eN)-35.5) < .01 && Math.abs(distance(r.eN,r.wN)-31) < .01);
+        if (last) assert.ok(distance(r.eN,last) < 13, 'the elbow stays continuous');
+        last = { ...r.eN }; checked++;
+      }
+      assert.equal(Game.special?.phase, 'unzoom', 'the call finishes');
+      assert.ok(checked > 20, 'both raising and lowering were sampled');
+    }
+  } finally { skinHeads.hector = oldHead; }
+});
+
+test('Hector call: the desert uses two articulated in-game siblings, one with an axe and the other answering', () => {
+  const oldHead = skinHeads.salamanca;
+  try {
+    for (const aspect of [.55, .9, 1.35]) for (const caller of [0, 1]) {
+      skinHeads.salamanca = { img: { complete: true, naturalWidth: aspect*100, naturalHeight: 100 }, aspect, loaded: true };
+      for (let i = 0; i <= 132; i++) {
+        const t=i/60, actors=familyCutawayActors({ t, caller, axeIndex: 1-caller }, Game.W);
+        assert.deepEqual(actors.map(f => f.skin), caller === 0 ? ['salamanca', 'salamanca_axe'] : ['salamanca_axe', 'salamanca']);
+        assert.equal(actors.filter(f => f.axe).length, 1); assert.ok(actors[1-caller].rig.bd);
+        for (const f of actors) {
+          assert.ok(Math.abs(distance(f.rig.sh, f.rig.eN) - 35.5) < .01);
+          assert.ok(Math.abs(distance(f.rig.eN, f.rig.wN) - 31) < .01);
+          assert.ok(Math.abs(f.rig.aN.y - f.gy) < 12, 'feet stay at the ground plane');
+        }
+        if (t >= .18) {
+          assert.equal(actors.filter(f => f.phone).length, 1); assert.equal(actors[caller].phone, true);
+          assertPhoneOutsideHead(actors[caller].rig, aspect, `brother: caller ${caller}, t ${t}`);
+        }
+      }
+    }
+  } finally { skinHeads.salamanca = oldHead; }
+});
+
+test('Hector call: camera moves run at normal speed rather than slow motion', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+    Game.init({ sandbox: true });
+    const h = fighter(300, 1, 'hector'), enemy = fighter(800, -1); disableAI(h, enemy);
+    h.specialCombatT = 9; assert.ok(Game.beginHectorSpecial(h));
+    for (let i = 0; i < Math.floor(.4 / dt); i++) {
+      const t = Game.time; Game.update(dt);
+      assert.ok(Math.abs(Game.time - t - dt) < 1e-9, 'zoom-in keeps full simulation speed');
+    }
+    advanceUntil(() => Game.special?.phase === 'unzoom', Math.ceil(8 / dt), dt);
+    for (let i = 0; i < Math.floor(.4 / dt); i++) {
+      const t = Game.time; Game.update(dt);
+      assert.ok(Math.abs(Game.time - t - dt) < 1e-9, 'zoom-out keeps full simulation speed');
+    }
+  }
+});
+
 test('Hector call: a single real call freezes the world, survives pause, and brings the car and two allies at common frame rates', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
     Game.init({ sandbox: true });
     const h = fighter(360, 1, 'hector'), enemy = fighter(830, -1, 'jane'); disableAI(h, enemy);
     tick(8.5, dt); assert.equal(Game.special, null, 'not an immediate decorative event');
     advanceUntil(() => Game.special?.phase === 'phone', Math.ceil(3 / dt), dt);
-    const frozen = { world: Game.time, enemyT: enemy.t, enemyX: enemy.x, hand: { ...h.rig.wF } };
+    const frozen = { world: Game.time, enemyT: enemy.t, enemyX: enemy.x, hand: { ...h.rig.wN } };
     tick(1.7, dt);
     assert.equal(Game.special.phase, 'phone');
     assert.equal(Game.time, frozen.world); assert.equal(enemy.t, frozen.enemyT); assert.equal(enemy.x, frozen.enemyX);
-    assert.ok(distance(h.rig.wF, frozen.hand) > 10, 'the actual hand moves to the telephone during the freeze');
+    assert.ok(distance(h.rig.wN, frozen.hand) > 10, 'the actual hand moves to the telephone during the freeze');
     assert.equal(Game.special.phoneVisible, true); assert.ok(Game.camera.zoom > 2);
     Game.render();
     advanceUntil(() => Game.special?.phase === 'desert', Math.ceil(5 / dt), dt);
@@ -3828,6 +3882,86 @@ test('Hector call: the approaching car hits enemies once but not its family or t
   assert.ok(!car.hits.has(ally) && !car.hits.has(h) && !car.hits.has(upper));
   assert.equal(car.hits.size, 2, 'each actual collision is recorded once');
   Game.render();
+});
+
+test('Hector call: the longer car stops clear of the chair, including near the centre on a narrow screen', () => {
+  const dimensions = [globalThis.innerWidth, globalThis.innerHeight];
+  try {
+    for (const [width, height] of [[1280, 720], [390, 844]]) for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+      globalThis.innerWidth = width; globalThis.innerHeight = height;
+      for (const fraction of [.1, .25, .49, .51, .75, .9]) {
+        Game.init({ sandbox: true });
+        const h = fighter(Game.W * fraction, fraction < .5 ? 1 : -1, 'hector'); disableAI(h);
+        const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 }), startX = car.x;
+        assert.ok(Math.abs((h.x-(car.target+car.dir*CAR_HALF))*car.dir-35) < .01,
+          `the ${CAR_HALF*2}-unit car's front stays 35 units clear of Hector`);
+        advanceUntil(() => car.phase === 'parked', Math.ceil(8 / dt), dt);
+        assert.ok(car.brothers.every(b => b.x >= b.minX && b.x <= b.maxX && Game.areAllies(h,b)));
+        assert.equal(car.brothers.length, 2);
+        assert.ok(Math.abs(car.wheelAngle) > .5, 'wheel rotation follows the approach');
+        assert.ok(Math.abs(car.wheelAngle-(car.x-startX)/37) < 1e-8, 'wheel angle tracks world displacement in either direction');
+        if (Game.W === 800 && (fraction === .49 || fraction === .51)) {
+          assert.ok(car.x-CAR_HALF < 0 || car.x+CAR_HALF > Game.W, 'the rear can remain offscreen rather than cover Hector');
+        }
+      }
+    }
+  } finally { [globalThis.innerWidth, globalThis.innerHeight] = dimensions; }
+});
+
+test('Hector call: rotating the viewport during arrival keeps the car clear of its original parking point', () => {
+  const dimensions = [globalThis.innerWidth, globalThis.innerHeight];
+  try {
+    for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const fraction of [.15, .49, .51, .85]) {
+      for (const stage of ['early', 'late', 'doors', 'parked']) {
+        globalThis.innerWidth = 1920; globalThis.innerHeight = 720;
+        Game.init({ sandbox: true });
+        const h = fighter(Game.W * fraction, fraction < .5 ? 1 : -1, 'hector'); disableAI(h);
+        const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 });
+        if (stage === 'early') tick(.3, dt);
+        else if (stage === 'late') advanceUntil(() => Math.abs(car.x-car.target) < 90, Math.ceil(8 / dt), dt);
+        else advanceUntil(() => car.phase === stage, Math.ceil(8 / dt), dt);
+        const oldTarget = car.target, oldX = car.x, dir = car.dir;
+        globalThis.innerWidth = 390; globalThis.innerHeight = 844; Game.resize();
+        const anchor = Math.max(70, Math.min(Game.W-70, oldTarget + dir*(CAR_HALF+35)));
+        assert.equal(car.target, anchor - dir*(CAR_HALF+35), `${stage}: parking point follows the resized arena`);
+        if (stage === 'early' && dir === 1) assert.equal(car.x, oldX, 'a car still on its way is not needlessly moved');
+        assert.ok((car.target-car.x)*dir >= -.001, `${stage}: the car has not passed the new stop`);
+        assert.ok(h.x >= h.minX && h.x <= h.maxX, `${stage}: Hector is visible even if resize occurs while paused`);
+        assert.equal(h.chair.x, h.x);
+        assert.ok((h.x-(car.x+dir*CAR_HALF))*dir >= 35-.01, `${stage} ${fraction}: the bumper is clear immediately after resize`);
+        Game.update(dt); Game.render();
+        assert.ok((h.x-(car.x+dir*CAR_HALF))*dir >= 35-.01, `${stage} ${fraction} dt=${dt}: bumper=${car.x+dir*CAR_HALF}, Hector=${h.x}`);
+        advanceUntil(() => car.phase === 'parked', Math.ceil(8 / dt), dt);
+        assert.equal(car.brothers.length, 2);
+        assert.ok(car.brothers.every(b => Game.areAllies(h,b)));
+      }
+    }
+  } finally { [globalThis.innerWidth, globalThis.innerHeight] = dimensions; }
+});
+
+test('Hector call: resizing a parked car does not drag siblings who have already exited', () => {
+  const dimensions = [globalThis.innerWidth, globalThis.innerHeight];
+  try {
+    globalThis.innerWidth = 1920; globalThis.innerHeight = 720;
+    Game.init({ sandbox: true });
+    const h = fighter(1105, -1, 'hector'); disableAI(h);
+    const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 });
+    advanceUntil(() => car.phase === 'parked'); disableAI(...car.brothers); tick(1);
+    assert.ok(car.brothers.every(f => f.state !== 'car_exit'));
+    const positions = car.brothers.map(f => f.x), oldCarX = car.x;
+    globalThis.innerWidth = 390; globalThis.innerHeight = 844; Game.resize();
+    assert.notEqual(car.x, oldCarX, 'the parked car is repositioned with the arena');
+    assert.deepEqual(car.brothers.map(f => f.x), positions, 'free fighters do not move with the car');
+  } finally { [globalThis.innerWidth, globalThis.innerHeight] = dimensions; }
+});
+
+test('Hector call: mirrored car wheels still roll in the direction of travel', () => {
+  for (const dir of [1, -1]) {
+    const g = makeCanvas().getContext('2d'), angles = [];
+    g.rotate = a => angles.push(a);
+    drawMercedes(g, { x: 480, y: 468, dir, wheelAngle: dir*1.25, doors: 0 });
+    assert.deepEqual(angles, [1.25, 1.25], 'the body mirror reverses local wheel rotation exactly once');
+  }
 });
 
 test('Hector call: family fighters attack opponents, not one another, with real axes and cleanable blood', () => {

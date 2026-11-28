@@ -1,18 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import type { SkinKey } from "../Gameplay/HEROES/CHARACTERS/characters";
 
-export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; portrait: string }[] = [
-  { key: "walt", label: "Уолт", color: "#718D55", portrait: "/faces/walt.png" },
-  { key: "homelander", label: "Патриот", color: "#31527D", portrait: "/faces/homelander.png" },
-  { key: "saul", label: "Сол", color: "#D94B8D", portrait: "/faces/saul.png" },
-  // The original helmet has wide transparent margins. This menu-only crop
-  // preserves the artwork while making the helmet as prominent as the heads.
-  { key: "tubtrooper", label: "Табтрупер", color: "#E95338", portrait: "/faces/trooper-menu.png" },
-  { key: "negan", label: "Ниган", color: "#A7252D", portrait: "/faces/negan.png" },
-  { key: "jane", label: "Патрик", color: "#68717E", portrait: "/faces/patrick.png" },
-  { key: "chester", label: "Честер", color: "#BD2536", portrait: "/faces/chester.png" },
-  { key: "hector", label: "Гектор", color: "#B5A47D", portrait: "/faces/hector.png" },
+export const CHARACTER_LIST: { key: SkinKey; label: string; color: string }[] = [
+  { key: "walt", label: "Уолт", color: "#718D55" },
+  { key: "homelander", label: "Патриот", color: "#31527D" },
+  { key: "saul", label: "Сол", color: "#D94B8D" },
+  { key: "tubtrooper", label: "Табтрупер", color: "#E95338" },
+  { key: "negan", label: "Ниган", color: "#A7252D" },
+  { key: "jane", label: "Патрик", color: "#68717E" },
+  { key: "chester", label: "Честер", color: "#BD2536" },
+  { key: "hector", label: "Гектор", color: "#B5A47D" },
 ];
 
 const TABS = [
@@ -29,16 +27,39 @@ const ACTIONS: { key: MenuAction; label: string }[] = [
   { key: "restoreMap", label: "Восстановить карту" },
 ];
 
+type BustRenderer = (canvas: HTMLCanvasElement, skin: SkinKey) => (() => void) | void;
 interface Props {
   onPick: (skin: SkinKey) => void;
   onOpenChange: (open: boolean) => void;
   onAction: (action: MenuAction) => void;
+  renderBust: BustRenderer;
 }
 
-export default function SpawnMenu({ onPick, onOpenChange, onAction }: Props) {
+function CharacterBust({ skin, renderBust }: { skin: SkinKey; renderBust: BustRenderer }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (canvas.current) return renderBust(canvas.current, skin);
+  }, [renderBust, skin]);
+  return <canvas ref={canvas} className="characterBust" width="96" height="112" aria-hidden="true" />;
+}
+
+export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }: Props) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<SkinKey | null>(null);
   const [tab, setTab] = useState<TabKey>("characters");
+  const openButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const openedBefore = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      openedBefore.current = true;
+      closeButton.current?.focus();
+    } else if (openedBefore.current) {
+      const timer = window.setTimeout(() => openButton.current?.focus(), 360);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open]);
 
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -60,71 +81,86 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction }: Props) {
   return (
     <div className={"characterPicker" + (open ? " is-open" : "")}>
       <button
-        className="pickerToggle"
+        ref={openButton}
+        className="pickerToggle pickerOpen"
         type="button"
-        aria-label={open ? "Закрыть меню" : "Открыть меню"}
+        aria-label="Открыть меню"
         aria-expanded={open}
+        aria-hidden={open}
         aria-controls="characterMenu"
-        onClick={() => changeOpen(!open)}
+        tabIndex={open ? -1 : 0}
+        onClick={() => changeOpen(true)}
       >
-        <img src={open ? "/icons/close.png" : "/icons/menu.png"} alt="" />
+        <img src="/icons/menu.png" alt="" />
       </button>
-      <section id="characterMenu" className="characterMenu" aria-label="Меню песочницы" aria-hidden={!open} inert={!open}>
-        <div className="menuHeader">Песочница</div>
-        <div className="menuTabs" role="tablist" aria-label="Разделы меню">
-          {TABS.map((item, index) => (
-            <button
-              key={item.key}
-              id={`tab-${item.key}`}
-              className="menuTab"
-              type="button"
-              role="tab"
-              aria-selected={tab === item.key}
-              aria-controls={`panel-${item.key}`}
-              tabIndex={tab === item.key ? 0 : -1}
-              onClick={() => setTab(item.key)}
-              onKeyDown={(event) => navigateTabs(event, index)}
-            >
-              <img src={item.icon} alt="" />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-        <div className="menuBody">
-          {TABS.map((item) => (
-            <div key={item.key} id={`panel-${item.key}`} role="tabpanel" aria-labelledby={`tab-${item.key}`} hidden={tab !== item.key}>
-              {item.key === "characters" && (
-                <div className="characterGrid">
-                  {CHARACTER_LIST.map((character) => (
-                    <button
-                      key={character.key}
-                      type="button"
-                      className={"characterCard" + (character.key === "tubtrooper" ? " is-helmet" : "")}
-                      style={{ "--accent": character.color } as CSSProperties}
-                      aria-pressed={selected === character.key}
-                      onClick={() => {
-                        setSelected(character.key);
-                        onPick(character.key);
-                        changeOpen(false);
-                      }}
-                    >
-                      <span className="characterPortrait"><img src={character.portrait} alt="" draggable={false} /></span>
-                      <span className="characterName">{character.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="menuActions" role="group" aria-label="Очистка и восстановление">
-          {ACTIONS.map((action) => (
-            <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>
-              {action.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="menuDrawer" aria-hidden={!open} inert={!open}>
+        <button
+          ref={closeButton}
+          className="pickerToggle pickerClose"
+          type="button"
+          aria-label="Закрыть меню"
+          aria-expanded={open}
+          aria-controls="characterMenu"
+          onClick={() => changeOpen(false)}
+        >
+          <img src="/icons/close.png" alt="" />
+        </button>
+        <section id="characterMenu" className="characterMenu" aria-label="Меню песочницы">
+          <div className="menuTabs" role="tablist" aria-label="Разделы меню">
+            {TABS.map((item, index) => (
+              <button
+                key={item.key}
+                id={`tab-${item.key}`}
+                className="menuTab"
+                type="button"
+                role="tab"
+                aria-label={item.label}
+                aria-selected={tab === item.key}
+                aria-controls={`panel-${item.key}`}
+                tabIndex={tab === item.key ? 0 : -1}
+                onClick={() => setTab(item.key)}
+                onKeyDown={(event) => navigateTabs(event, index)}
+              >
+                <img src={item.icon} alt="" />
+              </button>
+            ))}
+          </div>
+          <div className="menuBody">
+            {TABS.map((item) => (
+              <div key={item.key} id={`panel-${item.key}`} role="tabpanel" aria-labelledby={`tab-${item.key}`} hidden={tab !== item.key}>
+                {item.key === "characters" && (
+                  <div className="characterGrid">
+                    {CHARACTER_LIST.map((character) => (
+                      <button
+                        key={character.key}
+                        type="button"
+                        className="characterCard"
+                        style={{ "--accent": character.color } as CSSProperties}
+                        aria-pressed={selected === character.key}
+                        onClick={() => {
+                          setSelected(character.key);
+                          onPick(character.key);
+                          changeOpen(false);
+                        }}
+                      >
+                        <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
+                        <span className="characterName">{character.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="menuActions" role="group" aria-label="Очистка и восстановление">
+            {ACTIONS.map((action) => (
+              <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>
+                {action.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
