@@ -81,13 +81,21 @@ export class BloodField {
       if (!old || d < old.d) nearby.set(owner, { d, ax: cx + sx, ay: cy + sy, bx: cx + sx + dx, by: cy + sy + dy });
     }
     const candidates = [...nearby.keys()].sort((a, b) => b.cells.size - a.cells.size);
-    const group = candidates[0] || { cells: new Set(), drops: 0, mass: 0 };
+    const group = candidates[0] || { cells: new Set(), drops: 0, mass: 0,
+      age:0, dryAfter:this.range(20,30), dryMode:this.random()<.5?'edge':'inside',
+      dryClock:0, dryCredit:0, dryHoles:new Set(), dryStartSize:0 };
     if (!candidates.length) this.groups.add(group);
     for (const other of candidates.slice(1)) this.merge(group, other);
     for (const link of nearby.values()) this.bridge(group, link.ax, link.ay, link.bx, link.by);
     for (const [dx, dy] of small) this.addCell(group, cx + dx, cy + dy);
     const amount = kind === 'splash' ? 0 : kind === 'hit' ? clamp(size / 2.5, 1, 1.8) : kind === 'seep' ? 1.15 : 1;
-    if (amount) group.drops++;
+    if (amount) {
+      group.drops++;
+      // New blood makes the connected puddle wet again; incidental splashes
+      // do not postpone drying forever.
+      group.age=0;group.dryAfter=this.range(20,30);group.dryClock=0;group.dryCredit=0;
+      group.dryStartSize=0;group.dryHoles.clear();
+    }
     group.mass += amount;
 
     // Swelling is driven by deposits *near this location*, not by the total
@@ -116,6 +124,42 @@ export class BloodField {
     this.trim();
     this.version++;
     return group;
+  }
+  update(dt) {
+    if (!(dt>0)) return;
+    let changed=false;
+    for (const group of [...this.groups]) {
+      group.age=(group.age||0)+dt;
+      if (group.age<group.dryAfter) continue;
+      if (!group.dryStartSize) group.dryStartSize=group.cells.size;
+      group.dryClock+=dt;
+      if (group.dryClock<.15) continue;
+      const elapsed=group.dryClock;group.dryClock=0;
+      group.dryCredit+=(group.dryStartSize/12)*elapsed;
+      let count=Math.floor(group.dryCredit);group.dryCredit-=count;
+      if (!count) continue;
+      const neighbors=k=>{const x=column(k),y=row(k);return [key(x-1,y),key(x+1,y),key(x,y-1),key(x,y+1)];};
+      let candidates=[...group.cells].filter(k=>group.dryMode==='edge'
+        ?neighbors(k).some(n=>!group.cells.has(n))
+        :neighbors(k).some(n=>group.dryHoles.has(n)));
+      if (!candidates.length&&group.dryMode==='inside') {
+        const cells=[...group.cells],cx=cells.reduce((s,k)=>s+column(k),0)/cells.length;
+        const cy=cells.reduce((s,k)=>s+row(k),0)/cells.length;
+        cells.sort((a,b)=>Math.hypot(column(a)-cx,row(a)-cy)-Math.hypot(column(b)-cx,row(b)-cy));
+        candidates=cells.slice(0,Math.max(1,Math.ceil(cells.length*.035)));
+      }
+      // A seeded shuffle leaves an irregular shoreline (or spreading holes),
+      // instead of making the whole puddle fade as one transparent rectangle.
+      for(let i=candidates.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
+      count=Math.min(count,candidates.length);
+      for(let i=0;i<count;i++){
+        const k=candidates[i];group.cells.delete(k);if(this.cells.get(k)===group)this.cells.delete(k);
+        if(group.dryMode==='inside')group.dryHoles.add(k);changed=true;
+      }
+      group.mass=Math.max(0,group.mass-count*Math.max(.01,group.mass/(group.cells.size+count||1)));
+      if(!group.cells.size)this.groups.delete(group);
+    }
+    if(changed){this.version++;if(!this.groups.size)this.sources.clear();}
   }
   trim() {
     // Bound memory and redraw cost in an unattended, indefinitely running game.

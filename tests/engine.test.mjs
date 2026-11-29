@@ -60,12 +60,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, befriend, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, befriend, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -5010,16 +5010,17 @@ test('evil starts combat quickly but a passive victim only retaliates after bein
   }
 });
 
-test('nearby observers leave conversations and either intervene or flee when a fight starts', () => {
+test('friends defend a victim while unrelated observers may leave rather than joining a fight', () => {
   Game.init({sandbox:true,social:true});
   const aggressor=socialFighter(300,1,'walt','evil'),victim=socialFighter(400,-1,'jane','passive');
   const helper=socialFighter(500,-1,'saul','good'),bystander=socialFighter(600,-1,'chester','passive');
-  helper.ambientRandom=()=>0;bystander.ambientRandom=()=>.9;
+  helper.friends.add(victim);victim.friends.add(helper);
+  helper.ambientRandom=()=>0;bystander.ambientRandom=()=>.1;
   helper.state='social_chat';helper.socialPartner=bystander;bystander.state='social_chat';bystander.socialPartner=helper;
   noticeSocialHit(Game,victim,aggressor);
   assert.equal(victim.combatTarget,aggressor);assert.equal(helper.combatTarget,aggressor);
   assert.equal(helper.socialPartner,null);assert.equal(bystander.socialPartner,null);
-  assert.equal(bystander.socialGoal.kind,'flee');
+  assert.equal(bystander.combatTarget,null);assert.equal(bystander.socialGoal.kind,'flee');
 });
 
 test('a social chair visit has a continuous sit, relaxed pose, and stand-up that release the chair', () => {
@@ -5198,6 +5199,7 @@ test('a passive laser victim and nearby good NPC react to the actual attack on b
     Game.init({sandbox:true,social:true});
     const a=socialFighter(250,1,'homelander','evil',upper),v=socialFighter(420,-1,'jane','passive',upper);
     const witness=socialFighter(550,-1,'walt','good',upper);witness.ambientRandom=()=>0;
+    witness.friends.add(v);v.friends.add(witness);
     const p={x:v.rig.sh.x,y:v.rig.sh.y};assert.equal(v.combatTarget,null);
     v.takeLaser(a,p,first);
     assert.ok(v.hp<100);assert.equal(v.combatTarget,a);assert.equal(a.combatTarget,v);
@@ -5210,6 +5212,7 @@ test('shoves, rear kicks and grapples also provoke passive self-defense', () => 
     Game.init({sandbox:true,social:true});
     const a=socialFighter(350,1,'walt','evil',upper),v=socialFighter(400,1,'jane','passive',upper);
     const watcher=socialFighter(520,-1,'saul','good',upper);watcher.ambientRandom=()=>0;
+    watcher.friends.add(v);v.friends.add(watcher);
     if(kind==='shove')assert.ok(v.receiveShove(a));
     else if(kind==='kick')assert.ok(v.receiveStandingDropkick(a));
     else{
@@ -5260,4 +5263,229 @@ test('music notes rise smoothly and dissolve in sharp, individually seeded check
   assert.ok(remaining>0&&remaining<original,'only some pixels remain at the end of a note');
   assert.ok(areas.every(p=>p.w<=2&&p.h<=2&&p.alpha===1),'pixels disappear abruptly without alpha fading');
   updateRadioNotes(game,.2);assert.deepEqual(game.radioNotes,[]);
+});
+
+test('social furniture is a second layer: people and ragdolls cross and land on the floor, not on objects', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const kind of ['table','chair','radio']){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const prop=propOnFloor(kind,480,floor,.4),f=socialFighter(260,1,'jane','passive',upper);
+    f.autopilot.update=()=>{f.ctrl.mx=1;f.ctrl.run=true;f.ctrl.noFace=true;};f.socialDecision=100;
+    for(let i=0;i<Math.ceil(2/dt);i++)Game.update(dt);
+    assert.ok(f.x>prop.x+prop.w/2+20,`${kind} cannot block a walker`);
+    assert.equal(f.propSupport,null);assert.ok(Math.abs(f.y)<1);
+    f.x=prop.x;f.y=prop.h+70;f.vy=-40;f.state='air';f.bodyJump=true;f.buildRig(0);
+    for(let i=0;i<Math.ceil(1/dt);i++)Game.update(dt);
+    assert.equal(f.propSupport,null);assert.ok(f.y<1,'landing continues through the furniture to the floor');
+    f.x=prop.x;f.y=120;f.buildRig(0);f.toRagdoll(0,0,true);
+    for(let i=0;i<Math.ceil(.5/dt);i++)Game.update(dt);
+    assert.ok(f.rag);assert.equal(ragdollFloor(Game,f,f.rag.p.pel).prop,null);
+  }
+});
+
+test('new procedural props spawn and render on both floors; plants have two stable variants', () => {
+  const kinds=['vase','lamp','pan','bat','guitar','extinguisher','plant','bath'];
+  for(const upper of [false,true])for(const kind of kinds){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const p=propOnFloor(kind,480,floor,.25);assert.ok(p,kind);assert.equal(p.floor,floor);
+    for(let i=0;i<90;i++)Game.update(1/60);
+    assert.ok(Game.props.includes(p),`${kind} survives ordinary placement`);
+    Game.render();
+  }
+  Game.init({sandbox:true,social:true});
+  const flowering=propOnFloor('plant',300,Game.gy,.1),plain=propOnFloor('plant',650,Game.gy,.9);
+  assert.equal(flowering.flowers,true);assert.equal(plain.flowers,false);
+});
+
+test('chairs face the adjacent table, can be manually turned and accept a direct sit command', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const table=propOnFloor('table',480,floor,.4),left=propOnFloor('chair',260,floor,.4),right=propOnFloor('chair',700,floor,.4);
+    assert.equal(left.facing,1);assert.equal(right.facing,-1);
+    assert.ok(flipProp(Game,right));assert.equal(right.facing,1);assert.equal(right.manualFacing,true);
+    for(let i=0;i<100;i++)Game.update(1/60);
+    const f=socialFighter(580,1,'saul','passive',upper);disableAI(f);
+    assert.ok(commandSocial(Game,f,right,'seat'));
+    advanceUntil(()=>f.state==='social_sit',600);assert.equal(right.occupiedBy,f);assert.equal(f.dir,1);
+    assert.ok(removeProp(Game,right));assert.equal(f.seatProp,null);assert.equal(f.state,'idle');
+    assert.ok(Game.props.includes(table));
+  }
+});
+
+test('a ceramic vase shatters into varied physical chips rather than wooden boards', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,p=propOnFloor('vase',480,floor,.4);
+    assert.ok(breakProp(Game,p,450,{x:p.x,y:p.y,nx:1,ny:-.5}));
+    assert.ok(p.broken);assert.ok(Game.propDebris.length>=7&&Game.propDebris.length<=11);
+    assert.ok(Game.propDebris.every(q=>q.sourceKind==='vase'&&q.floor===floor));
+    assert.ok(new Set(Game.propDebris.map(q=>q.w.toFixed(2))).size>1);
+    tick(.3);Game.render();assert.ok(Game.propDebris.some(q=>q.body));
+  }
+});
+
+test('a radio can be picked up, supported at the shoulder, carried and danced to by several NPCs', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,p=propOnFloor('radio',480,floor,.4);
+    tick(1);p.playing=true;
+    const a=socialFighter(310,1,'saul','passive',upper),b=socialFighter(700,-1,'jane','good',upper);
+    a.ambientRandom=()=>.3;b.ambientRandom=()=>.3;disableAI(a,b);
+    assert.ok(commandSocial(Game,a,p,'pickup'));
+    advanceUntil(()=>a.carriedProp===p,600);assert.equal(p.holder,a);
+    advanceUntil(()=>a.state==='idle',180);a.socialDecision=0;b.socialDecision=0;
+    advanceUntil(()=>a.state==='social_dance'&&b.state==='social_dance',600);
+    assert.equal(a.radioTarget,p);assert.equal(b.radioTarget,p);
+    assert.ok(distance(a.rig.sh,{x:p.x,y:p.y})<60,'the radio follows the shoulder');
+    assert.ok(distance(a.rig.wN,{x:p.x,y:p.y})<65,'the hand supports it');
+    a.state='idle';a.socialDecision=100;a.carryTime=20;
+    a.autopilot.update=()=>{a.ctrl.mx=1;a.ctrl.noFace=true;};const x=p.x;
+    tick(.5);assert.ok(p.x>x+30);assert.equal(p.holder,a);
+    assert.ok(dropCarried(a));assert.equal(p.holder,null);
+  }
+});
+
+test('found weapons retain modest damage and an unarmed combatant can go and pick one up', () => {
+  Game.init({sandbox:true,social:true});const pan=propOnFloor('pan',390,Game.gy,.4);tick(.8);
+  const a=socialFighter(260,1,'walt','passive'),b=socialFighter(690,-1,'jane','passive');
+  a.ambientRandom=()=>.1;disableAI(b);assert.ok(commandSocial(Game,a,b,'attack'));
+  advanceUntil(()=>a.carriedProp===pan,600);assert.equal(pan.holder,a);
+  a.state='idle';a.st=0;assert.ok(a.startAttack(0));assert.equal(a.atk.pan,true);assert.equal(a.atk.dmg,6);
+  Game.render();
+  for(const kind of ['bat','guitar','extinguisher']){
+    Game.init({sandbox:true,social:true});const p=propOnFloor(kind,400,Game.gy,.4),f=socialFighter(400,1,'walt');
+    assert.ok(grabCarried(Game,f,p));assert.ok(f.startAttack(0));assert.equal(f.carriedProp,p);
+  }
+});
+
+test('an extinguisher emits foam, slows and knocks a victim down, and leaves fading residue', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,p=propOnFloor('extinguisher',300,floor,.4);
+    const a=socialFighter(300,1,'walt','passive',upper),b=socialFighter(445,-1,'jane','passive',upper);
+    disableAI(a,b);assert.ok(grabCarried(Game,a,p));assert.ok(startSpray(a,b));
+    let coated=false,fallen=false,particles=false;
+    for(let i=0;i<100;i++){Game.update(1/60);coated ||= b.foamCoat>0;fallen ||= b.state==='ragdoll';particles ||= Game.foamParticles.length>0;}
+    assert.ok(particles);assert.ok(coated,'the spray coats a person');assert.ok(fallen,'sustained spray can knock them over');
+    assert.ok(b.foamSlow>0);Game.render();
+    dropCarried(a);a.combatTarget=b.combatTarget=null;a.socialDecision=b.socialDecision=100;
+    a.friends.add(b);b.friends.add(a); // prevent a second fight from creating fresh foam
+    tick(12);assert.equal(Game.foamParticles.length,0);assert.ok(b.foamCoat<.1);
+  }
+});
+
+test('one bather enters and exits; hot water steams and the wet body dries gradually', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,p=propOnFloor('bath',480,floor,.4);
+    tick(1);p.waterOn=true;p.hot=true;
+    const f=socialFighter(270,1,'saul','passive',upper),other=socialFighter(750,-1,'jane','passive',upper);disableAI(f,other);
+    assert.ok(commandSocial(Game,f,p,'bath'));advanceUntil(()=>f.state==='social_bath',600);
+    assert.equal(p.occupiedBy,f);assert.equal(commandSocial(Game,other,p,'bath'),false,'one person per bath');
+    tick(2.2);assert.ok(Game.steam.length>0,'hot running water slowly produces steam');
+    const before=Game.bodyLayer.ctx.stats.clip;Game.render();assert.ok(Game.bodyLayer.ctx.stats.clip>before,'the immersed body is clipped at the waterline');
+    f.socialTimer=.01;advanceUntil(()=>f.state==='idle'&&!f.bathProp,300);
+    assert.equal(p.occupiedBy,null);assert.ok(f.wetTime>10);
+    tick(.6);assert.ok(Game.waterDrops.length>0,'water drips from the bather');
+    Game.paused=true;const wet=f.wetTime;Game.update(2);assert.equal(f.wetTime,wet);Game.paused=false;
+    f.socialDecision=100;tick(13);assert.equal(f.wetTime,0);
+  }
+});
+
+test('blood begins drying after its 20–30 second wait, from either an edge or an interior hole', () => {
+  for(const mode of ['edge','inside']){
+    const field=new BloodField(960,468,123);
+    for(let i=0;i<14;i++)field.add(300+i*1.5,471,'seep',3);
+    const group=[...field.groups][0],initial=group.cells.size;
+    assert.ok(initial>18);assert.ok(group.dryAfter>=20&&group.dryAfter<=30);
+    group.dryMode=mode;group.dryAfter=20;
+    field.update(19.9);assert.equal(group.cells.size,initial);
+    field.update(.3);assert.ok(group.cells.size<initial);
+    if(mode==='inside')assert.ok(group.dryHoles.size>0);
+    for(let i=0;i<180;i++)field.update(.15);
+    assert.equal(field.cells.size,0);assert.equal(field.groups.size,0);
+  }
+});
+
+test('chat alternates speaker and listener; friends are mutual, colored and defend each other', () => {
+  Game.init({sandbox:true,social:true});const a=socialFighter(340,1,'saul'),b=socialFighter(470,-1,'jane');
+  disableAI(a,b);a.ambientRandom=()=>.5;b.ambientRandom=()=>.5;
+  assert.ok(commandSocial(Game,a,b,'chat'));advanceUntil(()=>a.state==='social_chat',180);
+  const session=a.chatSession,first=session.speaker;tick(2.2);assert.notEqual(session.speaker,first);
+  assert.ok(Game.socialSpeech.some(p=>p.text==='Blah'));
+  a.socialTimer=0; // friendship remains a separate, mutual relationship
+  assert.ok(befriend(Game,a,b));assert.ok(a.friends.has(b)&&b.friends.has(a));
+  a.friendFlash=b.friendFlash=0;Game.render();assert.ok(Game.friendLinks.some(link=>link.friend===b));
+  assert.ok(Game.fxLayer.ctx.stats.texts.some(t=>t.text==='Друг с '));
+  const attacker=socialFighter(550,-1,'walt','evil');noticeSocialHit(Game,b,attacker);
+  assert.equal(a.combatTarget,attacker);assert.equal(b.combatTarget,attacker);assert.ok(Game.areAllies(a,b));
+});
+
+test('a heated conversation can lead to bounded shoves before a fight or feint', () => {
+  Game.init({sandbox:true,social:true});const a=socialFighter(350,1,'saul'),b=socialFighter(470,-1,'jane');
+  disableAI(a,b);a.ambientRandom=()=>.3;b.ambientRandom=()=>.5;
+  assert.ok(commandSocial(Game,a,b,'chat'));advanceUntil(()=>a.state==='social_chat',120);
+  a.chatSession.argumentAt=Game.time+.01;tick(.08);
+  assert.ok(Game.socialSpeech.some(p=>p.text==='@3#$@$'));assert.ok(a.angerTime>0&&b.angerTime>0);
+  let starts=0,was=false;
+  for(let i=0;i<720;i++){
+    Game.update(1/60);const now=a.state==='shove';if(now&&!was)starts++;was=now;
+    if(starts>=2)break;
+  }
+  assert.ok(starts>=2,'more than one shove can precede actual combat');
+});
+
+test('fighters disengage for a cooldown and flee destinations cannot keep them running into a wall', () => {
+  Game.init({sandbox:true,social:true});const a=socialFighter(Game.W-72,1,'saul','evil'),b=socialFighter(Game.W-180,-1,'jane');
+  disableAI(a,b);assert.ok(commandSocial(Game,a,b,'attack'));a.combatStarted=Game.time-21;
+  Game.update(1/60);assert.equal(a.combatTarget,null);assert.ok(a.socialTruce.get(b)>Game.time);
+  let max=a.x;for(let i=0;i<150;i++){Game.update(1/60);max=Math.max(max,a.x);}
+  assert.ok(max<=a.maxX);assert.ok(a.x<a.maxX-30,'the escape picks reachable space rather than the wall');
+  assert.equal(a.combatTarget,null);
+});
+
+test('lamp commands walk to the lamp before switching it, even when it is carried', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const lamp=propOnFloor('lamp',500,floor,.4);tick(.5);
+    const actor=socialFighter(230,1,'walt','passive',upper);disableAI(actor);
+    assert.ok(commandSocial(Game,actor,lamp,'on'));
+    assert.equal(lamp.on,false,'a remote command does not toggle immediately');
+    assert.equal(actor.socialGoal.kind,'lamp');
+    advanceUntil(()=>lamp.on,600);assert.ok(actor.x>300,'the actor approaches before switching');
+    advanceUntil(()=>actor.state==='idle',180);
+    assert.ok(commandSocial(Game,actor,lamp,'pickup'));
+    advanceUntil(()=>actor.carriedProp===lamp,240);advanceUntil(()=>actor.state==='idle',180);
+    assert.ok(commandSocial(Game,actor,lamp,'off'));
+    assert.equal(lamp.on,true);advanceUntil(()=>!lamp.on,180);
+    assert.equal(lamp.holder,actor,'switching does not drop the carried lamp');
+  }
+});
+
+test('wet and foam effects keep fading during combat, not only while an NPC is peaceful', () => {
+  Game.init({sandbox:true,social:true});
+  const a=socialFighter(250,1,'walt'),b=socialFighter(700,-1,'jane');disableAI(a,b);
+  a.wetTime=12;a.foamSlow=2;a.foamCoat=1;
+  assert.ok(commandSocial(Game,a,b,'attack'));
+  const t=Game.time;tick(3);
+  const elapsed=Game.time-t;
+  assert.ok(elapsed>2.9);
+  assert.ok(Math.abs(a.wetTime-(12-elapsed))<.05,`wetness decays during combat: ${a.wetTime}`);
+  assert.equal(a.foamSlow,0);assert.ok(a.foamCoat<.7);
+});
+
+test('held props do not composite an empty floor layer, and the radio hand stays behind the face', () => {
+  Game.init({sandbox:true,social:true});
+  const radio=propOnFloor('radio',430,Game.gy,.4),f=socialFighter(430,1,'saul');disableAI(f);
+  assert.ok(grabCarried(Game,f,radio));f.buildRig(1/60);
+  const ctx=gameCanvas.getContext('2d'),original=ctx.drawImage,draws=[];
+  try{
+    ctx.drawImage=(image,...args)=>{draws.push(image);return original.call(ctx,image,...args)};
+    Game.render();
+    assert.equal(draws.filter(image=>image===Game.bodyLayer.canvas).length,1,
+      'the only body layer composited is the actual fighter, not an empty props pass');
+    assert.ok(draws.lastIndexOf(Game.headLayer.canvas)>draws.lastIndexOf(Game.frontLayer.canvas),
+      'the face is repainted in front of the hand supporting the radio');
+    assert.ok(f.rig.wN.x<f.rig.sh.x-20,'the supporting hand reaches behind the head');
+    assert.ok(Math.abs(f.rig.wN.x-radio.x)<radio.w/2,'the hand touches the carried box');
+    draws.length=0;
+    const lamp=propOnFloor('lamp',700,Game.gy,.4);lamp.on=true;Game.render();
+    assert.equal(draws.filter(image=>image===Game.bodyLayer.canvas).length,2,
+      'a visible lamp still paints its light and floor layer');
+  }finally{ctx.drawImage=original;}
 });
