@@ -58,12 +58,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, drawReflectedFighter, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, drawReflectedFighter, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -132,12 +132,31 @@ test('menu busts use the real body, face and front arm painters for every select
     const previous = skinHeads[skin];
     try {
       skinHeads[skin] = { img: { complete: true, naturalWidth: 80, naturalHeight: 100 }, aspect: .8, loaded: true };
-      const canvas = makeCanvas(96, 112), cleanup = drawMenuBust(canvas, skin);
-      assert.equal(canvas.width, 96); assert.equal(canvas.height, 112);
+      const canvas = makeCanvas(96, 80), cleanup = drawMenuBust(canvas, skin);
+      assert.equal(canvas.width, 96); assert.equal(canvas.height, 80);
       assert.equal(canvas.getContext('2d').stats.drawImage, 3, `${skin}: body, portrait, and arm layers`);
       assert.equal(typeof cleanup, 'function'); cleanup();
     } finally { skinHeads[skin] = previous; }
   }
+});
+
+test('menu bust head and pixel-art body use the same crop', () => {
+  const oldCreate = document.createElement, oldHead = skinHeads.tubtrooper, transforms = [];
+  try {
+    document.createElement = tag => {
+      const layer = oldCreate(tag);
+      if (tag === 'canvas') layer.getContext('2d').setTransform = (...args) => transforms.push(args);
+      return layer;
+    };
+    skinHeads.tubtrooper = { img: { complete: true, naturalWidth: 80 }, aspect: .8, loaded: true };
+    const canvas = makeCanvas(96, 80), face = [];
+    canvas.getContext('2d').setTransform = (...args) => face.push(args);
+    drawMenuBust(canvas, 'tubtrooper');
+    assert.equal(transforms.length, 2, 'one crop each for body and front arm');
+    assert.deepEqual(transforms[0], transforms[1]);
+    assert.deepEqual(face, [transforms[0].map(value => value * 2)],
+      'the full-resolution head stays aligned with the doubled body layers');
+  } finally { document.createElement = oldCreate; skinHeads.tubtrooper = oldHead; }
 });
 
 test('Negan renders Lucille in idle, walking, attack and living ragdoll states', () => {
@@ -211,6 +230,48 @@ function spreadRig(dir = 1) {
   for (const [name, [x, y]] of Object.entries(points)) rig[name] = { x: 500 + (x - 500) * dir, y };
   return rig;
 }
+
+test('Tubtrooper keeps intact clothing and an unbruised helmet while real hits and scratches remain', () => {
+  const attacker = fighter(180, 1, 'homelander'), trooper = fighter(500, -1, 'tubtrooper');
+  const control = fighter(700, -1, 'jane'); disableAI(attacker, trooper, control);
+  const random = Math.random;
+  try {
+    Math.random = () => .1;
+    for (const f of [trooper, control]) for (const zone of ['head', 'torso', 'torso', 'torso', 'torso', 'torso']) {
+      f.hp = 100; f.state = 'idle'; f.invT = 0;
+      f.takeHit(attacker, { ...punch, zone, noStagger: true });
+    }
+    assert.ok(trooper.hits.head > 0 && trooper.hits.torso > 0, 'ordinary hits still register');
+    assert.ok(trooper.wounds.head.some(w => w.k === 'scratch'), 'helmet scratches remain');
+    assert.ok(trooper.wounds.head.every(w => w.k !== 'bruise'), 'no bruising the hard helmet');
+    assert.deepEqual(trooper.wounds.rips, [], 'ordinary impacts cannot rip the costume');
+    assert.ok(control.wounds.head.some(w => w.k === 'bruise'));
+    assert.ok(control.wounds.rips.length > 0, 'other characters retain clothing damage');
+    trooper.rig = spreadRig(); trooper.hp = 100; trooper.state = 'idle';
+    const ray = Game.castRay(535, 170, 0, 1, attacker);
+    assert.equal(ray.f, trooper); trooper.takeLaser(attacker, ray, true);
+    assert.equal(addLaserRip(trooper, { seg: 'uN', t: .5, s: 0 }), false);
+    assert.equal(trooper.wounds.rips.length, 0, 'laser burns cannot tear the costume either');
+    assert.ok(trooper.burns.length > 0, 'other laser effects still work');
+    // Old saved wound records must not draw a hole or helmet bruise either.
+    trooper.wounds.rips.push({ part: 'uN', t: .5, side: 1, size: 14, angle: 0, cloth: '#111', under: '#fff', phase: 0 });
+    const limb = makeCanvas().getContext('2d');
+    drawLimbRips(limb, trooper.rig, trooper, 'uN', trooper.rig.sh, trooper.rig.eN, 8);
+    assert.equal(limb.stats.clip, 0);
+    trooper.wounds.rips[0].part = 'torso';
+    const outfit = makeCanvas().getContext('2d'); drawSkinOutfitDetails(outfit, trooper.rig, trooper);
+    assert.equal(outfit.stats.fill, 0, 'a stale torso tear is not painted');
+    const old = skinHeads.tubtrooper;
+    try {
+      skinHeads.tubtrooper = { img: { complete: true, naturalWidth: 80 }, aspect: .8, loaded: true };
+      const head = makeCanvas().getContext('2d');
+      trooper.wounds.head = [{ k: 'bruise', x: 0, y: 0, r: 4, v: 1, a: 0 }];
+      drawSkinHead(head, trooper.rig, trooper); assert.equal(head.stats.fillRect, 0);
+      trooper.wounds.head[0].k = 'scratch'; drawSkinHead(head, trooper.rig, trooper);
+      assert.ok(head.stats.stroke > 0, 'scratches can still be painted');
+    } finally { skinHeads.tubtrooper = old; }
+  } finally { Math.random = random; }
+});
 
 test('real laser rays cut the struck sleeves and trouser segments, in both directions', () => {
   const rays = {
@@ -1160,35 +1221,29 @@ function hangingPair({ index = 1, dir = 1, skin = 'jane' } = {}) {
   return { f, o, lamp };
 }
 
-test('lamps are randomly high, have offscreen ropes, and survive resizing without resetting the map cap', () => {
+test('lamps stay attached, remain randomly high, and survive resize', () => {
   const heights = new Set();
   for (let i = 0; i < 5; i++) {
     seedRandom(1000 + i); Game.init(); Game.autoSpawn = false;
     assert.equal(Game.lamps.length, 3);
     for (const lamp of Game.lamps) {
       heights.add(Math.round(lamp.y));
-      assert.ok(lamp.y > 0 && lamp.y <= Game.H / 2, 'attached lamp remains above mid-screen');
+      assert.ok(lamp.y > 0 && lamp.y <= Game.H / 2);
       assert.ok(lamp.anchorY < 0 && lamp.length > lamp.y, 'rope continues beyond the top edge');
+      assert.equal(Game.detachLamp(lamp), false, 'fixtures cannot be detached');
+      assert.equal(lamp.detached, false);
     }
+    assert.equal(Game.detachedLamps, 0);
   }
   assert.ok(heights.size > 3, 'heights are not fixed decorations');
-  const [a, b, c] = Game.lamps, oldWidth = innerWidth, oldHeight = innerHeight;
-  assert.equal(Game.detachLamp(a), true);
-  assert.equal(Game.detachLamp(b), true);
-  assert.equal(Game.detachLamp(c), false, 'no more than two lamps can detach');
+  const lamps = [...Game.lamps], oldWidth = innerWidth, oldHeight = innerHeight;
   try {
     globalThis.innerWidth = 390; globalThis.innerHeight = 844; Game.resize();
-    assert.deepEqual(Game.lamps, [a, b, c]);
-    assert.equal(Game.detachedLamps, 2);
-    assert.equal(Game.detachLamp(c), false, 'resizing must not reset the cap');
-    assert.ok(c.y <= Game.H / 2);
+    assert.deepEqual(Game.lamps, lamps);
+    assert.ok(lamps.every(l => !l.detached && l.y <= Game.H / 2));
+    assert.equal(Game.detachedLamps, 0);
     Game.render();
-    Game.init();
-    assert.equal(Game.detachedLamps, 0, 'a new map gets its own cap');
-    assert.equal(Game.lamps.filter(l => l.detached).length, 0);
-  } finally {
-    globalThis.innerWidth = oldWidth; globalThis.innerHeight = oldHeight; Game.resize();
-  }
+  } finally { globalThis.innerWidth = oldWidth; globalThis.innerHeight = oldHeight; Game.resize(); }
 });
 
 test('an undetached lamp swings as a damped pendulum and never falls below mid-screen', () => {
@@ -1297,9 +1352,9 @@ test('the lamp shade and rope render on a dedicated pixel-resolution layer', () 
   assert.ok(Game.lampLayer.ctx.stats.fillRect - before >= Game.lamps.length * 10, 'the shade has stepped pixel detail');
   assert.ok(Game.lampLayer.ctx.stats.colors.has('#ffe0a0'));
   assert.ok(Game.lampLayer.ctx.stats.stroke >= Game.lamps.length, 'the suspension rope is rendered on the same layer');
-  Game.detachLamp(Game.lamps[0]);
+  assert.equal(Game.detachLamp(Game.lamps[0]), false);
   Game.render();
-  assert.ok(Game.lampLayer.ctx.stats.colors.has('#81735a'), 'detached lamps still render without their light');
+  assert.ok(Game.lampLayer.ctx.stats.colors.has('#ffe0a0'), 'the fixture stays lit and attached');
 });
 
 test('a hit, laser or KO during a lamp jump or hang releases the rope and starts airborne ragdoll', () => {
@@ -1372,23 +1427,17 @@ test('the AI can ignore, try to pull, or attempt to strike a hanging opponent', 
   }
 });
 
-test('detaching an occupied lamp drops its rider and removing a lamp cannot leave a dangling reference', () => {
-  {
-    const { f, lamp } = hangingPair();
-    assert.equal(Game.detachLamp(lamp), true);
-    assert.equal(f.state, 'ragdoll');
-    assert.equal(f.lampRef, null);
-    assert.equal(lamp.occupant, null);
-    assert.equal(Game.detachedLamps, 1);
-  }
-  {
-    const { f, lamp } = hangingPair();
-    Game.lamps.splice(Game.lamps.indexOf(lamp), 1);
-    tick(.1);
-    assert.notEqual(f.state, 'lamp_hang');
-    assert.equal(f.lampRef, null);
-    assert.equal(lamp.occupant, null);
-  }
+test('occupied lamps cannot detach, while removing a rope cannot leave a dangling reference', () => {
+  const { f, lamp } = hangingPair();
+  assert.equal(Game.detachLamp(lamp), false);
+  f.lampBreakAt = 0; tick(.3); // even a stale break timer cannot detach it
+  assert.equal(f.state, 'lamp_hang'); assert.equal(f.lampRef, lamp);
+  assert.ok(lamp.riders.has(f)); assert.equal(lamp.detached, false);
+  assert.equal(Game.detachedLamps, 0);
+  Game.lamps.splice(Game.lamps.indexOf(lamp), 1);
+  tick(.1);
+  assert.notEqual(f.state, 'lamp_hang'); assert.equal(f.lampRef, null);
+  assert.equal(lamp.occupant, null);
 });
 
 test('the AI rarely decides to approach and jump for an available lamp', () => {
@@ -1408,17 +1457,27 @@ test('the AI rarely decides to approach and jump for an available lamp', () => {
   assert.ok(ai.lampCheck > 10, 'the AI cannot immediately spam a new attempt');
 });
 
-test('lamp detachment is substantially rarer than grabbing', () => {
+test('grabbing any number of times never schedules a lamp detachment', () => {
   const lamp = Game.lamps[1], f = fighter(lamp.x, 1);
   seedRandom(43210);
-  let breakRolls = 0;
-  for (let i = 0; i < 10000; i++) {
+  for (let i = 0; i < 1000; i++) {
     f.state = 'lamp_jump'; f.lampGoal = lamp; f.vx = 0; lamp.occupant = null; lamp.omega = 0;
     assert.equal(f.grabLamp(lamp), true);
-    if (Number.isFinite(f.lampBreakAt)) breakRolls++;
+    assert.equal(f.lampBreakAt, Infinity);
     f.clearLamp();
   }
-  assert.ok(breakRolls > 145 && breakRolls < 255, `expected roughly 2%, got ${breakRolls}/10000`);
+  assert.equal(lamp.detached, false); assert.equal(Game.detachedLamps, 0);
+});
+
+test('even the highest rope can be grabbed from the floor at common frame rates', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
+    Game.init({ sandbox: true });
+    const lamp = Game.lamps[1]; lamp.length = 130 - lamp.anchorY; lamp.theta = lamp.omega = 0; lamp.resize(Game.W);
+    const f = fighter(lamp.x, dir); disableAI(f);
+    assert.ok(f.startLampJump(lamp));
+    advanceUntil(() => f.state === 'lamp_hang', Math.ceil(2 / dt), dt);
+    assert.equal(f.lampRef, lamp); assert.ok(lamp.riders.has(f));
+  }
 });
 
 test('the previous get-up timing is restored for ordinary, stunned and fast knockdowns', () => {
@@ -1573,64 +1632,59 @@ test('a fighter can keep distance or crouch and creep while watching a downed op
   }
 });
 
-test('a fighter backs up, runs and cleanly jumps across a safely prone body at 30, 60 and 120 FPS', () => {
-  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [1, -1]) {
-    Game.fighters = [];
-    const body = fighter(480, side, 'walt'); disableAI(body);
-    const rag = sleepingBody(body, 0, dt); body.x = rag.p.pel.x; body.hp = 0;
-    const jumper = fighter(body.x + side * 90, -side, 'jane');
-    const ai = jumper.autopilot; ai.attackWait = ai.farCD = ai.lampCheck = ai.hopCD = 100;
-    const random = Math.random;
-    try { Math.random = () => 0; Game.update(dt); } finally { Math.random = random; }
-    assert.equal(ai.mode, 'vault_retreat', 'even a corpse excluded as a combat target can be chosen as an obstacle');
-    let ran = false, jumped = false, crossed = false, maxAway = 0;
-    for (let frame = 0; frame < Math.ceil(5 / dt); frame++) {
-      Game.update(dt);
-      maxAway = Math.max(maxAway, (jumper.x - body.x) * side);
-      if (jumper.state === 'run') ran = true;
-      if (jumper.bodyJump) {
-        jumped = true; assert.equal(jumper.dive, false, 'the old flying kick is not used as a vault');
-        if (!crossed && (jumper.x - body.x) * side < -10) {
-          crossed = true;
-          assert.ok(jumper.y > 35, `the jumper clears the body while airborne (height ${jumper.y})`);
-        }
+test('a running fighter ignores a prone body while another living fighter remains', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1])
+    for (const kind of ['corpse', 'ragdoll', 'getting up']) {
+      Game.init({ sandbox: true });
+      const body = fighter(480, dir, 'walt'); disableAI(body);
+      const rag = sleepingBody(body, 0, dt); body.x = rag.p.pel.x;
+      if (kind === 'corpse') body.hp = 0;
+      if (kind === 'getting up') body.startGetup();
+      else rag.stunScale = 100;
+      const runner = fighter(body.x - dir * 205, dir, 'jane');
+      const enemy = fighter(body.x + dir * 350, -dir, 'saul'); disableAI(enemy);
+      runner.state = 'run'; runner.vx = dir * 450;
+      const ai = runner.autopilot; ai.setMode('charge'); ai.jumpDist = -1;
+      ai.chargeRollDecided = true; ai.farCD = ai.lampCheck = ai.hopCD = 100;
+      assert.equal(runner.startBodyJump(), false, 'a second living person forbids vaulting');
+      const hp = body.hp; let crossed = false, minSpeed = Infinity;
+      for (let i = 0; i < Math.ceil(.65 / dt); i++) {
+        Game.update(dt); minSpeed = Math.min(minSpeed, Math.abs(runner.vx));
+        assert.equal(runner.state, 'run', `${kind}/${dir}/${dt} must not stop`);
+        assert.equal(runner.bodyJump, false); assert.equal(runner.dive, false);
+        crossed ||= (runner.x - body.x) * dir > 20;
       }
-      if (crossed && jumper.state === 'idle' && !jumper.bodyJump) break;
+      assert.ok(crossed && minSpeed >= 430, `${kind}/${dir}/${dt}: crossed=${crossed} speed=${minSpeed}`);
+      assert.equal(body.hp, hp, 'passing a body does not inflict extra damage');
     }
-    assert.ok(maxAway > 170 && ran && jumped && crossed, JSON.stringify({ dt, side, maxAway, ran, jumped, crossed, mode: ai.mode }));
-    assert.equal(jumper.state, 'idle'); assert.equal(jumper.hp, 100); assert.equal(body.hp, 0);
-    assert.equal(jumper.rag, null, 'a successful jump lands without a forced tumble');
-  }
 });
 
-test('vault planning rejects a fighter who may rise, aborts on recovery, and avoids arena walls', () => {
-  const body = fighter(480, 1, 'walt'); disableAI(body);
-  const rag = sleepingBody(body); body.x = rag.p.pel.x;
-  const jumper = fighter(body.x + 90, -1); const ai = jumper.autopilot;
-  assert.equal(ai.planVault(jumper, body), false, 'a normally recovering ragdoll may stand up at any moment');
-  rag.stunScale = 100; body.fastGetup = true;
-  assert.equal(ai.planVault(jumper, body), false, 'fast recovery is also unsafe');
-  body.fastGetup = false;
-  assert.equal(ai.planVault(jumper, body), true, 'a long-stunned grounded fighter is safe to vault');
-  body.startGetup();
-  ai.update(1 / 60, jumper, body, Game.fighters);
-  assert.equal(ai.mode, 'engage'); assert.equal(ai.vaultTarget, null);
-
-  Game.fighters = [];
-  const edge = fighter(100, 1); disableAI(edge);
-  const edgeRag = sleepingBody(edge); edge.x = edgeRag.p.pel.x; edge.hp = 0;
-  const nearEdge = fighter(edge.x + 90, -1);
-  assert.equal(nearEdge.autopilot.planVault(nearEdge, edge), false, 'there must be room on both sides');
-
-  Game.fighters = [];
-  const removed = fighter(480, 1); disableAI(removed);
-  const removedRag = sleepingBody(removed); removed.x = removedRag.p.pel.x; removed.hp = 0;
-  const observer = fighter(removed.x + 90, -1);
-  assert.equal(observer.autopilot.planVault(observer, removed), true);
-  Game.clearBodies();
-  observer.autopilot.update(1 / 60, observer, null, Game.fighters);
-  assert.equal(observer.autopilot.mode, 'engage');
-  assert.equal(observer.autopilot.vaultTarget, null, 'removing the body cancels the run-up');
+test('only the last living runner may jump a corpse already in their path', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
+    Game.init({ sandbox: true });
+    const body = fighter(480, dir, 'walt'); disableAI(body);
+    const rag = sleepingBody(body, 0, dt); body.x = rag.p.pel.x; body.hp = 0;
+    const runner = fighter(body.x - dir * 125, dir, 'jane');
+    runner.state = 'run'; runner.vx = dir * 450; runner.ambientRandom = () => 0;
+    const ai = runner.autopilot; ai.wanderAction = 'run'; ai.wanderDir = dir; ai.wanderT = 10;
+    let jumped = false, crossed = false, maxY = 0;
+    for (let i = 0; i < Math.ceil(1.2 / dt); i++) {
+      Game.update(dt);
+      if (runner.bodyJump) {
+        jumped = true; maxY = Math.max(maxY, runner.y);
+        assert.equal(runner.dive, false, 'the optional vault is not the original flying attack');
+        crossed ||= (runner.x - body.x) * dir > 20;
+      }
+      if (jumped && runner.state === 'idle' && !runner.bodyJump) break;
+    }
+    assert.ok(jumped && crossed && maxY > 35, `${dir}/${dt}: ${jumped}/${crossed}/${maxY}`);
+    assert.equal(runner.hp, 100); assert.equal(body.hp, 0); assert.equal(runner.rag, null);
+  }
+  Game.init({ sandbox: true });
+  const body = fighter(480, 1); disableAI(body); sleepingBody(body); body.hp = 0;
+  const runner = fighter(body.x - 120, 1); runner.state = 'run'; runner.vx = 450;
+  const second = fighter(800, -1); disableAI(second);
+  assert.equal(runner.startBodyJump(), false, 'even direct requests cannot jump with two living fighters');
 });
 
 test('restored retreat and wait do not prevent a response to a hanging opponent', () => {
@@ -1769,7 +1823,7 @@ test('seeded unattended fights actually use the new actions while preserving exi
           if (previousState.get(f.id) === 'push_stagger' && f.state === 'ragdoll') counts.shoveFall++;
           if (previousState.get(f.id) === 'push_stagger' && f.state === 'idle') counts.shoveRecover++;
           if (f.bodyJump && f.autopilot.vaultTarget && !vaults.has(f.id)) {
-            vaults.set(f.id, { body: f.autopilot.vaultTarget, side: f.autopilot.vaultSide, crossed: false });
+            vaults.set(f.id, { body: f.autopilot.vaultTarget, side: Math.sign(f.x - f.autopilot.vaultTarget.x), crossed: false });
           }
           const vault = vaults.get(f.id);
           if (vault && f.bodyJump && !vault.crossed && (f.x - vault.body.x) * vault.side < -10) {
@@ -1786,7 +1840,11 @@ test('seeded unattended fights actually use the new actions while preserving exi
       counts.kos += Game.koCount;
     }
     console.log('autonomous combat and downed-opponent events:', counts);
-    for (const [name, count] of Object.entries(counts)) assert.ok(count > 0, `${name} never happened autonomously`);
+    for (const [name, count] of Object.entries(counts))
+      if (name !== 'vault' && name !== 'vaultCross') assert.ok(count > 0, `${name} never happened autonomously`);
+    // Solo corpse-vault opportunities are rare with auto-respawn; deterministic
+    // common-FPS tests above verify the action and actual crossing.
+    assert.ok(counts.vaultCross <= counts.vault);
     // Pursuit of someone on the upper bridge is purposeful navigation, not a
     // random lamp stunt. Keep the rarity limit on optional same-level jumps.
     const optionalJumps = counts.jump - counts.verticalChase;
@@ -2063,25 +2121,67 @@ test('isolated drops grow and fuse into one connected, uniformly filled pool wit
   assert.equal(field.groups.size, 2, 'distant droplets stay separate');
 });
 
-test('puddle reflections are clipped to substantial pools and follow moving fighters and lamps', () => {
+test('ordinary impacts use much smaller occasional blood sprays without reducing punch blood', () => {
+  const victim = fighter(440, 1, 'jane'), attacker = fighter(540, -1, 'walt'); disableAI(victim, attacker);
+  const random = Math.random, fx = Game.fx, blood = fx.blood, calls = [];
+  fx.blood = function (...args) { calls.push(args); return blood.apply(this, args); };
+  try {
+    victim.hp = 60; Math.random = () => .1; victim.ragInjury(5);
+    assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(3), [2, .15]);
+    calls.length = 0; Math.random = () => .2; victim.ragInjury(5);
+    assert.equal(calls.length, 0, 'most ordinary impacts do not spray blood');
+    Math.random = () => .1; victim.hp = 100; victim.ragInjury(5);
+    assert.equal(calls.length, 0, 'a healthy ordinary fall produces no blood spray');
+    victim.takeHit(attacker, { ...punch, noStagger: true });
+    assert.ok(calls.some(c => c[3] > 2), 'a normal punch still makes its normal combat spray');
+  } finally { Math.random = random; fx.blood = blood; }
+});
+
+test('lamp illumination fills the complete radial gradient and fades to transparent', () => {
+  const g = Game.ctx, originalGradient = g.createRadialGradient, originalRect = g.fillRect;
+  const gradients = [], rects = [];
+  g.createRadialGradient = (...args) => {
+    const result = { args, stops: [], addColorStop(at, color) { this.stops.push([at, color]); } };
+    gradients.push(result); return result;
+  };
+  g.fillRect = function (...args) { rects.push({ style: this.fillStyle, args }); return originalRect.apply(this, args); };
+  try {
+    Game.render();
+    const lights = gradients.filter(x => x.args[5] === 380);
+    assert.equal(lights.length, Game.lamps.length);
+    for (const light of lights) {
+      assert.equal(light.args[2], 0); assert.equal(light.stops[0][0], 0);
+      assert.equal(light.stops.at(-1)[0], 1); assert.match(light.stops.at(-1)[1], /,0\)$/);
+      assert.ok(light.stops.length >= 5, 'multiple gradual stops create a soft falloff');
+      const [x, y, , , , radius] = light.args, rect = rects.find(r => r.style === light);
+      assert.deepEqual(rect?.args, [x - radius, y - radius, radius * 2, radius * 2], 'no abruptly cropped bands');
+    }
+  } finally { g.createRadialGradient = originalGradient; g.fillRect = originalRect; }
+});
+
+test('puddle reflections mirror actual moving fighters and lamps inside the mask', () => {
   const field = Game.fx.bloodField, f = fighter(450, 1, 'jane'); disableAI(f);
   field.add(450, Game.gy + 10, 'drip');
   const mask = makeCanvas(), maskContext = mask.getContext('2d');
   field.drawReflectionMask(maskContext);
-  assert.equal(maskContext.stats.rect, 0, 'isolated drops do not get a reflected scene');
+  assert.equal(maskContext.stats.rect, 0, 'isolated drops have no reflected scene');
   for (let i = 0; i < 12; i++) field.add(450 + Math.sin(i) * 3, Game.gy + 10, 'seep');
   assert.ok(field.hasPuddles()); field.drawReflectionMask(maskContext);
   assert.ok(maskContext.stats.rect > 0);
-  const g = makeCanvas().getContext('2d');
-  const paths = []; g.moveTo = (x, y) => paths.push([x, y]); g.lineTo = (x, y) => paths.push([x, y]);
-  field.drawReflections(g, [f], Game.lamps, .5, mask);
-  assert.ok(g.stats.composites.has('destination-in')); assert.ok(g.stats.stroke > 0);
-  assert.ok(g.stats.colors.has('rgba(241,183,160,.16)'));
-  assert.ok(g.stats.colors.has('rgba(255,218,170,.18)'));
-  const before = JSON.stringify(paths); paths.length = 0;
+  const g = makeCanvas().getContext('2d'), scales = [], painted = [];
+  g.scale = (x, y) => scales.push([x, y]);
+  const painter = (ctx, person) => { painted.push({ person, x: person.rig.sh.x }); drawReflectedFighter(ctx, person); };
+  f.lz = { on: true, sx: 450, sy: 300, ex: 560, ey: 320 };
+  field.drawReflections(g, [f], Game.lamps, .5, mask, painter);
+  assert.equal(painted[0].person, f); assert.ok(g.stats.drawImage > 1, 'real sprite layers are painted');
+  assert.ok(scales.some(([x, y]) => x === 1 && y < 0 && y > -.2), 'the artwork is mirrored and flattened');
+  assert.ok(g.stats.composites.has('destination-in'), 'only the puddle interior is visible');
+  assert.ok(g.stats.colors.has('#ff635b'), 'an active laser is reflected too');
+  assert.ok(g.stats.colors.has('rgba(255,218,170,.18)'), 'lamp glints follow the fixtures');
+  const x = painted[0].x;
   f.x += 35; f.buildRig(1 / 60);
-  field.drawReflections(g, [f], Game.lamps, .7, mask);
-  assert.notEqual(JSON.stringify(paths), before, 'the reflected pose moves with the fighter');
+  field.drawReflections(g, [f], Game.lamps, .7, mask, painter);
+  assert.ok(painted[1].x > x + 30, 'the reflected rig follows the actual body');
   Game.render(); const baseDraws = Game.bloodLayer.ctx.stats.rect;
   Game.render(); assert.equal(Game.bloodLayer.ctx.stats.rect, baseDraws, 'unchanged blood base is cached');
   field.add(700, Game.gy + 10, 'drip'); Game.render();
@@ -2338,6 +2438,67 @@ test('new: local face names and Chester selection, guitar impacts, breakage cap 
   Game.render();
 });
 
+test('Lucille and the guitar swing with two hands and stay above the floor', () => {
+  assert.equal(BAT_LENGTH, 108); assert.equal(BAT_SPR.width, 36); assert.equal(BAT_SPR.height, 11);
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1])
+    for (const skin of ['negan', 'chester']) for (let attack = 0; attack < 4; attack++) {
+      Game.init({ sandbox: true });
+      const f = fighter(480, dir, skin), v = fighter(480 + dir * 330, -dir, 'jane'); disableAI(f, v);
+      assert.ok(f.startAttack(attack));
+      let minAngle = Infinity, maxAngle = -Infinity, frames = 0;
+      while (f.state === 'attack' && frames++ < Math.ceil(1 / dt)) {
+        Game.update(dt); if (f.state !== 'attack') break;
+        const r = f.rig, pose = f.targetPose(); assert.ok(r.bd);
+        minAngle = Math.min(minAngle, pose.bt); maxAngle = Math.max(maxAngle, pose.bt);
+        assert.ok(distance(r.wN, r.wF) < 11, `${skin}/${attack}: both hands keep the grip`);
+        // The brief FK-to-IK interpolation can shorten a limb slightly;
+        // neither bone may stretch or collapse during a swing.
+        assert.ok(Math.abs(distance(r.sh, r.eN) - 35.5) < 2 && Math.abs(distance(r.eN, r.wN) - 31) < 2,
+          `${skin}/${attack}/${dir}/${dt}: arm lengths ${distance(r.sh, r.eN)}, ${distance(r.eN, r.wN)}`);
+        const reach = skin === 'negan' ? 92 : 81;
+        assert.ok(r.wN.y + Math.max(0, r.bd.y) * reach + 10 <= f.gy + .05,
+          `${skin}/${attack}/${dir}/${dt}: weapon end crosses floor`);
+      }
+      assert.ok(frames > 4 && maxAngle - minAngle > 50, `${skin}/${attack}: real backswing and follow-through`);
+    }
+});
+
+test('guitar flexes at two joints and cracks progressively across the red body with a hard cap', () => {
+  const snapshots = [];
+  for (const damage of [0, .25, .55, .95]) {
+    const g = makeCanvas().getContext('2d'), patches = [], angles = [];
+    g.fillRect = (x, y, w, h) => patches.push({ x, y, w, h, color: g.fillStyle });
+    g.rotate = a => angles.push(a);
+    drawGuitarShape(g, damage, .15);
+    snapshots.push({ patches, angles });
+    assert.equal(angles.length, 2, 'body has two constrained bends');
+    assert.ok(patches.some(p => p.color === '#c71b2d'), 'the red body remains present at every damage level');
+  }
+  const cracks = s => s.patches.filter(p => p.color === '#190c0c').length;
+  assert.equal(cracks(snapshots[0]), 0);
+  assert.ok(cracks(snapshots[2]) > 0 && cracks(snapshots[3]) > cracks(snapshots[2]));
+  assert.notDeepEqual(snapshots[0].angles, snapshots[3].angles, 'the body shape changes as damage accumulates');
+  const f = fighter(340, 1, 'chester'), v = fighter(420, -1, 'jane'); disableAI(f, v);
+  let previous = 0;
+  for (let i = 0; i < 8; i++) {
+    // Start each swing normally and let the actual attack window find a
+    // reset, standing opponent. The guitar itself is never reset.
+    f.x = 340; f.vx = 0; f.dir = 1; v.reset(420, -1); v.update(1 / 60, null, [v]);
+    assert.ok(f.startAttack(0));
+    advanceUntil(() => f.connected, 180);
+    assert.ok(v.hp < 100, 'the timed swing really hits its opponent');
+    assert.ok(f.guitarDamage > previous || previous === 1);
+    assert.ok(f.guitarDamage <= 1 && f.guitarFlexVel <= 4); previous = f.guitarDamage;
+    if (i === 0) {
+      assert.ok(f.guitarFlexVel > 0); tick(.1);
+      assert.ok(Math.abs(f.guitarFlex) > .01, 'a real impact makes the guitar flex');
+    }
+    advanceUntil(() => f.state === 'idle', 180);
+  }
+  assert.equal(f.guitarDamage, 1);
+  tick(2); assert.ok(Math.abs(f.guitarFlex) < .01, 'the flex settles rather than growing without bound');
+});
+
 test('new: a lethal Negan head blow winds up and breaks the head, spraying nearby fighters', () => {
   const negan = fighter(340, 1, 'negan'), victim = fighter(425, -1, 'jane');
   const nearby = fighter(510, -1, 'chester'), far = fighter(900, -1, 'walt');
@@ -2442,7 +2603,7 @@ test('new: a fighter climbs a ceiling rope to the bridge and walks on the platfo
   }
 });
 
-test('new: a second fighter can follow on the same rope and each rider is released on detachment', () => {
+test('new: a second fighter can follow on the same unbreakable rope and each rider can release', () => {
   const lamp = Game.lamps[1], first = fighter(lamp.x, 1, 'jane'); disableAI(first);
   assert.equal(first.startLampJump(lamp), true); advanceUntil(() => first.state === 'lamp_hang', 150);
   first.lampAction = 'climb'; first.lampStamina = 12; first.lampBreakAt = Infinity; first.tackleCheck = Infinity;
@@ -2454,9 +2615,10 @@ test('new: a second fighter can follow on the same rope and each rider is releas
   assert.equal(lamp.riders.size, 2);
   tick(.6);
   assert.ok(first.lampClimb - second.lampClimb >= 89, 'riders do not overlap or pass through one another');
-  assert.equal(Game.detachLamp(lamp), true);
-  assert.equal(lamp.riders.size, 0); assert.equal(first.state, 'ragdoll'); assert.equal(second.state, 'ragdoll');
-  assert.equal(first.lampRef, null); assert.equal(second.lampRef, null);
+  assert.equal(Game.detachLamp(lamp), false);
+  assert.equal(lamp.riders.size, 2); assert.equal(first.state, 'lamp_hang'); assert.equal(second.state, 'lamp_hang');
+  first.releaseLamp('descend'); second.releaseLamp('descend');
+  assert.equal(lamp.riders.size, 0); assert.equal(first.lampRef, null); assert.equal(second.lampRef, null);
 });
 
 test('new: autonomous pursuit chooses a usable rope for a fighter above', () => {
@@ -2859,11 +3021,12 @@ test('blood stains and reflections follow severed pieces and can still be washed
 
   const field = Game.fx.bloodField;
   for (let i = 0; i < 16; i++) field.add(after.x, Game.gy + 9, 'seep');
-  const paths = [], g = makeCanvas().getContext('2d');
-  g.moveTo = (x, y) => paths.push(x); g.lineTo = (x, y) => paths.push(x);
+  const positions = [], g = makeCanvas().getContext('2d');
+  g.translate = (x, y) => positions.push([x, y]);
   const oldRigX = f.rig.sh.x;
-  field.drawReflections(g, [f], [], 0, makeCanvas());
-  assert.ok(paths.some(x => Math.abs(x - part.a.x) < 2), 'a moving piece appears in the reflection');
+  field.drawReflections(g, [f], [], 0, makeCanvas(), drawReflectedFighter);
+  assert.ok(positions.some(([x, y]) => Math.abs(x - part.a.x) < .01 && Math.abs(y - part.a.y) < .01), 'the real moving fragment is painted in the reflection');
+  assert.ok(g.stats.drawImage > 1, 'actual fragment textures are mirrored');
   assert.ok(Math.abs(part.a.x - oldRigX) > 40, 'the tested piece moved away from the parent skeleton');
 
   Game.clearBlood(); Game.render();
@@ -3112,25 +3275,29 @@ test('sandbox: Tubtrooper makes room and may interrupt a charge to throw instead
   }
 });
 
-test('sandbox: peaceful fighters use a relaxed stance, bend arms to run/crouch, and stow weapons', () => {
+test('sandbox: peaceful fighters relax and stow weapons while the Patriot continues flying', () => {
   for (const skin of ['walt', 'homelander', 'saul', 'tubtrooper', 'negan', 'jane', 'chester']) {
     Game.init({ sandbox: true });
     const f = Game.spawnFighter(400, 1, 0, skin); f.reset(400, 1); disableAI(f);
     for (let i = 0; i < 45; i++) f.update(1 / 60, null, [f]);
     let p = f.targetPose();
-    assert.equal(f.peaceful, true); assert.ok(Math.abs(p.tl) < 5, `${skin} stands upright`);
-    assert.ok(Math.abs(p.a1) < 12 && p.e1 < 35 && p.e2 < 35, `${skin} has lowered, gently bent arms`);
+    assert.equal(f.peaceful, true); assert.ok(Math.abs(p.tl) < 15, `${skin} stays upright`);
+    if (skin === 'homelander') assert.ok(f.hoverY > 15, 'he hovers even when alone');
+    else assert.ok(Math.abs(p.a1) < 12 && p.e1 < 35 && p.e2 < 35, `${skin} has lowered, gently bent arms`);
     assert.equal(f.rig.bd, undefined, `${skin} is not holding a weapon in the neutral rig`);
-    if (skin === 'homelander') assert.ok(f.hoverY < .1, 'he stands on the ground when peaceful');
     f.ctrl.mx = 1;
     for (let i = 0; i < 30; i++) f.update(1 / 60, null, [f]);
-    p = f.targetPose(); assert.ok(Math.abs(p.a1) < 25 && p.e1 < 35, `${skin} walks relaxed`);
+    p = f.targetPose();
+    if (skin === 'homelander') assert.ok(f.hoverY > 15, 'solo movement remains flight, not walking');
+    else assert.ok(Math.abs(p.a1) < 25 && p.e1 < 35, `${skin} walks relaxed`);
     f.ctrl.mx = 0; f.ctrl.crouch = true;
     for (let i = 0; i < 30; i++) f.update(1 / 60, null, [f]);
     assert.equal(f.crouchActive, true); assert.ok(f.targetPose().e1 >= 90, `${skin} bends arms to crouch`);
     f.ctrl.crouch = false; f.ctrl.mx = 1; f.ctrl.run = true;
     for (let i = 0; i < 30; i++) f.update(1 / 60, null, [f]);
-    assert.equal(f.state, 'run'); assert.ok(f.targetPose().e1 >= 80, `${skin} bends arms to run`);
+    assert.equal(f.state, 'run');
+    if (skin === 'homelander') assert.ok(f.hoverY > 15, 'he glides when running');
+    else assert.ok(f.targetPose().e1 >= 80, `${skin} bends arms to run`);
     if (skin === 'negan' || skin === 'chester') {
       assert.equal(f.rig.bd, undefined, 'the weapon remains stowed while peacefully running');
       const count = Game.batLayer.ctx.stats.drawImage, colors = new Set(Game.batLayer.ctx.stats.colors);
@@ -3322,7 +3489,8 @@ test('sandbox: cleanup actions are independent and restore broken map fixtures w
   Game.fx.bloodField.add(400, Game.gy + 8, 'seep'); Game.fx.bl.push({});
   live.bloodStains.push({ kind: 'blood' }); live.footBlood.N = 2;
   const broken = Game.lamps[0], kept = Game.lamps[1];
-  assert.equal(Game.detachLamp(broken), true);
+  assert.equal(Game.detachLamp(broken), false);
+  broken.detached = true; Game.detachedLamps = 1; // simulate an old broken map state
   Game.fx.marks.push({ surf: 'floor' });
 
   Game.clearBodies();
@@ -3352,7 +3520,8 @@ test('sandbox: cleanup actions are independent and restore broken map fixtures w
   assert.equal(Game.fighters.length, 1); assert.equal(Game.ducks.length, 1);
   assert.ok(Game.fx.bloodField.cells.size > 0, 'map restoration does not clean blood');
 
-  assert.equal(Game.detachLamp(broken), true);
+  assert.equal(Game.detachLamp(broken), false);
+  broken.detached = true; Game.detachedLamps = 1; // legacy state for cleanup isolation
   Game.fx.gibs.push({}); Game.droppedBats.push({}); Game.fx.sm.push({});
   Game.clearAll();
   assert.equal(Game.fighters.length, 0); assert.equal(Game.ducks.length, 0);
@@ -3503,7 +3672,7 @@ test('guard: even a stationary guard breathes while keeping both hands up', () =
   assert.ok((f.rig.wN.x - f.rig.head.x) * f.dir > 30, 'the guard remains raised');
 });
 
-test('roll: real somersaults from standing and running can lead to a straight rear kick or a choke', () => {
+test('roll: real somersaults from standing and running lead to a planted two-foot jump or a choke', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1])
     for (const running of [false, true]) for (const follow of ['kick', 'choke']) {
       Game.init({ sandbox: true });
@@ -3532,11 +3701,18 @@ test('roll: real somersaults from standing and running can lead to a straight re
         assert.equal(a.state, 'choke'); assert.equal(v.state, 'choked');
         assert.equal(a.chokeTarget, v); assert.equal(v.chokedBy, a);
       } else {
-        assert.equal(a.state, 'rear_kick'); assert.equal(a.dir, v.dir);
-        a.st = .25; a.buildRig(0);
-        assert.ok(kneeAngle(a.rig.pel, a.rig.kN, a.rig.aN) > 145, 'kicking leg is nearly straight');
-        // Rewind to just before impact so the real update applies it once.
-        a.st = .25 - dt / 2; const hp = v.hp; Game.update(dt);
+        assert.equal(a.state, 'standing_dropkick'); assert.equal(a.dir, v.dir);
+        const start = a.x, hp = v.hp; assert.equal(a.vx, 0); assert.equal(a.y, 0);
+        let airborne = false, extended = false;
+        for (let i = 0; i < Math.ceil(.7 / dt) && v.hp === hp; i++) {
+          Game.update(dt);
+          if (!a.standingKickLaunched) assert.ok(Math.abs(a.x - start) < .1, 'both feet start from rest');
+          airborne ||= a.y > 20;
+          if (a.state === 'standing_dropkick' && a.st > .30 && a.y > 20) {
+            extended = (a.rig.aN.x - a.rig.pel.x) * a.dir > 45 && (a.rig.aF.x - a.rig.pel.x) * a.dir > 35;
+          }
+        }
+        assert.ok(airborne && extended, 'both legs extend in a real jump');
         assert.ok(v.hp < hp); assert.equal(v.state, 'push_stagger');
         assert.equal(v.rearPush, true); assert.equal(v.staggerDir, v.dir);
         const x = v.x; tick(.25, dt);
@@ -3546,18 +3722,18 @@ test('roll: real somersaults from standing and running can lead to a straight re
     }
 });
 
-test('roll: rear kick usually causes a forward stumble, rarely a fall, and never hits after interruption', () => {
+test('roll: the two-foot jump usually causes a forward stumble and cannot hit after interruption', () => {
   let falls = 0;
   for (let i = 0; i < 100; i++) {
     seedRandom(i + 321); Game.init({ sandbox: true });
     const a = fighter(420, 1), v = fighter(500, 1); disableAI(a, v);
-    assert.ok(v.receiveRearKick(a)); if (v.shoveWillFall) falls++;
+    assert.ok(v.receiveStandingDropkick(a)); if (v.shoveWillFall) falls++;
   }
   assert.ok(falls > 1 && falls < 25, `rare falls: ${falls}/100`);
   Game.init({ sandbox: true });
   const a = fighter(350, 1), v = fighter(480, -1); disableAI(a, v); v.ctrl.noFace = true;
   assert.ok(a.startTacticalRoll(v, false, 'kick'));
-  advanceUntil(() => a.state === 'rear_kick', 120);
+  advanceUntil(() => a.state === 'standing_dropkick', 120);
   const hp = v.hp; a.takeHit(v, punch); tick(.7);
   assert.equal(v.hp, hp, 'an interrupted kick never lands later');
 });
@@ -3565,7 +3741,7 @@ test('roll: rear kick usually causes a forward stumble, rarely a fall, and never
 test('roll: autonomous fighters use both entries and can actually land follow-ups', () => {
   const counts = { running: 0, standing: 0, kick: 0, choke: 0 };
   const roll = Fighter.prototype.startTacticalRoll;
-  const kick = Fighter.prototype.receiveRearKick;
+  const kick = Fighter.prototype.receiveStandingDropkick;
   const choke = Fighter.prototype.startChoke;
   try {
     Fighter.prototype.startTacticalRoll = function (v, running, ...rest) {
@@ -3573,7 +3749,7 @@ test('roll: autonomous fighters use both entries and can actually land follow-up
       if (ok) counts[running ? 'running' : 'standing']++;
       return ok;
     };
-    Fighter.prototype.receiveRearKick = function (...args) {
+    Fighter.prototype.receiveStandingDropkick = function (...args) {
       const ok = kick.apply(this, args); if (ok) counts.kick++; return ok;
     };
     Fighter.prototype.startChoke = function (...args) {
@@ -3586,7 +3762,7 @@ test('roll: autonomous fighters use both entries and can actually land follow-up
     }
   } finally {
     Fighter.prototype.startTacticalRoll = roll;
-    Fighter.prototype.receiveRearKick = kick;
+    Fighter.prototype.receiveStandingDropkick = kick;
     Fighter.prototype.startChoke = choke;
   }
   console.log('autonomous roll events:', counts);
@@ -3658,36 +3834,45 @@ test('Hector: wheel strokes keep the same anatomical elbow bend without flipping
   }
 });
 
-test('Hector: punches are hand attacks, and jump inputs become grounded rams or dodges', () => {
+test('Hector: punches are hand attacks and chair movement never damages opponents', () => {
   for (const i of [0, 1, 2, 3]) {
     Game.init({ sandbox: true });
     const f = fighter(390, 1, 'hector'), v = fighter(480, -1); disableAI(f, v);
     assert.ok(f.startAttack(i)); assert.ok(f.atk.fist && !f.atk.air, 'no standing knee or airborne kick');
-    tick(.27); assert.ok(v.hp < 100, 'the punch really hits');
+    tick(.27); assert.ok(v.hp < 100, 'a fist punch really hits');
     assert.ok(f.chair.attached); assert.ok(f.rig.pel.y > f.gy - 80);
+  }
+  for (const action of ['startJump', 'startHop', 'startDive']) {
+    Game.init({ sandbox: true });
+    const f = fighter(300, 1, 'hector'), v = fighter(500, -1); disableAI(f, v);
+    f[action](); assert.equal(f.state, 'wheel_dodge'); assert.equal(f.y, 0); assert.equal(f.vy, 0);
+    tick(.5); assert.equal(v.hp, 100, `${action} cannot hurt another fighter`);
   }
   Game.init({ sandbox: true });
   const f = fighter(300, 1, 'hector'), v = fighter(500, -1); disableAI(f, v);
-  f.startJump(); assert.equal(f.state, 'wheel_ram'); assert.equal(f.y, 0); assert.equal(f.vy, 0);
-  const random = Math.random;
-  try {
-    Math.random = () => .99;
-    advanceUntil(() => f.state === 'wheel_bump', 100);
-    assert.ok(v.hp < 100, 'a collision damages the opponent');
-    assert.equal(f.y, 0); assert.ok(f.chair.attached);
-    tick(.5); f.startHop();
-    assert.equal(f.state, 'wheel_dodge'); assert.equal(f.y, 0); assert.equal(f.vy, 0);
-  } finally { Math.random = random; }
+  assert.equal(f.startShove(v), false); assert.equal(f.startChoke(v), false);
+  assert.equal(f.startTacticalRoll(v, false), false); assert.equal(f.startHighTackle(v), false);
+  f.state = 'run'; f.vx = 350; f.ctrl.mx = 1; f.ctrl.run = true;
+  advanceUntil(() => f.state === 'wheel_bump', 120);
+  assert.equal(v.hp, 100, 'even a full-speed collision does no damage');
+  assert.equal(f.y, 0); assert.ok(f.chair.attached);
+  assert.equal(typeof f.wheelCollision, 'undefined');
 });
 
-test('Hector: an impact can throw him from the chair, which then has independent motion', () => {
+test('Hector cannot pull down a real rope rider as an extra damaging attack', () => {
+  const { f: rider } = hangingPair();
+  const helper = fighter(rider.x + 65, -1, 'jane'), hector = fighter(rider.x + 65, -1, 'hector');
+  disableAI(helper, hector);
+  helper.buildRig(0); hector.buildRig(0);
+  assert.equal(helper.startLampPull(rider), true, 'a normal character can still use this rope mechanic');
+  assert.equal(hector.startLampPull(rider), false, 'Hector is limited to fists');
+  assert.equal(hector.state, 'idle'); assert.equal(rider.state, 'lamp_hang');
+});
+
+test('Hector: a real launching hit throws him from the chair, which then moves independently', () => {
   Game.init({ sandbox: true });
   const f = fighter(400, 1, 'hector'), v = fighter(455, -1); disableAI(f, v);
-  const random = Math.random;
-  try {
-    Math.random = () => 0;
-    assert.ok(f.wheelCollision(v));
-  } finally { Math.random = random; }
+  f.takeHit(v, { ...punch, noStagger: true, launch: true, lvx: 220, lvy: 230 });
   assert.equal(f.state, 'ragdoll'); assert.equal(f.chair.attached, false);
   const before = f.chair.x;
   tick(.2); assert.notEqual(f.chair.x, before, 'chair rolls separately after the fall');
@@ -3730,6 +3915,31 @@ test('Hector: after a distant fall he crawls with his arms and remounts without 
   }
 });
 
+test('Hector alternates planted hand pulls while his legs drag close to the floor', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
+    Game.init({ sandbox: true });
+    const f = fighter(480, dir, 'hector'); disableAI(f);
+    f.toRagdoll(-dir * 100, 100); f.chair.x = 480 + dir * 300; f.chair.vx = 0;
+    advanceUntil(() => f.state === 'hector_crawl', Math.ceil(10 / dt), dt);
+    tick(.4, dt);
+    const previous = {}, planted = { N: 0, F: 0 }, raised = { N: 0, F: 0 };
+    for (let i = 0; i < Math.ceil(2 / dt); i++) {
+      Game.update(dt); assert.equal(f.state, 'hector_crawl');
+      assert.ok(f.rig.aN.y > f.gy - 16 && f.rig.aF.y > f.gy - 16, 'the legs drag rather than float');
+      for (const [side, offset] of [['N', 0], ['F', .5]]) {
+        const phase = f.st * .95 + offset, cycle = Math.floor(phase), u = phase - cycle, p = f.rig['w' + side];
+        if (u < .55 && previous[side]?.cycle === cycle && previous[side]?.u < .55) {
+          assert.ok(distance(p, previous[side].p) < .1, 'the pulling hand is planted in world space');
+          planted[side]++;
+        }
+        if (u > .68 && u < .9 && p.y < f.gy - 10) raised[side]++;
+        previous[side] = { cycle, u, p: { ...p } };
+      }
+    }
+    assert.ok(planted.N > 5 && planted.F > 5 && raised.N > 2 && raised.F > 2, JSON.stringify({ dt, dir, planted, raised }));
+  }
+});
+
 test('Hector: death leaves a ragdoll and detached chair until bodies are cleared', () => {
   Game.init({ sandbox: true });
   const f = fighter(450, 1, 'hector'); disableAI(f);
@@ -3740,12 +3950,26 @@ test('Hector: death leaves a ragdoll and detached chair until bodies are cleared
   Game.render(); Game.clearBodies(); assert.ok(!Game.fighters.includes(f));
 });
 
+test('Hector special remains implemented but is disabled on every public game init', () => {
+  for (const sandbox of [false, true]) {
+    Game.init({ sandbox }); Game.autoSpawn = false; Game.fighters = [];
+    const h = fighter(300, 1, 'hector'), enemy = fighter(800, -1, 'jane'); disableAI(h, enemy);
+    h.specialCombatT = 30;
+    assert.equal(Game.hectorSpecialEnabled, false);
+    assert.equal(Game.canHectorCall(h), false); assert.equal(Game.beginHectorSpecial(h), false);
+    tick(15);
+    assert.equal(Game.special, null); assert.equal(Game.cars.length, 0); assert.equal(Game.pendingCalls.length, 0);
+    Game.hectorSpecialEnabled = true; Game.init({ sandbox });
+    assert.equal(Game.hectorSpecialEnabled, false, 'restarting cannot expose the future ability');
+  }
+});
+
 test('Hector call: the hand and phone go around the head without elbow flips', () => {
   const oldHead = skinHeads.hector;
   try {
     for (const aspect of [.55, .9, 1.35]) for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
       skinHeads.hector = { img: { complete: true, naturalWidth: aspect * 100, naturalHeight: 100 }, aspect, loaded: true };
-      Game.init({ sandbox: true });
+      Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
       const h = fighter(dir > 0 ? 300 : 660, dir, 'hector'), enemy = fighter(dir > 0 ? 800 : 150, -dir);
       disableAI(h, enemy); h.specialCombatT = 9;
       assert.ok(Game.beginHectorSpecial(h));
@@ -3794,7 +4018,7 @@ test('Hector call: the desert uses two articulated in-game siblings, one with an
 
 test('Hector call: camera moves run at normal speed rather than slow motion', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
-    Game.init({ sandbox: true });
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(300, 1, 'hector'), enemy = fighter(800, -1); disableAI(h, enemy);
     h.specialCombatT = 9; assert.ok(Game.beginHectorSpecial(h));
     for (let i = 0; i < Math.floor(.4 / dt); i++) {
@@ -3811,7 +4035,7 @@ test('Hector call: camera moves run at normal speed rather than slow motion', ()
 
 test('Hector call: a single real call freezes the world, survives pause, and brings the car and two allies at common frame rates', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
-    Game.init({ sandbox: true });
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(360, 1, 'hector'), enemy = fighter(830, -1, 'jane'); disableAI(h, enemy);
     tick(8.5, dt); assert.equal(Game.special, null, 'not an immediate decorative event');
     advanceUntil(() => Game.special?.phase === 'phone', Math.ceil(3 / dt), dt);
@@ -3849,7 +4073,7 @@ test('Hector call: a single real call freezes the world, survives pause, and bri
 });
 
 test('Hector call: interruptions and cleanup do not leave a stuck camera or summon', () => {
-  Game.init({ sandbox: true });
+  Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
   const h = fighter(400, 1, 'hector'), enemy = fighter(800, -1); disableAI(h, enemy);
   h.specialCombatT = 9;
   const before = { ...Game.camera };
@@ -3868,7 +4092,7 @@ test('Hector call: interruptions and cleanup do not leave a stuck camera or summ
 });
 
 test('Hector call: the approaching car hits enemies once but not its family or the upper floor', () => {
-  Game.init({ sandbox: true });
+  Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
   const h = fighter(270, 1, 'hector'), enemy = fighter(850, -1), rivalHector = fighter(740, -1, 'hector');
   const ally = fighter(630, -1, 'salamanca'), upper = fighter(780, -1, 'walt');
   disableAI(h, enemy, rivalHector, ally, upper);
@@ -3890,7 +4114,7 @@ test('Hector call: the longer car stops clear of the chair, including near the c
     for (const [width, height] of [[1280, 720], [390, 844]]) for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
       globalThis.innerWidth = width; globalThis.innerHeight = height;
       for (const fraction of [.1, .25, .49, .51, .75, .9]) {
-        Game.init({ sandbox: true });
+        Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
         const h = fighter(Game.W * fraction, fraction < .5 ? 1 : -1, 'hector'); disableAI(h);
         const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 }), startX = car.x;
         assert.ok(Math.abs((h.x-(car.target+car.dir*CAR_HALF))*car.dir-35) < .01,
@@ -3914,7 +4138,7 @@ test('Hector call: rotating the viewport during arrival keeps the car clear of i
     for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const fraction of [.15, .49, .51, .85]) {
       for (const stage of ['early', 'late', 'doors', 'parked']) {
         globalThis.innerWidth = 1920; globalThis.innerHeight = 720;
-        Game.init({ sandbox: true });
+        Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
         const h = fighter(Game.W * fraction, fraction < .5 ? 1 : -1, 'hector'); disableAI(h);
         const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 });
         if (stage === 'early') tick(.3, dt);
@@ -3943,7 +4167,7 @@ test('Hector call: resizing a parked car does not drag siblings who have already
   const dimensions = [globalThis.innerWidth, globalThis.innerHeight];
   try {
     globalThis.innerWidth = 1920; globalThis.innerHeight = 720;
-    Game.init({ sandbox: true });
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(1105, -1, 'hector'); disableAI(h);
     const car = Game.spawnFamilyCar({ owner: h, axeIndex: 1, caller: 0 });
     advanceUntil(() => car.phase === 'parked'); disableAI(...car.brothers); tick(1);
@@ -3965,7 +4189,7 @@ test('Hector call: mirrored car wheels still roll in the direction of travel', (
 });
 
 test('Hector call: family fighters attack opponents, not one another, with real axes and cleanable blood', () => {
-  Game.init({ sandbox: true });
+  Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
   const h = fighter(180, 1, 'hector'), ally = fighter(330, 1, 'salamanca_axe'), sibling = fighter(410, 1, 'salamanca');
   const enemy = fighter(520, -1, 'jane'); disableAI(h, ally, sibling, enemy);
   ally.familyId = sibling.familyId = h.familyId; ally.familyOwner = sibling.familyOwner = h;
@@ -3990,7 +4214,7 @@ test('Hector call: family fighters attack opponents, not one another, with real 
 
 test('Hector call: a helper approaches a downed relative and helps them get up without attacking them', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
-    Game.init({ sandbox: true });
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(440, 1, 'hector'), helper = fighter(230, 1, 'salamanca');
     disableAI(h); helper.familyId = h.familyId; helper.familyOwner = h;
     h.toRagdoll(0, 0, true); h.fastGetup = false;
@@ -4011,7 +4235,7 @@ test('Hector call: a helper approaches a downed relative and helps them get up w
 
 test('Hector call: brothers can actually follow Hector onto the bridge by rope', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
-    Game.init({ sandbox: true });
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(500, 1, 'hector'), helpers = [fighter(180, 1, 'salamanca'), fighter(260, 1, 'salamanca_axe')];
     disableAI(h); h.onBridge = true; h.gy = BRIDGE_Y; h.chair.floor = BRIDGE_Y; h.chair.y = BRIDGE_Y; h.buildRig(0);
     for (const helper of helpers) { helper.familyId = h.familyId; helper.familyOwner = h; }
@@ -4043,7 +4267,7 @@ test('Hector call: autonomous fights can trigger the complete call and allies en
       return result;
     };
     for (const seed of [3, 11, 23, 41, 77, 109, 151, 209, 277, 331]) {
-      seedRandom(seed); Game.init({ sandbox: true });
+      seedRandom(seed); Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
       const h = fighter(300, 1, 'hector'), enemy = fighter(670, -1, 'jane');
       let called = false, arrived = false, inCall = false, lastPhase = null;
       for (let i = 0; i < 45 * 60; i++) {
@@ -4071,8 +4295,8 @@ test('Hector call: autonomous fights can trigger the complete call and allies en
 });
 
 test('Hector call: interrupting a helper always releases the downed relative', () => {
-  for (const interruption of ['punch', 'shove', 'rear kick', 'choke', 'cleanup']) {
-    Game.init({ sandbox: true });
+  for (const interruption of ['punch', 'shove', 'standing dropkick', 'choke', 'cleanup']) {
+    Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(480, 1, 'hector'), helper = fighter(420, 1, 'salamanca'), enemy = fighter(350, 1, 'jane');
     disableAI(h, helper, enemy); helper.familyId = h.familyId; helper.familyOwner = h;
     h.toRagdoll(0, 0, true); tick(1.2);
@@ -4081,9 +4305,9 @@ test('Hector call: interrupting a helper always releases the downed relative', (
     assert.equal(helper.startAssist(h), true, interruption);
     if (interruption === 'punch') helper.takeHit(enemy, punch);
     if (interruption === 'shove') assert.equal(helper.receiveShove(enemy), true);
-    if (interruption === 'rear kick') {
+    if (interruption === 'standing dropkick') {
       enemy.x = helper.x - 65; enemy.dir = helper.dir;
-      assert.equal(helper.receiveRearKick(enemy), true);
+      assert.equal(helper.receiveStandingDropkick(enemy), true);
     }
     if (interruption === 'choke') {
       enemy.x = helper.x - helper.dir * 48; enemy.state = 'tactical_roll';
@@ -4121,7 +4345,7 @@ test('Hector: a real high tackle drops both body and chair from the bridge to th
 });
 
 test('Hector call: an ineligible Hector cannot block another Hector from calling', () => {
-  Game.init({ sandbox: true });
+  Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
   const upper = fighter(460, 1, 'hector'), lower = fighter(280, 1, 'hector'), enemy = fighter(720, -1, 'jane');
   disableAI(upper, lower, enemy);
   upper.onBridge = true; upper.gy = BRIDGE_Y; upper.buildRig(0); upper.updateWheelchair(0);
@@ -4135,7 +4359,7 @@ test('Hector call: an ineligible Hector cannot block another Hector from calling
 test('Hector call: rotating a wide viewport keeps the frozen caller and restored camera inside the arena', () => {
   const dimensions = [globalThis.innerWidth, globalThis.innerHeight];
   try {
-    globalThis.innerWidth = 1920; globalThis.innerHeight = 720; Game.init({ sandbox: true });
+    globalThis.innerWidth = 1920; globalThis.innerHeight = 720; Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
     const h = fighter(1100, -1, 'hector'), enemy = fighter(850, 1); disableAI(h, enemy);
     h.specialCombatT = 9; assert.ok(Game.beginHectorSpecial(h));
     advanceUntil(() => Game.special.phase === 'phone', 200);
@@ -4150,7 +4374,7 @@ test('Hector call: rotating a wide viewport keeps the frozen caller and restored
 });
 
 test('Hector call: the caller waits for room, and a hit after a completed call cannot cancel the arriving family', () => {
-  Game.init({ sandbox: true });
+  Game.init({ sandbox: true }); Game.hectorSpecialEnabled = true;
   const h = fighter(400, 1, 'hector'), enemy = fighter(500, -1, 'jane'); disableAI(h, enemy);
   h.specialCombatT = 9;
   assert.equal(Game.beginHectorSpecial(h), false, 'a close exchange is not repeatedly interrupted by zooms');

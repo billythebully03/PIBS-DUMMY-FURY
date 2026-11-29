@@ -22,10 +22,10 @@ button { font: inherit; }
 }
 #gameCv.panning { cursor: grabbing; }
 
-/* The whole drawer touches the left edge. The close handle travels with it
-   in its own narrow rail, immediately to the left of the panel. */
+/* The panel starts at the left edge; its close handle rides immediately to
+   its right as part of the very same sliding drawer. */
 .characterPicker {
-  --handle-width: calc(50px + max(6px, env(safe-area-inset-left)));
+  --handle-width: 50px;
   --drawer-width: min(calc(300px + var(--handle-width)), calc(100vw - 68px - env(safe-area-inset-right)));
   --edge-top: max(12px, env(safe-area-inset-top));
   position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; width: 0;
@@ -58,8 +58,9 @@ button { font: inherit; }
   transform: translateX(0); visibility: visible; pointer-events: auto;
   transition: transform 260ms ease, visibility 0s;
 }
+.pickerClose { left: calc(100% - var(--handle-width) + 6px); }
 .characterMenu {
-  position: absolute; top: 0; bottom: 0; left: var(--handle-width);
+  position: absolute; top: 0; bottom: 0; left: 0;
   width: calc(100% - var(--handle-width)); height: 100vh; height: 100dvh;
   display: flex; flex-direction: column; overflow: hidden;
   border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
@@ -82,7 +83,7 @@ button { font: inherit; }
   min-width: 0; padding: 0 1px 5px; border: 0; border-radius: 0;
   background: transparent; color: #fff; cursor: pointer;
 }
-.characterPortrait { position: relative; display: block; width: min(100%, 82px); aspect-ratio: 6 / 7; margin-inline: auto; background: transparent; }
+.characterPortrait { position: relative; display: block; width: min(100%, 82px); aspect-ratio: 6 / 5; margin-inline: auto; background: transparent; }
 .characterBust { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .characterName { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 8px; line-height: 1.4; text-align: center; white-space: nowrap; }
 .characterCard:hover .characterName, .characterCard[aria-pressed="true"] .characterName { color: var(--accent); }
@@ -113,6 +114,8 @@ button { font: inherit; }
   .menuTab img { width: min(20px, 100%); }
   .menuBody, .menuActions { padding-inline: 4px; }
   .menuActions, .characterGrid { grid-template-columns: minmax(0, 1fr); }
+  .menuActions { grid-auto-rows: max-content; }
+  .characterName { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-height: 420px) {
   .menuTab { height: 38px; padding: 5px; }
