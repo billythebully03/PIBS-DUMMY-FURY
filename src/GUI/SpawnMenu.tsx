@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent } from "react";
 import type { SkinKey } from "../Gameplay/HEROES/CHARACTERS/characters";
 
 type Season = "original" | "breaking-good";
-type Category = "all" | Season;
+type SectionKey = "all" | Season;
 
 export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; season: Season }[] = [
   { key: "walt", label: "Уолт", color: "#718D55", season: "breaking-good" },
@@ -16,11 +16,13 @@ export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; seaso
   { key: "hector", label: "Гектор", color: "#B5A47D", season: "breaking-good" },
 ];
 
-const CATEGORIES: { key: Category; label: string }[] = [
+const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "all", label: "Все" },
-  { key: "original", label: "Ориджинал" },
+  { key: "original", label: "Ориджиналс" },
   { key: "breaking-good", label: "Брекинг Гуд" },
 ];
+
+const SOCIAL_ICONS = ["chanel", "bug", "coffee"] as const;
 
 const TABS = [
   { key: "characters", label: "Персонажи", icon: "/icons/chars.png" },
@@ -56,8 +58,6 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<SkinKey | null>(null);
   const [tab, setTab] = useState<TabKey>("characters");
-  const [category, setCategory] = useState<Category>("all");
-  const characters = category === "all" ? CHARACTER_LIST : CHARACTER_LIST.filter((character) => character.season === category);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const openedBefore = useRef(false);
@@ -141,52 +141,45 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
               <div key={item.key} id={`panel-${item.key}`} role="tabpanel" aria-labelledby={`tab-${item.key}`} hidden={tab !== item.key}>
                 {item.key === "characters" && (
                   <>
-                    <div className="menuSectionHeading">
-                      <span>Выбор персонажа</span>
-                      <span className="characterCount" aria-live="polite">{String(characters.length).padStart(2, "0")}</span>
-                    </div>
-                    <div className="characterFilters" role="group" aria-label="Категории персонажей">
-                      {CATEGORIES.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          className="categoryFilter"
-                          aria-pressed={category === item.key}
-                          aria-controls="characterGrid"
-                          onClick={() => setCategory(item.key)}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="characterGrid" id="characterGrid">
-                      {characters.map((character) => (
-                        <button
-                          key={character.key}
-                          type="button"
-                          className="characterCard"
-                          style={{ "--accent": character.color } as CSSProperties}
-                          aria-pressed={selected === character.key}
-                          onClick={() => {
-                            setSelected(character.key);
-                            onPick(character.key);
-                            changeOpen(false);
-                          }}
-                        >
-                          <span className="characterPortrait">
-                            <CharacterBust skin={character.key} renderBust={renderBust} />
-                            <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
-                          </span>
-                          <span className="characterName">{character.label}</span>
-                        </button>
-                      ))}
-                    </div>
+                    {SECTIONS.map((section) => {
+                      const characters = section.key === "all" ? CHARACTER_LIST : CHARACTER_LIST.filter((c) => c.season === section.key);
+                      return (
+                        <section className="characterSection" key={section.key} aria-labelledby={`section-${section.key}`}>
+                          <h2 className="characterSectionTitle" id={`section-${section.key}`}>{section.label}</h2>
+                          <div className="characterGrid">
+                            {characters.map((character) => (
+                              <button
+                                key={character.key}
+                                type="button"
+                                className="characterCard"
+                                style={{ "--accent": character.color } as CSSProperties}
+                                aria-pressed={selected === character.key}
+                                onClick={() => {
+                                  setSelected(character.key);
+                                  onPick(character.key);
+                                  changeOpen(false);
+                                }}
+                              >
+                                <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
+                                <span className="characterName">
+                                  <span className="characterNameText">{character.label}</span>
+                                  <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })}
                   </>
                 )}
               </div>
             ))}
           </div>
           <div className="menuActions" role="group" aria-label="Очистка и восстановление">
+            <div className="socialIcons" aria-hidden="true">
+              {SOCIAL_ICONS.map((icon) => <img key={icon} src={`/icons/${icon}.png`} alt="" />)}
+            </div>
             {ACTIONS.map((action) => (
               <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>
                 {action.label}

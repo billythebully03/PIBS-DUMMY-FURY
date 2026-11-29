@@ -2,6 +2,7 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
+import { drawLiberty, drawLibertyBall, launchLiberty, updateLiberties, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION } from './liberty';
 import { laserCutGeometry, splitArticulated, updateArticulated } from './severed';
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
@@ -447,6 +448,15 @@ const DUCK_AIM_KF=KF([
   [.96,{H:78,tl:18,hd:8,px:7,a1:92,e1:6,c1:0,a2:108,e2:0,c2:0,f1x:34,f2x:-25,bg:0}],
   [1.12,{H:78,tl:20,hd:9,px:8,a1:56,e1:40,c1:0,a2:100,e2:6,c2:0,f1x:34,f2x:-24,bg:0}],
   [DUCK_THROW_DURATION,{bg:0}]
+]);
+// Saul draws a small ball back, tosses it, and recovers to his usual stance.
+const LIBERTY_THROW_KF=KF([
+  [0,{bg:0}],
+  [.13,{H:80,tl:-8,hd:-2,px:-4,a1:75,e1:35,c1:0,a2:-58,e2:28,c2:0,f1x:20,f2x:-24,bg:0}],
+  [.27,{H:78,tl:-14,hd:-4,px:-7,a1:86,e1:25,c1:0,a2:-118,e2:30,c2:0,f1x:24,f2x:-27,bg:0}],
+  [LIBERTY_RELEASE,{H:79,tl:16,hd:6,px:5,a1:68,e1:22,c1:0,a2:95,e2:5,c2:0,f1x:30,f2x:-23,bg:0}],
+  [.5,{H:80,tl:10,hd:3,px:3,a1:40,e1:55,c1:0,a2:75,e2:20,c2:0,f1x:24,f2x:-20,bg:0}],
+  [LIBERTY_THROW_DURATION,{bg:0}]
 ]);
 const COUNTER_KF=KF([
   [0,CHOKED_POSE],
@@ -2301,7 +2311,7 @@ class Fighter{
       shoveCD:0,shoveTarget:null,shoveDone:false,
       lampGoal:null,lampRef:null,lampAction:'pullup',lampStamina:0,lampClimb:0,
       onBridge:false,fallPeak:0,fallReactT:0,bridgeTarget:null,tackleCheck:0,
-      duckCD:1.2,duckTarget:null,duckReleased:false,
+      duckCD:1.2,duckTarget:null,duckReleased:false,libertyCD:0,libertyReleased:false,
       lampGrabGap:52,lampGrabSide:0,lampBreakAt:Infinity,lampDiveAt:Infinity,lampHangStamp:0,lampPullTarget:null,lampPullDone:false,
       bloodStains:[],footBlood:{N:0,F:0},jointBlood:{kN:0,kF:0,eN:0,eF:0},bloodFootfall:null,footSplashCooldown:0,
       headDestroyed:false,laserSlice:null,gorePieces:null,
@@ -2340,6 +2350,21 @@ class Fighter{
     if(Math.abs(dx)<185||Math.abs(dx)>800||vertical>150)return false;
     this.dir=dx>0?1:-1;this.state='duck_throw';this.st=0;this.vx=0;
     this.duckTarget=target;this.duckReleased=false;this.duckCD=rnd(8,11);this.comboT=9;
+    return true;
+  }
+  startLibertyThrow(target){
+    if(this.skin!=='saul'||this.state!=='idle'||this.hp<=0||this.y>5||!this.rig||this.libertyCD>0||
+       !target||target===this||target.hp<=0||areAllies(this,target)||Math.abs(target.gy-this.gy)>30||
+       Math.abs(target.x-this.x)<140||Math.abs(target.x-this.x)>650||
+       Game.liberties.some(s=>s.owner===this))return false;
+    let dir=target.x>=this.x?1:-1;
+    const room=dir>0?this.maxX-this.x:this.x-this.minX;
+    const otherRoom=dir>0?this.x-this.minX:this.maxX-this.x;
+    // Prefer open floor when an opponent is against a wall, so the fully
+    // inflated obstacle has room on both sides instead of trapping anyone.
+    if(room<290&&otherRoom>room)dir=-dir;
+    this.dir=dir;this.state='liberty_throw';this.st=0;this.vx=0;
+    this.libertyReleased=false;this.comboT=9;
     return true;
   }
   startBoxing(){
@@ -2984,6 +3009,29 @@ class Fighter{
       this.staggerDur=.55;this.shoveWillFall=false;this.vx=dir*125;this.vy=0;this.y=0;this.invT=0;
     }
   }
+  receiveLibertyHit(statue,side){
+    if(this.skin==='saul'||this.hp<=0)return;
+    // The inflatable's contact is deliberately non-lethal: it cannot create
+    // a knockout/ragdoll, even for a fighter already almost out of health.
+    this.hp-=Math.min(2,Math.max(0,this.hp-1));
+    const airborne=this.y>5||this.state==='lamp_hang'||this.state==='bridge_leap';
+    this.breakChoke();this.breakAssist();this.clearLamp();this.boxing=false;
+    this.shoveTarget=null;this.lampPullTarget=null;this.duckTarget=null;this.bridgeTarget=null;
+    this.dive=false;this.bodyJump=false;this.lz=null;this.invT=0;this.st=0;
+    if(airborne){
+      // Preserve height and vertical velocity; don't snap a jumper to a floor.
+      this.state='air';this.vx=side*140;
+    }else if(this.skin==='hector'&&this.chair?.attached){
+      this.state='wheel_bump';this.vx=side*140;this.vy=0;this.y=0;
+    }else if(this.skin==='hector'&&this.chair){
+      this.state='hector_crawl';this.vx=side*110;this.vy=0;this.y=0;
+    }else{
+      this.state='push_stagger';this.staggerDir=side;this.staggerDur=.48;
+      this.shoveWillFall=false;this.rearPush=false;this.vx=side*120;this.vy=0;this.y=0;
+    }
+    if(this.fx)this.fx.puff(this.x-side*18,this.gy-this.y-70,2,.35);
+    Snd.thud();
+  }
   handDamage(a,vic){
     if(this.skin==='salamanca_axe'&&a.axe)this.axeBlood=Math.min(1,this.axeBlood+.35);
     if(this.skin==='chester'&&a.guitar){
@@ -3056,9 +3104,8 @@ class Fighter{
     this.hp=Math.max(0,this.hp-(first?3.5:1.6));
     if(this.fx&&first)this.fx.blood(pt.x,pt.y,att.dir,6,.5);
     if(this.hp<=0){
-      const eye=att.rig?.head||{x:att.x,y:pt.y};
-      const dx=pt.x-eye.x,dy=pt.y-eye.y;
-      this.laserSlice={progress:0,duration:.24,slope:clamp(dy/(Math.abs(dx)<20?(dx<0?-20:20):dx),-.55,.55),dir:att.dir||1};
+      // Homelander's laser still burns and knocks out its target, but no
+      // longer cuts the body into pieces on a finishing hit.
       Game.ko(this,att,{lvx:300,lvy:380,pw:.9,noStagger:true,preserveRagdoll:true});return;
     }
     if(first){
@@ -3219,6 +3266,7 @@ class Fighter{
     this.rollBlindT=Math.max(0,this.rollBlindT-dt);if(this.rollBlindT<=0)this.rollBlindBy=null;
     this.boxCD=Math.max(0,this.boxCD-dt);this.guardCD=Math.max(0,this.guardCD-dt);this.shoveCD=Math.max(0,this.shoveCD-dt);
     if(this.skin==='tubtrooper')this.duckCD=Math.max(0,this.duckCD-dt);
+    if(this.skin==='saul')this.libertyCD=Math.max(0,this.libertyCD-dt);
     this.chokeCD=Math.max(0,this.chokeCD-dt);
     this.guardFlinch=Math.max(0,this.guardFlinch-dt);
     this.footSplashCooldown=Math.max(0,this.footSplashCooldown-dt);
@@ -3425,6 +3473,15 @@ class Fighter{
         }
       }
       if(this.st>=DUCK_THROW_DURATION){this.duckTarget=null;this.state='idle';this.st=0;this.comboT=9;}
+      break;}
+     case 'liberty_throw':{
+      this.vx*=Math.exp(-dt*12);
+      if(!this.libertyReleased&&this.st>=LIBERTY_RELEASE){
+        this.libertyReleased=true;
+        const hand=this.rig?.wF;
+        if(hand){launchLiberty(Game,this,{x:hand.x+this.dir*7,y:hand.y-5});Snd.whoosh();}
+      }
+      if(this.st>=LIBERTY_THROW_DURATION){this.state='idle';this.st=0;this.comboT=9;}
       break;}
      case 'attack':{
       const a=this.atk;
@@ -3874,6 +3931,7 @@ class Fighter{
       const k=clamp(this.vy/450,-1,1);return P({H:82,tl:lerp(2,-20,(k+1)/2),hd:-6,px:-5,a1:50,e1:100,a2:30,e2:112,f1x:30,f1h:36,f2x:12,f2h:28,mo:.3,gx:50,gy:18,bt:158});}
      case 'run':return this.runPose();
      case 'duck_throw':return sampleKF(DUCK_AIM_KF,this.st);
+     case 'liberty_throw':return sampleKF(LIBERTY_THROW_KF,this.st);
      case 'dash':{
       if(isHL){
         return this.dashF
@@ -4032,6 +4090,7 @@ class AutoCombat{
     this.wanderAction='stand';this.wanderT=1.5;this.wanderDir=1;
     this.duckPlanTarget=null;this.duckPlanT=0;this.duckMaintain=false;this.duckIdeal=340;
     this.chargeDuckDecided=false;this.chargeRollDecided=false;this.rollCheck=2.5;
+    this.libertyDecisionT=2.4;
   }
   setMode(m){this.mode=m;this.modeT=0;}
   wander(dt,f,st){
@@ -4182,6 +4241,7 @@ class AutoCombat{
     const c=f.ctrl;
     c.mx=0;c.jump=false;c.punch=false;c.run=false;c.laser=false;c.hop=false;c.noFace=false;c.crouch=false;
     this.attackWait-=dt;this.hopCD-=dt;this.farCD-=dt;this.laserCD-=dt;this.lampCheck-=dt;this.spaceCD-=dt;this.bridgeTackleCD-=dt;this.duckPlanT-=dt;this.rollCheck-=dt;this.modeT+=dt;
+    if(f.skin==='saul')this.libertyDecisionT-=dt;
     this.pendingShoveT=Math.max(0,this.pendingShoveT-dt);
     if(f.hp<=0){this.mode='engage';this.openingTarget=null;this.lampTarget=null;return;}
     const st=f.state;
@@ -4249,8 +4309,16 @@ class AutoCombat{
       this.duckPlanTarget=null;this.wander(dt,f,st);return;
     }
     const dx=o.x-f.x,dist=Math.abs(dx),toward=dx>=0?1:-1;
-    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick'].includes(st)){
+    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','liberty_throw','tactical_roll','standing_dropkick'].includes(st)){
       c.noFace=true;return;
+    }
+    // Saul makes occasional autonomous decisions only when there is space and
+    // an opponent on the same floor. A failed/interrupted wind-up can be retried.
+    if(f.skin==='saul'&&st==='idle'&&this.libertyDecisionT<=0&&f.libertyCD<=0&&
+       !Game.liberties.some(s=>s.owner===f)&&Math.abs(f.gy-o.gy)<30&&o.y<100&&
+       dist>=140&&dist<=650&&!['ragdoll','getup','spawn'].includes(o.state)){
+      this.libertyDecisionT=f.ambientBetween(1.5,3.2);
+      if(f.ambientRandom()<.75&&f.startLibertyThrow(o)){this.setMode('engage');c.noFace=true;return;}
     }
     // Navigate between floors before ordinary 1-D combat. A pursuer can use
     // the same rope once the first fighter is high enough, or another rope.
@@ -4847,7 +4915,7 @@ const Game={
   W:960,H:540,gy:468,S:1,cv:null,
   shake:0,shakeSources:[],hs:0,ts:1,tsT:0,time:0,paused:false,
   fighters:[],lamps:[],detachedLamps:0,
-  droppedBats:[],ducks:[],cars:[],pendingCalls:[],special:null,camera:null,audience:null,
+  droppedBats:[],ducks:[],liberties:[],cars:[],pendingCalls:[],special:null,camera:null,audience:null,
   autoSpawn:true,shiftCrouch:false,
   // Saved for future development; never enabled in the public game.
   hectorSpecialEnabled:false,
@@ -4858,7 +4926,7 @@ const Game={
     this.cv=document.querySelector('#gameCv');
     this.ctx=this.cv.getContext('2d');
     this.ctx.imageSmoothingEnabled=false;
-    this.fighters=[];this.droppedBats=[];this.ducks=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
+    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
     this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
     this.hectorSpecialEnabled=false;
     this.camera={x:this.W/2,y:270,targetY:270,zoom:1,vignette:0};this.audience=null;
@@ -4897,6 +4965,10 @@ const Game={
     if(this.fx){this.fx.floorY=this.gy;this.fx.bloodField.resize(this.W,this.gy);}
     this.buildBG();
     for(const f of this.fighters){f.minX=70;f.maxX=this.W-70;}
+    for(const s of this.liberties){
+      const margin=s.phase==='ball'?11:LIBERTY_RADIUS;
+      s.x=clamp(s.x,70+margin,this.W-70-margin);
+    }
     // A phone cutaway freezes normal physics, so the usual next-frame boundary
     // correction cannot keep its subject on screen after rotating a device.
     const scene=this.special,owner=scene?.owner;
@@ -5209,7 +5281,7 @@ const Game={
   clearAll(){
     this.cancelHectorSpecial();
     for(const f of this.fighters){f.clearLamp();f.breakChoke();f.breakAssist();}
-    this.fighters=[];this.droppedBats=[];this.ducks=[];this.cars=[];this.pendingCalls=[];
+    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.cars=[];this.pendingCalls=[];
     this.fx.clearBlood();
     for(const key of ['sm','sp','gibs','laserSparks','fl','rg'])this.fx[key]=[];
     this.goreKey=null;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;
@@ -5358,6 +5430,9 @@ const Game={
       }
     }
     for(const lamp of this.lamps)lamp.update(dt,this);
+    // Swept horizontal contact prevents a fast runner from tunnelling through
+    // an inflatable between frames, even if its entire radius is crossed.
+    const libertyPrevious=this.liberties.length?new Map(this.fighters.map(f=>[f,{x:f.x,floor:f.gy}])):null;
     // Owners/throwers update before the restrained fighter, independent of
     // spawn order; the holder's hands then follow the current neck.
     const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
@@ -5432,6 +5507,9 @@ const Game={
         }
       }
     }
+    // Resolve the solid obstacle after fighter/fighter separation as well as
+    // movement, so another combatant cannot shove someone through it.
+    updateLiberties(this,dt,libertyPrevious);
     this.fx.update(dt);
     if(this.audience)this.audience.update(worldReal);
     if(!this.special)this.updateCamera(worldReal);
@@ -5483,6 +5561,13 @@ const Game={
       clearPixelLayer(this.markLayer);
       this.fx.drawMarks(this.markLayer.ctx);
       ctx.drawImage(this.markLayer.canvas,0,viewY,W,H);
+    }
+    // Inflatable and rolling ball are behind every fighter; Saul can run
+    // naturally in front of them. Their coordinates are world/floor based.
+    if(this.liberties.length){
+      clearPixelLayer(this.bodyLayer);
+      for(const s of this.liberties)drawLiberty(this.bodyLayer.ctx,s);
+      ctx.drawImage(this.bodyLayer.canvas,0,viewY,W,H);
     }
     // dropped Lucille bats from K.O.'d Negans
     if(this.droppedBats.length){
@@ -5568,6 +5653,9 @@ const Game={
         paintLayer(this.frontLayer,q=>drawPhone(q,f.rig.wN.x,f.rig.wN.y-8,f.dir,1.1),false);
       if(f.state==='duck_throw'&&!f.duckReleased&&f.st>=.12&&f.rig.wF){
         paintLayer(this.batLayer,q=>drawDuck(q,f.rig.wF.x-f.dir*5,f.rig.wF.y-8,0,f.dir),false);
+      }
+      if(f.state==='liberty_throw'&&!f.libertyReleased&&f.rig.wF){
+        paintLayer(this.batLayer,q=>drawLibertyBall(q,f.rig.wF.x+f.dir*7,f.rig.wF.y-5),false);
       }
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd){
         paintLayer(this.batLayer,q=>drawBat(q,f));
