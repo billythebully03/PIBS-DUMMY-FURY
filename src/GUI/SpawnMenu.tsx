@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { SkinKey } from "../Gameplay/HEROES/CHARACTERS/characters";
+import { drawPropPreview } from "../game/props";
+import type { PropKind } from "../game/props";
 
 type Season = "original" | "breaking-good";
 type SectionKey = "all" | Season;
@@ -15,15 +17,18 @@ export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; seaso
   { key: "chester", label: "Честер", color: "#BD2536", season: "original" },
   { key: "hector", label: "Гектор", color: "#B5A47D", season: "breaking-good" },
 ];
+export const ENTITY_LIST: { key: PropKind; label: string; color: string }[] = [
+  { key: "crate", label: "Ящик", color: "#D2A06A" },
+  { key: "table", label: "Стол", color: "#D2A06A" },
+  { key: "chair", label: "Стул", color: "#D2A06A" },
+];
 
 const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "all", label: "Все" },
   { key: "original", label: "Ориджиналс" },
   { key: "breaking-good", label: "Брекинг Гуд" },
 ];
-
 const SOCIAL_ICONS = ["chanel", "bug", "coffee"] as const;
-
 const TABS = [
   { key: "characters", label: "Персонажи", icon: "/icons/chars.png" },
   { key: "entities", label: "Предметы", icon: "/icons/entities.png" },
@@ -41,6 +46,7 @@ const ACTIONS: { key: MenuAction; label: string }[] = [
 type BustRenderer = (canvas: HTMLCanvasElement, skin: SkinKey) => (() => void) | void;
 interface Props {
   onPick: (skin: SkinKey) => void;
+  onPickProp: (kind: PropKind) => void;
   onOpenChange: (open: boolean) => void;
   onAction: (action: MenuAction) => void;
   renderBust: BustRenderer;
@@ -53,10 +59,33 @@ function CharacterBust({ skin, renderBust }: { skin: SkinKey; renderBust: BustRe
   }, [renderBust, skin]);
   return <canvas ref={canvas} className="characterBust" width="96" height="80" aria-hidden="true" />;
 }
+function EntityBust({ kind }: { kind: PropKind }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { if (canvas.current) drawPropPreview(canvas.current, kind); }, [kind]);
+  return <canvas ref={canvas} className="characterBust entityBust" width="96" height="80" aria-hidden="true" />;
+}
+function CollapsibleSection({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <section className="characterSection" aria-labelledby={`section-${id}`}>
+      <h2 className="characterSectionTitle">
+        <button id={`section-${id}`} type="button" className="sectionToggle" aria-expanded={expanded}
+          aria-controls={`section-content-${id}`} onClick={() => setExpanded(!expanded)}>
+          <span>{label}</span><span className="sectionArrow" aria-hidden="true" />
+        </button>
+      </h2>
+      <div id={`section-content-${id}`} className={"sectionContent" + (expanded ? "" : " is-collapsed")}
+        aria-hidden={!expanded} inert={!expanded}>
+        <div className="sectionContentInner">{children}</div>
+      </div>
+    </section>
+  );
+}
 
-export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }: Props) {
+type Selection = { kind: "character"; key: SkinKey } | { kind: "prop"; key: PropKind } | null;
+export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, renderBust }: Props) {
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<SkinKey | null>(null);
+  const [selected, setSelected] = useState<Selection>(null);
   const [tab, setTab] = useState<TabKey>("characters");
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -76,7 +105,6 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
     setOpen(next);
     onOpenChange(next);
   }
-
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = index;
     if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
@@ -91,47 +119,23 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
 
   return (
     <div className={"characterPicker" + (open ? " is-open" : "")}>
-      <button
-        ref={openButton}
-        className="pickerToggle pickerOpen"
-        type="button"
-        aria-label="Открыть меню"
-        aria-expanded={open}
-        aria-hidden={open}
-        aria-controls="characterMenu"
-        tabIndex={open ? -1 : 0}
-        onClick={() => changeOpen(true)}
-      >
+      <button ref={openButton} className="pickerToggle pickerOpen" type="button" aria-label="Открыть меню"
+        aria-expanded={open} aria-hidden={open} aria-controls="characterMenu" tabIndex={open ? -1 : 0}
+        onClick={() => changeOpen(true)}>
         <img src="/icons/menu.png" alt="" />
       </button>
       <div className="menuDrawer" aria-hidden={!open} inert={!open}>
-        <button
-          ref={closeButton}
-          className="pickerToggle pickerClose"
-          type="button"
-          aria-label="Закрыть меню"
-          aria-expanded={open}
-          aria-controls="characterMenu"
-          onClick={() => changeOpen(false)}
-        >
+        <button ref={closeButton} className="pickerToggle pickerClose" type="button" aria-label="Закрыть меню"
+          aria-expanded={open} aria-controls="characterMenu" onClick={() => changeOpen(false)}>
           <img src="/icons/close.png" alt="" />
         </button>
         <section id="characterMenu" className="characterMenu" aria-label="Меню песочницы">
           <div className="menuTabs" role="tablist" aria-label="Разделы меню">
             {TABS.map((item, index) => (
-              <button
-                key={item.key}
-                id={`tab-${item.key}`}
-                className="menuTab"
-                type="button"
-                role="tab"
-                aria-label={item.label}
-                aria-selected={tab === item.key}
-                aria-controls={`panel-${item.key}`}
-                tabIndex={tab === item.key ? 0 : -1}
-                onClick={() => setTab(item.key)}
-                onKeyDown={(event) => navigateTabs(event, index)}
-              >
+              <button key={item.key} id={`tab-${item.key}`} className="menuTab" type="button" role="tab"
+                aria-label={item.label} aria-selected={tab === item.key} aria-controls={`panel-${item.key}`}
+                tabIndex={tab === item.key ? 0 : -1} onClick={() => setTab(item.key)}
+                onKeyDown={(event) => navigateTabs(event, index)}>
                 <img src={item.icon} alt="" />
               </button>
             ))}
@@ -139,39 +143,40 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
           <div className="menuBody">
             {TABS.map((item) => (
               <div key={item.key} id={`panel-${item.key}`} role="tabpanel" aria-labelledby={`tab-${item.key}`} hidden={tab !== item.key}>
-                {item.key === "characters" && (
-                  <>
-                    {SECTIONS.map((section) => {
-                      const characters = section.key === "all" ? CHARACTER_LIST : CHARACTER_LIST.filter((c) => c.season === section.key);
-                      return (
-                        <section className="characterSection" key={section.key} aria-labelledby={`section-${section.key}`}>
-                          <h2 className="characterSectionTitle" id={`section-${section.key}`}>{section.label}</h2>
-                          <div className="characterGrid">
-                            {characters.map((character) => (
-                              <button
-                                key={character.key}
-                                type="button"
-                                className="characterCard"
-                                style={{ "--accent": character.color } as CSSProperties}
-                                aria-pressed={selected === character.key}
-                                onClick={() => {
-                                  setSelected(character.key);
-                                  onPick(character.key);
-                                  changeOpen(false);
-                                }}
-                              >
-                                <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
-                                <span className="characterName">
-                                  <span className="characterNameText">{character.label}</span>
-                                  <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </>
+                {item.key === "characters" && SECTIONS.map((section) => {
+                  const characters = section.key === "all" ? CHARACTER_LIST : CHARACTER_LIST.filter((c) => c.season === section.key);
+                  return (
+                    <CollapsibleSection key={section.key} id={`characters-${section.key}`} label={section.label}>
+                      <div className="characterGrid">
+                        {characters.map((character) => (
+                          <button key={character.key} type="button" className="characterCard"
+                            style={{ "--accent": character.color } as CSSProperties}
+                            aria-pressed={selected?.kind === "character" && selected.key === character.key}
+                            onClick={() => { setSelected({ kind: "character", key: character.key }); onPick(character.key); changeOpen(false); }}>
+                            <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
+                            <span className="characterName"><span className="characterNameText">{character.label}</span>
+                              <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </CollapsibleSection>
+                  );
+                })}
+                {item.key === "entities" && (
+                  <CollapsibleSection id="entities-all" label="Все">
+                    <div className="characterGrid">
+                      {ENTITY_LIST.map((entity) => (
+                        <button key={entity.key} type="button" className="characterCard entityCard"
+                          style={{ "--accent": entity.color } as CSSProperties}
+                          aria-pressed={selected?.kind === "prop" && selected.key === entity.key}
+                          onClick={() => { setSelected({ kind: "prop", key: entity.key }); onPickProp(entity.key); changeOpen(false); }}>
+                          <span className="characterPortrait"><EntityBust kind={entity.key} /></span>
+                          <span className="characterName"><span className="characterNameText">{entity.label}</span></span>
+                        </button>
+                      ))}
+                    </div>
+                  </CollapsibleSection>
                 )}
               </div>
             ))}
@@ -181,9 +186,7 @@ export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }
               {SOCIAL_ICONS.map((icon) => <img key={icon} src={`/icons/${icon}.png`} alt="" />)}
             </div>
             {ACTIONS.map((action) => (
-              <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>
-                {action.label}
-              </button>
+              <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>{action.label}</button>
             ))}
           </div>
         </section>
