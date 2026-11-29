@@ -6,10 +6,12 @@ import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
-export type PropKind = 'table' | 'chair' | 'radio' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
-export const PROP_KINDS = ['table', 'chair', 'radio', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
+export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
 export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','extinguisher'];
 export const WEAPON_KINDS = ['pan','bat','guitar','extinguisher'];
+// Shared by the chair orientation and the speaker/listener AI.
+export const MICROPHONE_RADIUS = 420;
 const IMAGE_KINDS = ['table','chair','radio'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
@@ -42,13 +44,14 @@ function makeParts(kind,w,h) {
     board(w*.37,h*.29,w*.15,h*.42,1)
   ];
   if(kind==='bath')return [board(0,h*.08,w*.88,h*.74),board(0,-h*.27,w*.96,h*.15)];
+  if(kind==='microphone')return [board(0,h*.47,w*.82,h*.06),board(0,0,w*.1,h*.91),board(0,-h*.46,w*.48,h*.08)];
   if(kind==='plant')return [board(0,h*.24,w*.5,h*.46),board(0,-h*.18,w*.7,h*.44)];
   if(kind==='lamp')return [board(0,h*.44,w*.58,h*.12),board(0,0,w*.25,h*.85),board(0,-h*.28,w*.65,h*.35)];
   if(kind==='vase')return [board(0,h*.12,w*.68,h*.72),board(0,-h*.32,w*.38,h*.3)];
   return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
-  const sizes={radio:[96,60],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
+  const sizes={radio:[96,60],microphone:[68,200],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
     guitar:[132,48],extinguisher:[46,92],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
@@ -70,6 +73,26 @@ export function propBounds(p) {
   const ex=(p.w*c+p.h*s)/2,ey=(p.h*c+p.w*s)/2;
   return {left:p.x-ex,right:p.x+ex,top:p.y-ey,bottom:p.y+ey,ex,ey};
 }
+// The nearest microphone takes precedence over a table, on the same floor.
+// Re-evaluating after physics also handles a stand being moved or removed; an
+// explicitly flipped chair is never silently turned back by the sandbox.
+function orientChairs(game){
+  const targets=game.props.filter(p=>!p.broken&&!p.holder&&(p.kind==='microphone'||p.kind==='table'));
+  for(const chair of game.props){
+    if(chair.kind!=='chair'||chair.broken||chair.holder||chair.manualFacing)continue;
+    const nearby=targets.filter(p=>p.floor===chair.floor);
+    const microphone=nearby.filter(p=>p.kind==='microphone'&&Math.abs(p.x-chair.x)<=MICROPHONE_RADIUS)
+      .sort((a,b)=>Math.abs(a.x-chair.x)-Math.abs(b.x-chair.x))[0];
+    const table=nearby.filter(p=>p.kind==='table'&&Math.abs(p.x-chair.x)<360)
+      .sort((a,b)=>Math.abs(a.x-chair.x)-Math.abs(b.x-chair.x))[0];
+    const target=microphone||table;
+    const facing=target?(Math.sign(target.x-chair.x)||chair.facing||1):1;
+    if(chair.facing!==facing){
+      chair.facing=facing;if(chair.occupiedBy)chair.occupiedBy.dir=facing;
+      if(chair.body&&game.propPhysics)detachBody(game.propPhysics,chair);
+    }
+  }
+}
 export function spawnProp(game,kind,x,y,bridgeY=BRIDGE,worldTop=TOP) {
   if(!PROP_KINDS.includes(kind)||!Number.isFinite(x)||!Number.isFinite(y))return null;
   const floor=y<=bridgeY?bridgeY:game.gy,ceiling=floor===bridgeY?worldTop:bridgeY+18;
@@ -87,14 +110,7 @@ export function spawnProp(game,kind,x,y,bridgeY=BRIDGE,worldTop=TOP) {
   }
   if(p.y-p.h/2<ceiling)return null;
   game.props.push(p);
-  // A chair faces the nearby table, whether the chair or the table was placed
-  // first. A manual flip is respected until the item is removed.
-  if(kind==='chair'||kind==='table')for(const chair of game.props.filter(q=>q.kind==='chair'&&!q.manualFacing&&!q.holder&&q.floor===floor)){
-    const table=game.props.filter(q=>q.kind==='table'&&!q.broken&&q.floor===floor&&Math.abs(q.x-chair.x)<360)
-      .sort((a,b)=>Math.abs(a.x-chair.x)-Math.abs(b.x-chair.x))[0];
-    const facing=table&&chair.x>table.x?-1:1;
-    if(chair.facing!==facing){chair.facing=facing;if(chair.body&&game.propPhysics)detachBody(game.propPhysics,chair);}
-  }
+  if(kind==='chair'||kind==='table'||kind==='microphone')orientChairs(game);
   return p;
 }
 export function flipProp(game,p){
@@ -121,6 +137,7 @@ export function removeProp(game,p){
   }
   if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
   game.props=game.props.filter(q=>q!==p);p.broken=true;
+  if(p.kind==='microphone'||p.kind==='table')orientChairs(game);
   return true;
 }
 
@@ -150,7 +167,10 @@ export function drawProp(g,p) {
       g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
     }else g.drawImage(image,-p.w/2,-p.h/2,p.w,p.h);
   }else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
-  else drawProceduralProp(g,p);
+  else {
+    if(p.kind==='pan'&&p.holder&&p.weaponFlip<0)g.scale(1,-1);
+    drawProceduralProp(g,p);
+  }
   if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
   g.restore();
 }
@@ -212,6 +232,9 @@ function bodyFor(game,p,world) {
     frictionAir:.003,collisionFilter:{category,mask:category},slop:.035};
   const shapes=p.parts.map(part=>Bodies.rectangle(p.x+part.x*(p.facing||1),p.y+part.y,Math.max(2,part.w),Math.max(2,part.h),options));
   const body=shapes.length===1?shapes[0]:Body.create({...options,parts:shapes});
+  // A weighted microphone stand translates and falls with Matter like the
+  // other props, but does not tip over merely because its tall pole is thin.
+  if(p.kind==='microphone')Body.setInertia(body,Infinity);
   body.plugin.prop=p;
   // Rendering coordinates are the original sprite centre, not the compound
   // centre of mass. Keeping this offset means tilting never slides the artwork.
@@ -321,6 +344,7 @@ export function updateProps(game,dt){
         else p.holder=null;
       }
     }
+    if(p.kind==='plant')p.windTime=(p.windTime||0)+dt;
     if(p.kind==='bath'){
       p.waterTime=(p.waterTime||0)+dt;
       p.waterLevel=clamp((p.waterLevel||0)+(p.waterOn?dt*.025:0),0,1);
@@ -351,6 +375,7 @@ export function updateProps(game,dt){
   }
   for(const p of [...game.props,...game.propDebris]){p.frameDX=p.x-(p.frameX??p.x);p.frameDY=p.y-(p.frameY??p.y);}
   game.props=game.props.filter(p=>!p.broken);
+  if(game.props.some(p=>p.kind==='microphone'))orientChairs(game);
 }
 export function disposeProps(game){
   for(const p of game.props)if(p.kind==='radio')setRadio(game,p,false);
@@ -361,6 +386,9 @@ export function disposeProps(game){
 export function grabCarried(game,f,p){
   if(!f||!p||!game.props.includes(p)||p.broken||p.holder||f.carriedProp||!CARRY_KINDS.includes(p.kind)||
      Math.abs(f.gy-p.floor)>30||Math.abs(f.x-p.x)>100)return false;
+  // Preserve the contact point: lifting starts at the real object instead of
+  // teleporting it straight from the floor to the hand or shoulder.
+  p.pickupFrom=f.state==='prop_pickup'?{x:p.x,y:p.y,angle:p.angle||0}:null;
   p.holder=f;p.thrownBy=null;p.vx=p.vy=p.spin=0;f.carriedProp=p;
   f.carryTime=12+(f.ambientRandom?.()??Math.random())*12;
   if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
@@ -373,31 +401,59 @@ export function dropCarried(f){
     (p.kind==='bat'&&a.bat&&!a.guitar&&!a.pan&&!a.extinguisher&&!a.axe)||
     (p.kind==='guitar'&&a.guitar)||(p.kind==='pan'&&a.pan)||(p.kind==='extinguisher'&&a.extinguisher));
   if(usingItem){f.state=f.y>0?'air':'idle';f.st=0;f.atk=null;f.queued=false;}
-  p.holder=null;f.carriedProp=null;p.floor=f.gy;p.angle=0;p.facing=1;p.weaponFlip=1;
+  p.holder=null;f.carriedProp=null;p.pickupFrom=null;p.carriedStowed=false;p.floor=f.gy;p.angle=0;p.facing=1;p.weaponFlip=1;
+  if(f.state==='prop_pickup'){f.pickupProp=null;f.state='idle';f.st=0;}
   p.x=clamp(f.x+f.dir*42,f.minX+p.w/2,f.maxX-p.w/2);
   p.y=Math.min(f.gy-p.h/2,(f.rig?.wN.y??f.gy-100));
   p.vx=(f.vx||0)*.35;p.vy=-25;p.spin=f.dir*.35;
   return p;
 }
+export function stowsCarriedWeapon(f){
+  if(!['bat','guitar','pan'].includes(f?.carriedProp?.kind))return false;
+  if(f.state==='attack'&&!f.boxing)return false;
+  // In an actual fight the found weapon uses the same ready grip as its
+  // original. During leisure and actions using the hands it goes behind the
+  // body, just like the signature bat or guitar.
+  return !((f.peaceful===false||f.combatTarget)&&['idle','run','hop','air','dash'].includes(f.state));
+}
 export function positionCarried(f){
   const p=f?.carriedProp,R=f?.rig;if(!p||!R)return;
   p.floor=f.gy;p.vx=p.vy=p.spin=0;
+  const stowed=stowsCarriedWeapon(f);p.carriedStowed=stowed;
+  let x,y,angle,facing=1,flip=1;
   if(p.kind==='radio'){
-    // Set the box behind the head, with its front edge resting at the shoulder.
-    p.x=R.sh.x-f.dir*p.w*.48;p.y=R.sh.y-p.h*.42;p.angle=0;p.facing=f.dir;
-  }else if((p.kind==='bat'||p.kind==='guitar')&&R.bd&&!f.boxing){
-    // Match drawBat's 16/30-pixel grip, angle and mirroring exactly.
-    const v=R.bd,offset=p.kind==='bat'?54-16:48-30;
-    p.x=R.wN.x+v.x*offset;p.y=R.wN.y+v.y*offset;
-    p.angle=Math.atan2(v.y,v.x);p.facing=1;p.weaponFlip=v.x<0?-1:1;
-  }else if(WEAPON_KINDS.includes(p.kind)&&f.state==='attack'&&R.bd){
-    const v=R.bd;p.x=R.wN.x+v.x*p.w*.3;p.y=R.wN.y+v.y*p.w*.3;
-    p.angle=Math.atan2(v.y,v.x);p.facing=1;
+    // The sprite's centre rests over the back of the shoulder (the rig's
+    // shoulder joint is at the neck centre in this side view). Keep the box
+    // behind the face instead of making the head appear inside the speakers.
+    x=R.sh.x-f.dir*30;y=R.sh.y-p.h*.32;angle=0;facing=f.dir;
+  }else if(stowed){
+    const dx=R.pel.x-R.sh.x,dy=R.pel.y-R.sh.y,a=Math.atan2(dy,dx);
+    const offset=p.kind==='bat'?50:p.kind==='guitar'?44:p.w*.38;
+    x=R.sh.x-f.dir*13+Math.cos(a)*offset;y=R.sh.y-8+Math.sin(a)*offset;
+    angle=a;flip=f.dir;
+  }else if(WEAPON_KINDS.includes(p.kind)&&R.bd&&!f.boxing){
+    // Identical handle origins and two-hand direction to the original art.
+    const v=R.bd,offset=p.kind==='bat'?54-16:p.kind==='guitar'?48-30:p.kind==='pan'?34:p.w*.3;
+    x=R.wN.x+v.x*offset;y=R.wN.y+v.y*offset;
+    angle=Math.atan2(v.y,v.x);flip=v.x<0?-1:1;
   }else{
-    p.x=R.wN.x+f.dir*(p.kind==='lamp'?3:p.w*.27);
-    p.y=R.wN.y-(p.kind==='lamp'?p.h*.34:p.kind==='extinguisher'?p.h*.25:0);
-    p.angle=p.kind==='lamp'||p.kind==='extinguisher'?0:f.dir*.22;p.facing=f.dir;
+    x=R.wN.x+f.dir*(p.kind==='lamp'?3:p.w*.27);
+    y=R.wN.y-(p.kind==='lamp'?p.h*.34:p.kind==='extinguisher'?p.h*.25:0);
+    angle=p.kind==='lamp'||p.kind==='extinguisher'?0:f.dir*.22;facing=f.dir;
   }
+  if(p.pickupFrom&&f.state==='prop_pickup'){
+    const start=p.pickupFrom,duration=p.kind==='radio'?.9:.4;
+    const u=ease((f.st-.4)/duration);
+    if(p.kind==='radio'){
+      // First bring the box around the back at chest height, below the head;
+      // then lift it onto the shoulder. The head is always the front layer.
+      const middle={x:R.sh.x-f.dir*p.w*.5,y:R.sh.y+p.h*.48};
+      if(u<.55){const t=ease(u/.55);x=lerp(start.x,middle.x,t);y=lerp(start.y,middle.y,t);}
+      else {const t=ease((u-.55)/.45);x=lerp(middle.x,x,t);y=lerp(middle.y,y,t);}
+    }else{x=lerp(start.x,x,u);y=lerp(start.y,y,u);}
+    const da=Math.atan2(Math.sin(angle-start.angle),Math.cos(angle-start.angle));angle=start.angle+da*u;
+  }else p.pickupFrom=null;
+  p.x=x;p.y=y;p.angle=angle;p.facing=facing;p.weaponFlip=flip;
 }
 
 export function strikeProp(game,f,attack,maxDistance=Infinity){

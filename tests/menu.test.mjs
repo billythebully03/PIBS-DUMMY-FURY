@@ -59,7 +59,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','vase','lamp','pan','bat','guitar','extinguisher']);
+  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','microphone','vase','lamp','pan','bat','guitar','extinguisher']);
   for(const [i,key,label] of [[3,'all','Все'],[4,'furniture','Мебель'],[5,'other','Прочее']]){
     const section=sections[i],items=ENTITY_LIST.filter(item=>key==='all'||item.category===key);
     assert.match(section,new RegExp(`aria-labelledby="section-entities-${key}"`));
@@ -112,6 +112,10 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   assert.match(css, /\.socialIcons\s*\{[^}]*justify-content:\s*center/s);
   assert.match(css, /\.menuBody\s*\{[^}]*overflow-y:\s*auto/s);
   assert.match(css, /\.menuActions\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(css, /\.commandMenu\s*\{[^}]*max-height:[^;]*;\s*overflow-y:\s*auto/s);
+  assert.match(css, /@media\s*\(max-width:\s*600px\),\s*\(max-height:\s*480px\)[\s\S]*?\.commandMenu\s*\{[^}]*width:\s*min\(156px/s);
+  assert.match(css, /@media\s*\(max-width:\s*600px\),\s*\(max-height:\s*480px\)[\s\S]*?\.commandMenu button\s*\{[^}]*min-height:\s*40px/s);
+  assert.match(app, /style=\{commandPosition\(command\)\}/);
   assert.match(css, /@media\s*\(max-width:\s*235px\)[\s\S]*?\.menuActions\s*\{[^}]*grid-auto-rows:\s*max-content/s);
   assert.match(css, /@media\s*\(max-width:\s*235px\)[\s\S]*?\.characterNameText\s*\{[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s);
   assert.match(css, /\.characterCard:focus-visible/);

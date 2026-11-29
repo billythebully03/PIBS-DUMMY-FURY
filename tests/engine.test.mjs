@@ -5753,3 +5753,218 @@ test('found Lucille keeps its lethal finisher, but other found items cannot inhe
   assert.ok(befriend(Game,f,friend));friend.hp=3;assert.ok(f.startAttack(0));
   assert.notEqual(f.atk.n,'overhead-finisher','a low-health ally does not trigger the lethal wind-up');
 });
+
+test('friend-label pointer ownership prevents accidental spawns and focuses the other floor with a fast ease-out', () => {
+  const listeners=new Map(),saved={add:gameCanvas.addEventListener,remove:gameCanvas.removeEventListener,
+    rect:gameCanvas.getBoundingClientRect,capture:gameCanvas.setPointerCapture,classes:gameCanvas.classList,
+    cancel:globalThis.cancelAnimationFrame,removeWindow:globalThis.removeEventListener};
+  gameCanvas.addEventListener=(type,fn)=>listeners.set(type,fn);
+  gameCanvas.removeEventListener=(type,fn)=>{if(listeners.get(type)===fn)listeners.delete(type)};
+  gameCanvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540});
+  gameCanvas.setPointerCapture=()=>{};gameCanvas.classList={add(){},remove(){}};
+  globalThis.cancelAnimationFrame=()=>{};globalThis.removeEventListener=()=>{};
+  const send=(type,where,pointerType)=>listeners.get(type)?.({button:0,pointerType,pointerId:1,
+    clientX:where.x,clientY:where.y,preventDefault(){}});
+  const point=(x,y)=>({x:((x-Game.camera.x)*Game.camera.zoom+Game.W/2)/Game.W*960,
+    y:(y-Game.camera.y)*Game.camera.zoom+270});
+  let api;
+  try{
+    api=startGame();
+    for(const pointerType of ['mouse','touch'])for(const selected of ['prop','fighter']){
+      api.clearAll();Game.camera.y=Game.camera.targetY=270;
+      const a=socialFighter(360,1,'saul'),b=socialFighter(580,-1,'jane','good',true);disableAI(a,b);
+      assert.ok(befriend(Game,a,b));a.friendFlash=b.friendFlash=0;a.behaviorIconTime=b.behaviorIconTime=0;
+      Game.render();const link=Game.friendLinks.find(r=>r.friend===b);assert.ok(link);
+      // The padded area to the left of the text is a legitimate hit target.
+      const where=point(link.left+2,(link.top+link.bottom)/2);
+      if(selected==='prop')api.selectProp('bat');else api.selectSkin('walt','passive');
+      send('pointerdown',where,pointerType);
+      // A repaint or a moving character can remove the original link before release.
+      Game.friendLinks=[];send('pointerup',where,pointerType);
+      assert.equal(Game.props.length,0);assert.equal(Game.fighters.length,2);
+      assert.equal(b.highlightTime,3);assert.ok(Game.camera.targetY<-600);
+      const start=Game.camera.y,steps=[];
+      for(let i=0;i<30;i++){const previous=Game.camera.y;Game.update(1/60);steps.push(Math.abs(Game.camera.y-previous));}
+      assert.ok(Game.camera.y<start-700);assert.ok(Math.abs(Game.camera.y-Game.camera.targetY)<12);
+      assert.ok(steps[0]>steps.at(-1)*20,'camera movement decelerates smoothly');
+      Game.moveCamera(80);assert.equal(Game.camera.focusSpeed,0,'manual panning takes over');
+    }
+  }finally{
+    api?.destroy();gameCanvas.addEventListener=saved.add;gameCanvas.removeEventListener=saved.remove;
+    gameCanvas.getBoundingClientRect=saved.rect;gameCanvas.setPointerCapture=saved.capture;gameCanvas.classList=saved.classes;
+    globalThis.cancelAnimationFrame=saved.cancel;globalThis.removeEventListener=saved.removeWindow;
+  }
+});
+
+test('found bat, guitar and pan are stowed behind the body at rest and grip their real swing in combat', () => {
+  for(const kind of ['bat','guitar','pan'])for(const upper of [false,true])for(const dir of [-1,1]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const item=propOnFloor(kind,420,floor,.4),f=socialFighter(420,dir,'walt','passive',upper);disableAI(f);
+    assert.ok(grabCarried(Game,f,item));Game.update(1/60);
+    assert.equal(f.peaceful,true);assert.equal(item.carriedStowed,true,`${kind}: resting on the back`);
+    assert.equal(f.rig.bd,undefined,`${kind}: free hands at rest`);
+    assert.ok(Math.abs(item.x-f.rig.sh.x)<45&&item.y>f.rig.sh.y+15,`${kind}: follows the torso`);
+    const log=[],ctx=Game.ctx,draw=ctx.drawImage;
+    try{ctx.drawImage=(image,...args)=>{log.push(image);return draw.call(ctx,image,...args)};Game.render();}
+    finally{ctx.drawImage=draw;}
+    assert.ok(log.indexOf(Game.batLayer.canvas)<log.indexOf(Game.bodyLayer.canvas),'stowed equipment is behind the body');
+    assert.ok(f.startAttack(0));f.st=.22;f.cur=null;f.buildRig(0);positionCarried(f);
+    assert.equal(item.carriedStowed,false);assert.ok(f.rig.bd);assert.ok(distance(f.rig.wN,f.rig.wF)>4);
+    const offset=kind==='bat'?38:kind==='guitar'?18:34;
+    assert.ok(distance({x:item.x,y:item.y},{x:f.rig.wN.x+f.rig.bd.x*offset,y:f.rig.wN.y+f.rig.bd.y*offset})<.01);
+    assert.equal(!!f.atk.pan,kind==='pan');assert.equal(!!f.atk.guitar,kind==='guitar');
+    f.state='idle';f.peaceful=true;f.combatTarget=null;f.cur=null;f.buildRig(0);positionCarried(f);
+    assert.equal(item.carriedStowed,true);assert.equal(f.rig.bd,undefined);
+  }
+});
+
+test('radio pickup lifts continuously from the floor and ends centred over the shoulder on either floor', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const radio=propOnFloor('radio',480,floor,.4);tick(.8,dt);
+    const f=socialFighter(480-dir*65,dir,'saul','passive',upper);disableAI(f);
+    assert.ok(commandSocial(Game,f,radio,'pickup'));advanceUntil(()=>f.state==='prop_pickup',Math.ceil(3/dt),dt);
+    let previous={x:radio.x,y:radio.y},maxStep=0,first=null,lowest=radio.y;
+    for(let i=0;i<Math.ceil(2/dt)&&(!f.carriedProp||f.state==='prop_pickup');i++){
+      Game.update(dt);if(radio.holder&&!first)first={x:radio.x,y:radio.y};
+      maxStep=Math.max(maxStep,distance(previous,radio));previous={x:radio.x,y:radio.y};lowest=Math.min(lowest,radio.y);
+    }
+    assert.equal(radio.holder,f);assert.equal(f.state,'idle');assert.ok(first);
+    assert.ok(maxStep<23,`the box does not jump during lift at ${dt}: ${maxStep}`);
+    assert.ok(first.y>lowest+50,'the actual object travels upward from the floor');
+    assert.ok(Math.abs(radio.x-(f.rig.sh.x-dir*30))<2,'the centre rests over the back of the shoulder');
+    assert.ok(Math.abs(radio.y+radio.h*.32-f.rig.sh.y)<2,'the box is supported at shoulder height');
+    assert.ok(Math.abs(radio.x-f.rig.wN.x)<radio.w/2,'the hand supports the carried box');
+  }
+});
+
+test('microphone attracts a speaker and attentive standing or seated listeners, with chair orientation and cleanup', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const left=propOnFloor('chair',230,floor,.4),right=propOnFloor('chair',730,floor,.4);
+    const mic=propOnFloor('microphone',480,floor,.4);assert.ok(mic);tick(1.2,dt);
+    assert.equal(left.facing,1);assert.equal(right.facing,-1);assert.ok(Math.abs(mic.angle)<.01);
+    const chair=dir===1?left:right,otherChair=dir===1?right:left;
+    const speaker=socialFighter(480-dir*60,dir,'saul','passive',upper);
+    const sitter=socialFighter(chair.x-dir*10,dir,'walt','good',upper);
+    const listener=socialFighter(480+dir*220,-dir,'jane','passive',upper);disableAI(speaker,sitter,listener);
+    speaker.ambientRandom=sitter.ambientRandom=listener.ambientRandom=()=>.5;
+    assert.ok(commandSocial(Game,sitter,chair,'seat'));advanceUntil(()=>sitter.state==='social_sit',Math.ceil(5/dt),dt);
+    sitter.seatRelaxed=true;sitter.socialTimer=30;
+    assert.ok(commandSocial(Game,speaker,mic,'broadcast'));
+    advanceUntil(()=>speaker.state==='social_broadcast',Math.ceil(5/dt),dt);
+    assert.equal(mic.speaker,speaker);assert.equal(speaker.dir,dir);assert.ok(Math.abs(speaker.x-mic.x)<54);
+    advanceUntil(()=>sitter.listeningMic===mic,Math.ceil(2/dt),dt);
+    assert.equal(sitter.state,'social_sit');assert.equal(sitter.seatProp,chair);
+    assert.ok(commandSocial(Game,listener,mic,'listen'));
+    advanceUntil(()=>listener.state==='social_listen',Math.ceil(5/dt),dt);
+    assert.equal(listener.dir,-dir);assert.equal(listener.micTarget,mic);
+    tick(1,dt);assert.ok(Game.socialSpeech.some(p=>p.text==='Blah'),'broadcast has visible speech');
+    assert.ok(sitter.listenBlend>.8,'the seated listener transitions out of the relaxed pose');
+    assert.ok(flipProp(Game,otherChair));const manuallyChosen=otherChair.facing;tick(.25,dt);
+    assert.equal(otherChair.facing,manuallyChosen,'manual chair orientation is preserved');
+    assert.ok(removeProp(Game,mic));Game.update(dt);
+    assert.equal(speaker.micTarget,null);assert.notEqual(speaker.state,'social_broadcast');
+    assert.equal(listener.micTarget,null);assert.notEqual(listener.state,'social_listen');
+    assert.equal(sitter.listeningMic,null);assert.equal(sitter.state,'social_sit');
+  }
+});
+
+test('a hit or knockout interrupts a microphone performance without leaving a speaker or listeners behind', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1])for(const mode of ['hit','ko']){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const mic=propOnFloor('microphone',480,floor,.4);tick(1,dt);
+    const speaker=socialFighter(480-dir*60,dir,'saul','passive',upper);
+    const listener=socialFighter(480+dir*220,-dir,'walt','passive',upper);disableAI(speaker,listener);
+    assert.ok(commandSocial(Game,speaker,mic,'broadcast'));
+    advanceUntil(()=>speaker.state==='social_broadcast',Math.ceil(5/dt),dt);
+    assert.ok(commandSocial(Game,listener,mic,'listen'));
+    advanceUntil(()=>listener.state==='social_listen',Math.ceil(5/dt),dt);
+    const attacker=socialFighter(speaker.x-dir*200,dir,'jane','passive',upper);disableAI(attacker);
+    if(mode==='hit'){
+      noticeSocialHit(Game,speaker,attacker);
+      assert.equal(speaker.combatTarget,attacker);assert.equal(attacker.combatTarget,speaker);
+    }else Game.ko(speaker,attacker,{noStagger:true});
+    assert.equal(mic.speaker,null);assert.equal(speaker.micTarget,null);
+    Game.update(dt);assert.notEqual(listener.state,'social_listen');assert.equal(listener.micTarget,null);
+  }
+});
+
+test('overlapping dancers and conversational partners first find space without pushing, and dance steps move their real positions', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const radio=propOnFloor('radio',500,floor,.4);tick(.8,dt);radio.playing=true;
+    const a=socialFighter(370,1,'saul','passive',upper),b=socialFighter(370,1,'jane','good',upper);disableAI(a,b);
+    a.ambientRandom=b.ambientRandom=()=>.3;
+    a.socialGoal={kind:'dance',target:radio,remaining:15,side:-1};
+    b.socialGoal={kind:'dance',target:radio,remaining:15,side:-1};
+    advanceUntil(()=>a.state==='social_dance'&&b.state==='social_dance',Math.ceil(7/dt),dt);
+    assert.ok(Math.abs(a.x-b.x)>=104,`the dancers make room: ${a.x}/${b.x}`);
+    const anchor=a.x;let min=a.x,max=a.x,minDistance=Infinity;
+    for(let i=0;i<Math.ceil(3/dt);i++){
+      Game.update(dt);min=Math.min(min,a.x);max=Math.max(max,a.x);minDistance=Math.min(minDistance,Math.abs(a.x-b.x));
+    }
+    assert.ok(max-min>8,`steps move the actual NPC instead of only its feet: ${min}/${max}`);
+    assert.ok(Math.max(Math.abs(max-anchor),Math.abs(min-anchor))<20,'the dance does not wander away');
+    assert.ok(minDistance>=95,`dancers do not overlap: ${minDistance}`);
+    Game.clearAll();
+    const c=socialFighter(450,1,'walt','passive',upper),d=socialFighter(450,-1,'jane','good',upper);disableAI(c,d);
+    const partnerStart=d.x;assert.ok(commandSocial(Game,c,d,'chat'));
+    for(let i=0;i<Math.ceil(5/dt)&&c.state!=='social_chat';i++)Game.update(dt);
+    assert.equal(c.state,'social_chat',JSON.stringify({dt,upper,cx:c.x,dx:d.x,cv:c.vx,goal:c.socialGoal?.kind,state:d.state}));
+    assert.equal(d.state,'social_chat');assert.ok(Math.abs(c.x-d.x)>=108&&Math.abs(c.x-d.x)<=165);
+    assert.equal(d.x,partnerStart,'the stationary partner was not shoved into place');
+  }
+});
+
+test('a microphone can be chosen autonomously, reserves one speaker and is confined to its floor', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const mic=propOnFloor('microphone',480,floor,.4);tick(1);
+    const speaker=socialFighter(380,1,'saul','good',upper);disableAI(speaker);
+    speaker.ambientRandom=()=>.2;speaker.socialDecision=0;Game.update(1/60);
+    assert.equal(speaker.socialGoal?.kind,'broadcast');
+    const rival=socialFighter(600,-1,'jane','passive',upper);disableAI(rival);
+    assert.equal(commandSocial(Game,rival,mic,'broadcast'),false,'another person reserved the stand');
+    advanceUntil(()=>speaker.state==='social_broadcast',300);
+    rival.ambientRandom=()=>.2;rival.socialDecision=0;Game.update(1/60);
+    assert.equal(rival.socialGoal?.kind,'listen');advanceUntil(()=>rival.state==='social_listen',300);
+    const otherFloor=socialFighter(450,1,'walt','good',!upper);disableAI(otherFloor);
+    assert.equal(commandSocial(Game,otherFloor,mic,'listen'),false);
+    assert.ok(commandSocial(Game,speaker,mic,'stopBroadcast'));Game.update(1/60);
+    assert.equal(mic.speaker,null);assert.notEqual(rival.state,'social_listen');
+  }
+});
+
+test('walkers steer around an active conversation without moving either speaker', () => {
+  for(const dt of [1/30,1/60,1/120]){
+    Game.init({sandbox:true,social:true});const a=socialFighter(390,1,'saul'),b=socialFighter(520,-1,'jane');
+    disableAI(a,b);a.ambientRandom=b.ambientRandom=()=>.5;assert.ok(commandSocial(Game,a,b,'chat'));
+    advanceUntil(()=>a.state==='social_chat',120,dt);a.chatSession.argumentAt=Infinity;a.chatSession.ends=Game.time+5;
+    const ax=a.x,bx=b.x,walker=socialFighter(180,1,'walt');walker.socialDecision=100;
+    walker.autopilot.update=()=>{walker.ctrl.mx=1;walker.ctrl.run=true;walker.ctrl.noFace=true;};
+    let nearest=Infinity;for(let i=0;i<Math.ceil(1.5/dt);i++){Game.update(dt);nearest=Math.min(nearest,Math.abs(walker.x-a.x));}
+    assert.ok(nearest>=95,`the walker leaves room at ${dt}: ${nearest}`);
+    assert.equal(a.x,ax);assert.equal(b.x,bx);assert.equal(a.state,'social_chat');
+  }
+});
+
+test('happy and relaxed moods draw the supplied good icon; plant leaves move subtly while the pot stays fixed', () => {
+  Game.init({sandbox:true,social:true});const f=socialFighter(440,1,'saul');disableAI(f);
+  f.state='social_bath';f.behaviorIconTime=0;Game.render();
+  const good=createdImages.find(img=>img.src==='/icons/good.png');assert.ok(good);
+  const saved={complete:good.complete,width:good.naturalWidth},ctx=Game.fxLayer.ctx,draw=ctx.drawImage,images=[];
+  try{
+    good.complete=true;good.naturalWidth=32;ctx.drawImage=(image,...args)=>{images.push(image);return draw.call(ctx,image,...args)};
+    Game.render();assert.ok(images.includes(good),'the bather uses the actual good icon');
+    images.length=0;f.state='social_sit';f.seatRelaxed=true;f.listeningMic=null;Game.render();
+    assert.ok(images.includes(good),'relaxing on a chair uses the same icon');
+  }finally{good.complete=saved.complete;good.naturalWidth=saved.width;ctx.drawImage=draw;}
+  const plant=propOnFloor('plant',700,Game.gy,.4),g=makeCanvas().getContext('2d');
+  const capture=()=>{const calls=[];g.fillRect=(...args)=>calls.push([g.fillStyle,...args]);drawProp(g,plant);return calls;};
+  plant.windTime=0;const before=capture();plant.windTime=2;const after=capture();
+  assert.notDeepEqual(before,after,'leaf tips sway with time');
+  assert.deepEqual(before.filter(p=>p[0]==='#b36942'),after.filter(p=>p[0]==='#b36942'),'the pot itself does not sway');
+  const time=plant.windTime;Game.paused=true;Game.update(2);assert.equal(plant.windTime,time);Game.paused=false;
+  Game.update(.1);assert.ok(plant.windTime>time);
+});
