@@ -60,12 +60,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, befriend, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, befriend, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, startSpray, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -5488,4 +5488,268 @@ test('held props do not composite an empty floor layer, and the radio hand stays
     assert.equal(draws.filter(image=>image===Game.bodyLayer.canvas).length,2,
       'a visible lamp still paints its light and floor layer');
   }finally{ctx.drawImage=original;}
+});
+
+test('portable Lucille and guitar reuse the originals artwork, grips and attack sets in both directions', () => {
+  for(const [kind,skin,offset] of [['bat','negan',38],['guitar','chester',18]])for(const dir of [-1,1])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const item=propOnFloor(kind,440,floor,.4),holder=socialFighter(440,dir,'walt','passive',upper);
+    const original=socialFighter(440,dir,skin,'passive',upper);disableAI(holder,original);
+    assert.ok(grabCarried(Game,holder,item));
+    for(const i of [0,1,2,3,4])for(const t of [.08,.2,.31]){
+      holder.startAttack(i);original.startAttack(i);
+      assert.equal(holder.atk,original.atk,`${kind}: the same attack definition`);
+      holder.st=original.st=t;holder.cur=original.cur=null;holder.buildRig(0);original.buildRig(0);
+      assert.ok(distance(holder.rig.wN,original.rig.wN)<.01,`${kind}: same near-hand grip`);
+      assert.ok(distance(holder.rig.wF,original.rig.wF)<.01,`${kind}: same support hand`);
+      assert.ok(distance(holder.rig.bd,original.rig.bd)<.01,`${kind}: same weapon direction`);
+      positionCarried(holder);
+      assert.ok(Math.abs(item.x-(holder.rig.wN.x+holder.rig.bd.x*offset))<.01);
+      assert.ok(Math.abs(item.y-(holder.rig.wN.y+holder.rig.bd.y*offset))<.01);
+      assert.equal(item.weaponFlip,holder.rig.bd.x<0?-1:1);
+    }
+    if(kind==='bat'){
+      const g=makeCanvas().getContext('2d'),images=[];g.drawImage=image=>images.push(image);
+      drawProp(g,item);assert.equal(images[0],BAT_SPR,'the loose item draws the original Lucille sprite');
+    }else{
+      const trace=g=>{const calls=[];g.fillRect=(...rect)=>calls.push([g.fillStyle,...rect]);return calls;};
+      const a=makeCanvas().getContext('2d'),b=makeCanvas().getContext('2d'),actual=trace(a),expected=trace(b);
+      drawProp(a,item);drawGuitarShape(b,0,0);assert.deepEqual(actual,expected,'the portable guitar uses the original painter');
+      holder.startAttack(0);holder.handDamage(holder.atk,original);
+      assert.ok(item.guitarDamage>0);assert.equal(original.guitarDamage,0,'damage belongs to the held guitar, not Chester');
+      assert.ok(item.guitarFlexVel>0);dropCarried(holder);assert.ok(item.guitarDamage>0,'damage survives dropping it');
+    }
+  }
+  for(const [skin,kind] of [['negan','guitar'],['chester','bat']]){
+    Game.init({sandbox:true,social:true});const f=socialFighter(400,1,skin),p=propOnFloor(kind,400,Game.gy,.4);
+    assert.ok(grabCarried(Game,f,p));f.startAttack(0);f.cur=null;f.buildRig(0);
+    assert.equal(f.batLost,false);assert.equal(stowsBat(f),true,'signature weapon remains on the back');
+    Game.render();assert.equal(p.holder,f);
+  }
+});
+
+test('only the bather is sandwiched behind the bath front, even when a passer was spawned first', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const bath=propOnFloor('bath',480,floor,.4),passer=socialFighter(495,1,'walt','passive',upper);
+    const bather=socialFighter(444,1,'saul','passive',upper);disableAI(passer,bather);
+    bath.occupiedBy=bather;bather.bathProp=bath;bather.state='social_bath';bather.st=2;bather.cur=null;bather.buildRig(0);
+    passer.cur=null;passer.buildRig(0);Game.fighters=[passer,bather];
+    const out=Game.ctx,body=Game.bodyLayer.ctx,head=Game.headLayer.ctx,log=[];
+    const saved={output:out.drawImage,clear:body.clearRect,fill:body.fillRect,translate:head.translate};
+    let bathFront=false,headX=NaN;
+    try{
+      body.clearRect=(...args)=>{bathFront=false;return saved.clear.apply(body,args)};
+      body.fillRect=(...args)=>{if(body.fillStyle==='#25272b')bathFront=true;return saved.fill.apply(body,args)};
+      head.translate=(x,y)=>{headX=x;return saved.translate.call(head,x,y)};
+      out.drawImage=(image,...args)=>{
+        if(image===Game.bodyLayer.canvas)log.push(bathFront?'bath-front':'body');
+        if(image===Game.headLayer.canvas)log.push(Math.abs(headX-bather.rig.head.x)<1?'bather-head':'passer-head');
+        return saved.output.call(out,image,...args);
+      };
+      Game.render();
+      const batherHead=log.indexOf('bather-head'),front=log.lastIndexOf('bath-front'),passerHead=log.indexOf('passer-head');
+      assert.ok(batherHead>=0&&front>batherHead&&passerHead>front,JSON.stringify(log));
+      assert.ok(log.slice(front+1,passerHead).includes('body'),'the passing body and legs paint after the tub front');
+    }finally{out.drawImage=saved.output;body.clearRect=saved.clear;body.fillRect=saved.fill;head.translate=saved.translate;}
+  }
+});
+
+test('friend identification pulses the actual body, head and arm pixels without an outline', () => {
+  Game.init({sandbox:true,social:true});const f=socialFighter(450,1,'saul');disableAI(f);
+  const layers=[Game.bodyLayer,Game.headLayer,Game.frontLayer],events=[],originals=[];
+  try{
+    for(const layer of layers){const q=layer.ctx,old=q.fillRect;originals.push(old);q.fillRect=function(...args){
+      if(this.globalCompositeOperation==='source-atop'&&this.fillStyle===f.col.hex)events.push([layer,this.globalAlpha]);
+      return old.apply(this,args);
+    };}
+    f.highlightTime=2.5;const before=Game.batLayer.ctx.stats.ellipse;Game.render();
+    assert.deepEqual(events.map(e=>e[0]),layers);assert.ok(events.every(([,a])=>a>0&&a<.3));
+    assert.equal(Game.batLayer.ctx.stats.ellipse-before,1,'only the normal ground shadow remains; no oval outline');
+    events.length=0;f.highlightTime=0;Game.render();assert.equal(events.length,0);
+  }finally{layers.forEach((layer,i)=>layer.ctx.fillRect=originals[i]);}
+});
+
+test('a live fight is committed while contact continues and remembered after a truce', () => {
+  for(const dt of [1/30,1/60,1/120]){
+    Game.init({sandbox:true,social:true});const a=socialFighter(310,1,'walt','aggressive'),b=socialFighter(460,-1,'jane');
+    disableAI(a,b);assert.ok(commandSocial(Game,a,b,'attack'));noticeSocialHit(Game,b,a);
+    assert.equal(commandSocial(Game,a,b,'chat'),false);assert.equal(commandSocial(Game,b,a,'chat'),false);
+    let nextContact=4;
+    for(let i=0;i<Math.ceil(25/dt);i++){
+      Game.update(dt);
+      if(Game.time>=nextContact){noticeSocialHit(Game,b,a);nextContact+=4;}
+      assert.equal(a.combatTarget,b);assert.equal(b.combatTarget,a);
+      assert.notEqual(a.state,'social_chat');assert.notEqual(b.state,'social_chat');
+    }
+    a.combatLastContact=Game.time-21;Game.update(dt);
+    assert.equal(a.combatTarget,null);assert.equal(b.combatTarget,null);
+    assert.ok(a.enemies.has(b)&&b.enemies.has(a));assert.equal(commandSocial(Game,a,b,'chat'),false,'a truce is not instant friendship');
+    assert.ok(a.socialMemory.get(b).affinity<0&&b.socialMemory.get(a).affinity<0);
+    Game.time+=60;a.socialGoal=b.socialGoal=null;a.calmUntil=b.calmUntil=0;a.memoryCheck=b.memoryCheck=0;
+    socialOpponent(Game,a,dt);socialOpponent(Game,b,dt);
+    assert.equal(a.enemies.has(b),false);assert.equal(b.enemies.has(a),false);
+    assert.ok(commandSocial(Game,a,b,'chat'),'hostility can eventually be forgotten');
+  }
+});
+
+test('witnesses protect friends before a hit and threatened bathers leave before retreating', () => {
+  for(const kind of ['seat','bath']){
+    Game.init({sandbox:true,social:true});const p=propOnFloor(kind==='seat'?'chair':'bath',460,Game.gy,.4);tick(1);
+    const victim=socialFighter(310,1,'saul'),attacker=socialFighter(700,-1,'walt','evil');disableAI(victim,attacker);
+    assert.ok(commandSocial(Game,victim,p,kind));
+    advanceUntil(()=>victim.state===(kind==='seat'?'social_sit':'social_bath'),600);
+    const helper=socialFighter(630,-1,'jane','good');disableAI(helper);
+    helper.friends.add(victim);victim.friends.add(helper);
+    attacker.x=victim.x+150;attacker.buildRig(0);helper.x=victim.x+220;helper.buildRig(0);
+    assert.ok(commandSocial(Game,attacker,victim,'attack'));
+    victim.threatCheck=helper.threatCheck=0;
+    Game.update(1/60);
+    assert.equal(victim.combatTarget,null,'a passive victim has not been hit and does not start a fight');
+    assert.equal(victim.state,kind==='seat'?'sit_exit':'bath_exit');
+    assert.equal(victim.socialGoal.kind,'flee');assert.equal(p.occupiedBy,victim,'the exit transition keeps its reservation');
+    assert.equal(helper.combatTarget,attacker,'a friend reacts to the clear threat');
+    advanceUntil(()=>!p.occupiedBy,240);assert.equal(victim.seatProp||victim.bathProp,null);
+    assert.notEqual(victim.state,'social_chat');
+  }
+});
+
+test('combat focus resists oscillation and an explicit weapon pickup does not cancel the fight', () => {
+  Game.init({sandbox:true,social:true});const a=socialFighter(320,1,'walt'),b=socialFighter(490,-1,'jane'),c=socialFighter(420,-1,'saul');
+  disableAI(a,b,c);assert.ok(commandSocial(Game,a,b,'attack'));noticeSocialHit(Game,a,b);
+  noticeSocialHit(Game,a,c);assert.equal(a.combatTarget,b,'a single nearby hit does not change focus immediately');
+  const bat=propOnFloor('bat',365,Game.gy,.4);assert.ok(commandSocial(Game,a,bat,'pickup'));
+  assert.equal(a.combatTarget,b);assert.equal(a.weaponPlan.prop,bat);assert.equal(a.weaponPlan.forced,true);
+  advanceUntil(()=>a.carriedProp===bat,200);assert.equal(a.combatTarget,b);
+});
+
+test('chair and bath transitions use stepped, continuous poses on both floors and entry sides', () => {
+  for(const dt of [1/30,1/60])for(const upper of [false,true])for(const kind of ['seat','bath'])for(const side of [-1,1]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const p=propOnFloor(kind==='seat'?'chair':'bath',480,floor,.4);tick(1,dt);
+    const start=p.x+side*(kind==='seat'?65:155),f=socialFighter(start,-side,'saul','passive',upper);disableAI(f);
+    assert.ok(commandSocial(Game,f,p,kind));
+    const entering=kind==='seat'?'sit_enter':'bath_enter',rest=kind==='seat'?'social_sit':'social_bath';
+    advanceUntil(()=>f.state===entering,Math.ceil(6/dt),dt);
+    let last={...f.rig.pel},maxStep=0,maxLift=0;
+    while(f.state===entering){
+      Game.update(dt);maxStep=Math.max(maxStep,distance(last,f.rig.pel));last={...f.rig.pel};
+      maxLift=Math.max(maxLift,f.gy-f.rig.aN.y-8,f.gy-f.rig.aF.y-8);
+    }
+    assert.equal(f.state,rest);assert.ok(maxStep<22,`${kind}: hip transition is continuous (${maxStep})`);
+    assert.ok(maxLift>(kind==='bath'?30:4),`${kind}: a foot lifts rather than sliding`);
+    f.socialTimer=.01;let exited=false;
+    for(let i=0;i<Math.ceil(4/dt);i++){
+      Game.update(dt);maxStep=Math.max(maxStep,distance(last,f.rig.pel));last={...f.rig.pel};
+      if(f.state==='idle'&&!p.occupiedBy){exited=true;break;}
+    }
+    assert.ok(exited);assert.ok(maxStep<24,`${kind}: standing up does not teleport (${maxStep})`);
+    if(kind==='bath')assert.equal(Math.sign(f.x-p.x),side,'the bather leaves on their approach side');
+  }
+});
+
+test('dancers have moving feet and smooth phrase changes; stopping music has a recovery', () => {
+  for(const dt of [1/30,1/60,1/120]){
+    Game.init({sandbox:true,social:true});const radio=propOnFloor('radio',500,Game.gy,.4);tick(.8,dt);radio.playing=true;
+    const f=socialFighter(350,1,'saul');disableAI(f);f.ambientRandom=()=>.3;
+    f.socialGoal={kind:'dance',target:radio,remaining:15,side:-1};
+    advanceUntil(()=>f.state==='social_dance',Math.ceil(6/dt),dt);
+    let previous={...f.rig.wN},maxStep=0,maxLift=0,minHand=Infinity,maxHand=-Infinity;
+    for(let i=0;i<Math.ceil(6/dt);i++){
+      Game.update(dt);maxStep=Math.max(maxStep,distance(previous,f.rig.wN));previous={...f.rig.wN};
+      maxLift=Math.max(maxLift,f.gy-f.rig.aN.y-8,f.gy-f.rig.aF.y-8);
+      minHand=Math.min(minHand,f.rig.wN.y);maxHand=Math.max(maxHand,f.rig.wN.y);
+    }
+    assert.ok(maxLift>8,'feet visibly lift in the shuffle');assert.ok(maxHand-minHand>25,'arms have expressive range');
+    assert.ok(maxStep<30,`the changes of style do not snap at ${dt}: ${maxStep}`);
+    radio.playing=false;Game.update(dt);assert.equal(f.state,'dance_exit');
+    advanceUntil(()=>f.state==='idle',Math.ceil(1/dt),dt);assert.equal(f.radioTarget,null);
+  }
+});
+
+test('speaker gestures ease into listening rather than switching arms abruptly', () => {
+  for(const dt of [1/30,1/60,1/120]){
+    Game.init({sandbox:true,social:true});const a=socialFighter(350,1,'saul'),b=socialFighter(475,-1,'jane');disableAI(a,b);
+    a.ambientRandom=b.ambientRandom=()=>.5;
+    assert.ok(commandSocial(Game,a,b,'chat'));advanceUntil(()=>a.state==='social_chat',120,dt);
+    a.chatSession.nextTurn=Game.time+1.4;a.chatSession.ends=Game.time+8;a.chatSession.argumentAt=Infinity;
+    let lastBlend=a.chatTalkBlend,last={...a.rig.wN},maxBlendStep=0,maxHandStep=0,high=0,lowAfter=1,switched=false;
+    for(let i=0;i<Math.ceil(3/dt);i++){
+      Game.update(dt);maxBlendStep=Math.max(maxBlendStep,Math.abs(a.chatTalkBlend-lastBlend));lastBlend=a.chatTalkBlend;
+      maxHandStep=Math.max(maxHandStep,distance(last,a.rig.wN));last={...a.rig.wN};
+      if(a.chatSession.speaker===a)high=Math.max(high,a.chatTalkBlend);
+      else{switched=true;lowAfter=Math.min(lowAfter,a.chatTalkBlend);}
+    }
+    assert.ok(switched&&high>.8&&lowAfter<.2);assert.ok(maxBlendStep<.2);assert.ok(maxHandStep<30,`hand step ${maxHandStep} at ${dt}`);
+  }
+});
+
+test('a scuffle approaches inside shove reach instead of stalling in the 105–108 gap', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const direction of [-1,1]){
+    Game.init({sandbox:true,social:true});
+    const a=socialFighter(450,direction,'saul','passive',upper),b=socialFighter(450+direction*107,-direction,'jane','passive',upper);
+    disableAI(a,b);a.socialGoal={kind:'scuffle',target:b,shoves:1,remaining:13};
+    b.socialGoal={kind:'argument_wait',target:a,remaining:13};a.shoveCD=0;
+    advanceUntil(()=>a.state==='shove',Math.ceil(2/dt),dt);
+    assert.ok(Math.abs(a.x-b.x)<=105,`the next shove starts in reach at ${dt}, direction ${direction}`);
+  }
+});
+
+test('dropping or removing a carried weapon cancels its unfinished swing and its guitar flex settles', () => {
+  for(const kind of ['bat','guitar','pan','extinguisher'])for(const removal of ['drop','remove','ragdoll']){
+    Game.init({sandbox:true,social:true});
+    const holder=socialFighter(350,1,'walt'),victim=socialFighter(430,-1,'jane'),p=propOnFloor(kind,340,Game.gy,.4);
+    disableAI(holder,victim);assert.ok(grabCarried(Game,holder,p));
+    assert.equal(holder.startBoxing(),false,'a carried weapon is not silently replaced by boxing');
+    assert.ok(holder.startAttack(0));holder.st=.05;
+    if(kind==='guitar')holder.handDamage(holder.atk,victim);
+    if(removal==='drop')assert.equal(dropCarried(holder),p);
+    else if(removal==='remove')assert.ok(removeProp(Game,p));
+    else holder.toRagdoll(-40,80,true);
+    assert.equal(p.holder,null);assert.equal(holder.carriedProp,null);
+    assert.notEqual(holder.state,'attack');assert.equal(holder.atk,null);
+    tick(.7);assert.equal(victim.hp,100,'a dropped weapon cannot land a phantom hit');
+    if(kind==='guitar'&&removal!=='remove'){
+      assert.ok(p.guitarDamage>0);tick(1.6);
+      assert.ok(Math.abs(p.guitarFlex)<.005&&Math.abs(p.guitarFlexVel)<.03,'the loose instrument returns to rest');
+    }
+  }
+  Game.init({sandbox:true,social:true});
+  const negan=socialFighter(350,1,'negan'),guitar=propOnFloor('guitar',350,Game.gy,.4);
+  disableAI(negan);assert.ok(grabCarried(Game,negan,guitar));assert.ok(negan.startAttack(0));
+  dropCarried(negan);assert.ok(negan.startAttack(0));
+  assert.ok(negan.atk.bat&&!negan.atk.guitar,'the original weapon becomes usable again');
+});
+
+test('the bath waterline also clips a bather’s stowed weapon, not a passer’s', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const bath=propOnFloor('bath',480,floor,.4),bather=socialFighter(444,1,'chester','passive',upper);
+    const passer=socialFighter(495,1,'negan','passive',upper);disableAI(bather,passer);
+    bath.occupiedBy=bather;bather.bathProp=bath;bather.state='social_bath';bather.st=2;bather.cur=null;bather.buildRig(0);
+    passer.cur=null;passer.buildRig(0);
+    const before=Game.batLayer.ctx.stats.clip;Game.render();
+    assert.equal(Game.batLayer.ctx.stats.clip-before,1,'only the stowed weapon of the occupant is clipped');
+  }
+});
+
+test('found Lucille keeps its lethal finisher, but other found items cannot inherit it', () => {
+  const cases=[['negan',null,true],['walt','bat',true],['chester','bat',true],
+    ['negan','guitar',false],['negan','pan',false],['negan','extinguisher',false],['walt','guitar',false]];
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1])for(const [skin,kind,finisher] of cases){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const item=kind?propOnFloor(kind,420,floor,.4):null;
+    const f=socialFighter(420,dir,skin,'passive',upper),v=socialFighter(420+dir*85,-dir,'jane','passive',upper);
+    disableAI(f,v);v.threatCheck=100;if(item)assert.ok(grabCarried(Game,f,item));
+    assert.ok(commandSocial(Game,f,v,'attack'));v.hp=6;assert.ok(f.startAttack(0));
+    assert.equal(f.atk.n==='overhead-finisher',finisher,`${skin} with ${kind} selects the correct wind-up`);
+    advanceUntil(()=>v.hp<=0,Math.ceil(3/dt),dt);
+    assert.equal(v.headDestroyed,finisher,`${skin} with ${kind} produces the correct knockout`);
+    if(finisher)assert.ok(Game.fx.gibs.length>=20);else assert.equal(Game.fx.gibs.length,0);
+    if(item)assert.equal(item.holder,f);
+  }
+  Game.init({sandbox:true,social:true});
+  const f=socialFighter(340,1,'negan'),friend=socialFighter(425,-1,'jane');disableAI(f,friend);
+  assert.ok(befriend(Game,f,friend));friend.hp=3;assert.ok(f.startAttack(0));
+  assert.notEqual(f.atk.n,'overhead-finisher','a low-health ally does not trigger the lethal wind-up');
 });

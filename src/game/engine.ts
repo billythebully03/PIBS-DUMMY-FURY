@@ -2,12 +2,13 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
-import { spawnProp, drawProp, drawProps, drawPropFronts, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
-import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, noticeSocialHit, socialCombatPair, endSocial, commandSocial, startSpray, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior } from './social';
+import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
+import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, noticeSocialHit, socialCombatPair, endSocial, commandSocial, canConverse, underThreat, startSpray, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior } from './social';
 import { resetSandboxEffects, updateSandboxEffects, drawSandboxEffects } from './sandboxEffects';
 import { setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes } from './radio';
 import { laserCutGeometry, splitArticulated, updateArticulated } from './severed';
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
+import { BAT_LENGTH, BAT_HEIGHT, getBatSprite, drawGuitarShape } from './weaponArt';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
 
 /* ============================ UTILS ============================ */
@@ -88,27 +89,93 @@ function sampleKF(kf,t){
   for(let i=1;i<kf.length;i++){ if(t<=kf[i][0]){const a=kf[i-1],b=kf[i];return mix(a[1],b[1],ease((t-a[0])/(b[0]-a[0])));} }
   return kf[kf.length-1][1];
 }
-// Four side-view choreographies, inspired by the reference's weight shifts,
-// crossed steps, loose arm waves and crouches rather than copied silhouettes.
-const DANCE_HOME={H:82,tl:0,hd:0,a1:20,e1:40,c1:0,a2:12,e2:42,c2:0,f1x:18,f2x:-18,bg:0};
-const danceKF=frames=>KF([[0,DANCE_HOME],...frames,[2.4,DANCE_HOME]]);
+// Side-view choreography: deliberate weight shifts, planted feet, steps and
+// an accented upper body. Each phrase returns home so different dancers can
+// move independently without a snap at the loop or a change of style.
+const SOCIAL_STAND={H:85,tl:2,hd:1,px:0,a1:5,e1:22,c1:0,a2:-5,e2:25,c2:0,f1x:19,f2x:-17,bg:0};
+const DANCE_HOME={...SOCIAL_STAND,H:82,a1:20,e1:44,a2:12,e2:42,f1x:19,f2x:-19};
+const DANCE_DUR=2.8;
+const danceKF=frames=>KF([[0,DANCE_HOME],...frames,[DANCE_DUR,DANCE_HOME]]);
 const DANCE_KF=[
-  danceKF([[.4,{...DANCE_HOME,H:77,tl:-15,hd:-8,px:-4,a1:72,e1:38,a2:5,e2:75,f1x:34,f2x:-25}],
-    [.9,{...DANCE_HOME,H:84,tl:11,hd:5,px:4,a1:20,e1:85,a2:65,e2:30,f1x:-8,f1h:12,f2x:20}],
-    [1.4,{...DANCE_HOME,H:76,tl:18,hd:10,a1:82,e1:25,a2:32,e2:55,f1x:38,f2x:-30}],
-    [1.9,{...DANCE_HOME,H:83,tl:-9,hd:-5,a1:35,e1:70,a2:75,e2:26,f1x:10,f2x:-8,f2h:11}]]),
-  danceKF([[.4,{...DANCE_HOME,H:72,tl:18,hd:10,px:5,a1:98,e1:18,a2:42,e2:58,f1x:38,f2x:-30}],
-    [.8,{...DANCE_HOME,H:86,tl:-10,hd:-7,a1:150,e1:30,a2:95,e2:22,f1x:13,f1h:12,f2x:-18}],
-    [1.25,{...DANCE_HOME,H:67,tl:13,hd:4,a1:55,e1:90,a2:62,e2:74,f1x:41,f2x:-32}],
-    [1.8,{...DANCE_HOME,H:83,tl:-17,hd:-6,a1:50,e1:26,a2:145,e2:25,f1x:20,f2x:-5,f2h:11}]]),
-  danceKF([[.4,{...DANCE_HOME,H:81,tl:-12,hd:6,a1:35,e1:80,a2:94,e2:18,f1x:-10,f1h:8,f2x:24}],
-    [.85,{...DANCE_HOME,H:75,tl:16,hd:10,a1:112,e1:30,a2:45,e2:75,f1x:37,f2x:-31}],
-    [1.3,{...DANCE_HOME,H:85,tl:8,hd:-4,a1:154,e1:15,a2:18,e2:45,f1x:20,f1h:14,f2x:-25}],
-    [1.85,{...DANCE_HOME,H:76,tl:-16,hd:-9,a1:45,e1:50,a2:106,e2:22,f1x:32,f2x:-28}]]),
-  danceKF([[.45,{...DANCE_HOME,H:78,tl:13,hd:7,a1:65,e1:65,a2:28,e2:58,f1x:37,f2x:-25}],
-    [.9,{...DANCE_HOME,H:82,tl:-19,hd:-9,a1:24,e1:90,a2:82,e2:45,f1x:7,f1h:10,f2x:18}],
-    [1.4,{...DANCE_HOME,H:69,tl:24,hd:12,a1:85,e1:32,a2:64,e2:68,f1x:40,f2x:-32}],
-    [1.9,{...DANCE_HOME,H:85,tl:-8,hd:-4,a1:130,e1:22,a2:40,e2:35,f1x:10,f2x:-12,f2h:12}]])
+  // A side step, cross-step and a loose double arm sweep.
+  danceKF([[.20,{...DANCE_HOME,H:77,tl:-11,hd:-5,px:-4,a1:44,e1:52,a2:7,e2:55,f1x:17,f2x:-27}],
+    [.46,{...DANCE_HOME,H:83,tl:6,hd:4,px:3,a1:72,e1:32,a2:31,e2:56,f1x:38,f1h:17,f2x:-24}],
+    [.72,{...DANCE_HOME,H:76,tl:17,hd:8,px:7,a1:88,e1:24,a2:44,e2:42,f1x:40,f2x:-24}],
+    [1.02,{...DANCE_HOME,H:81,tl:8,hd:2,px:3,a1:54,e1:66,a2:15,e2:64,f1x:34,f2x:6,f2h:14}],
+    [1.34,{...DANCE_HOME,H:77,tl:-14,hd:-8,px:-6,a1:30,e1:65,a2:70,e2:35,f1x:6,f2x:-31}],
+    [1.64,{...DANCE_HOME,H:83,tl:-4,hd:-3,a1:17,e1:48,a2:96,e2:25,f1x:25,f1h:14,f2x:-30}],
+    [1.95,{...DANCE_HOME,H:75,tl:14,hd:7,px:6,a1:72,e1:40,a2:42,e2:50,f1x:39,f2x:-23}],
+    [2.27,{...DANCE_HOME,H:82,tl:-7,hd:-4,a1:38,e1:55,a2:57,e2:38,f1x:18,f2x:4,f2h:12}],
+    [2.56,{...DANCE_HOME,H:79,tl:4,hd:1,a1:31,e1:42,a2:20,e2:45,f1x:25,f2x:-21}]]),
+  // Low bounce, a raised knee and a broad overhead gesture.
+  danceKF([[.22,{...DANCE_HOME,H:72,tl:16,hd:7,px:5,a1:56,e1:72,a2:43,e2:70,f1x:37,f2x:-30}],
+    [.49,{...DANCE_HOME,H:84,tl:-10,hd:-5,px:-3,a1:130,e1:34,a2:86,e2:40,f1x:24,f1h:17,f2x:-24}],
+    [.74,{...DANCE_HOME,H:78,tl:-15,hd:-8,a1:153,e1:22,a2:102,e2:30,f1x:31,f2x:-24}],
+    [1.05,{...DANCE_HOME,H:69,tl:17,hd:9,px:6,a1:64,e1:82,a2:56,e2:78,f1x:39,f2x:-31}],
+    [1.35,{...DANCE_HOME,H:81,tl:6,hd:3,a1:32,e1:56,a2:50,e2:42,f1x:25,f2x:8,f2h:19}],
+    [1.63,{...DANCE_HOME,H:76,tl:-16,hd:-8,px:-5,a1:35,e1:46,a2:118,e2:28,f1x:15,f2x:-29}],
+    [1.94,{...DANCE_HOME,H:83,tl:-5,hd:-4,a1:60,e1:35,a2:148,e2:23,f1x:30,f1h:12,f2x:-26}],
+    [2.26,{...DANCE_HOME,H:72,tl:14,hd:7,px:5,a1:70,e1:64,a2:48,e2:58,f1x:39,f2x:-28}],
+    [2.55,{...DANCE_HOME,H:81,tl:3,hd:1,a1:35,e1:48,a2:26,e2:44,f1x:24,f2x:-20}]]),
+  // A compact shuffle with alternating hands and a held, off-beat accent.
+  danceKF([[.18,{...DANCE_HOME,H:80,tl:-8,hd:5,a1:32,e1:73,a2:80,e2:26,f1x:3,f1h:10,f2x:19}],
+    [.47,{...DANCE_HOME,H:75,tl:13,hd:7,px:5,a1:95,e1:40,a2:44,e2:68,f1x:38,f2x:-29}],
+    [.78,{...DANCE_HOME,H:83,tl:7,hd:-3,a1:135,e1:26,a2:19,e2:48,f1x:25,f1h:16,f2x:-25}],
+    [1.03,{...DANCE_HOME,H:79,tl:-10,hd:-6,px:-4,a1:108,e1:38,a2:33,e2:55,f1x:29,f2x:-28}],
+    [1.34,{...DANCE_HOME,H:74,tl:-15,hd:-8,a1:48,e1:57,a2:99,e2:30,f1x:31,f2x:-29}],
+    [1.65,{...DANCE_HOME,H:82,tl:4,hd:2,a1:18,e1:53,a2:125,e2:28,f1x:7,f1h:12,f2x:17}],
+    [1.96,{...DANCE_HOME,H:76,tl:15,hd:8,px:5,a1:80,e1:38,a2:52,e2:54,f1x:39,f2x:-27}],
+    [2.28,{...DANCE_HOME,H:81,tl:-6,hd:-3,a1:45,e1:54,a2:74,e2:35,f1x:22,f2x:3,f2h:12}],
+    [2.56,{...DANCE_HOME,H:79,tl:3,hd:1,a1:28,e1:46,a2:28,e2:45,f1x:26,f2x:-21}]]),
+  // Crossed steps, a crouch and a little delayed arm follow-through.
+  danceKF([[.22,{...DANCE_HOME,H:79,tl:10,hd:5,px:3,a1:65,e1:60,a2:26,e2:55,f1x:35,f2x:-26}],
+    [.52,{...DANCE_HOME,H:83,tl:-13,hd:-7,px:-5,a1:27,e1:78,a2:80,e2:40,f1x:6,f1h:12,f2x:17}],
+    [.80,{...DANCE_HOME,H:76,tl:-17,hd:-8,a1:35,e1:70,a2:104,e2:28,f1x:13,f2x:-28}],
+    [1.12,{...DANCE_HOME,H:68,tl:21,hd:11,px:7,a1:82,e1:38,a2:65,e2:62,f1x:40,f2x:-31}],
+    [1.43,{...DANCE_HOME,H:78,tl:14,hd:6,a1:111,e1:31,a2:38,e2:50,f1x:36,f2x:-24}],
+    [1.73,{...DANCE_HOME,H:84,tl:-8,hd:-5,a1:142,e1:24,a2:45,e2:42,f1x:21,f2x:4,f2h:16}],
+    [2.04,{...DANCE_HOME,H:75,tl:-14,hd:-7,px:-5,a1:75,e1:45,a2:96,e2:32,f1x:15,f2x:-30}],
+    [2.35,{...DANCE_HOME,H:82,tl:7,hd:4,a1:56,e1:48,a2:48,e2:50,f1x:33,f1h:10,f2x:-25}],
+    [2.58,{...DANCE_HOME,H:79,tl:2,hd:1,a1:30,e1:48,a2:22,e2:43,f1x:25,f2x:-21}]])
+];
+const SIT_ENTER_DUR=1.3,SIT_EXIT_DUR=1.4,BATH_ENTER_DUR=2.05,BATH_EXIT_DUR=1.95;
+const SIT_HOME={...SOCIAL_STAND,H:46,tl:3,hd:-2,a1:22,e1:26,a2:12,e2:35,f1x:49,f2x:44};
+const SIT_RELAX={...SIT_HOME,tl:-14,hd:-7};
+const SIT_ENTER_KF=KF([[0,SOCIAL_STAND],
+  [.20,{...SOCIAL_STAND,H:81,tl:-5,hd:-2,a1:14,e1:35,a2:2,e2:35}],
+  [.48,{...SOCIAL_STAND,H:79,tl:12,hd:5,px:2,a1:34,e1:45,a2:20,e2:45,f1x:34,f1h:13,f2x:-22}],
+  [.76,{...SOCIAL_STAND,H:59,tl:29,hd:12,px:5,a1:52,e1:42,a2:38,e2:48,f1x:46,f2x:25}],
+  [1.06,{...SIT_HOME,H:45,tl:9,hd:2,a1:28,a2:18}],[SIT_ENTER_DUR,SIT_HOME]]);
+// The first .4 s of standing is reserved for bringing relaxed hands down.
+const SIT_EXIT_KF=KF([[0,SIT_HOME],[.22,{...SIT_HOME,H:46,tl:23,hd:9,px:4,a1:42,e1:40,a2:34,e2:45}],
+  [.48,{...SOCIAL_STAND,H:64,tl:29,hd:13,px:7,a1:48,e1:35,a2:35,e2:40,f1x:43,f2x:19}],
+  [.72,{...SOCIAL_STAND,H:82,tl:12,hd:4,px:3,a1:21,e1:34,a2:10,e2:35,f1x:29,f2x:-6,f2h:10}],
+  [1,SOCIAL_STAND]]);
+const BATH_HOME={...SOCIAL_STAND,H:22,tl:-47,hd:-15,px:-2,a1:22,e1:55,a2:12,e2:45,f1x:52,f2x:38};
+const BATH_ENTER_KF=KF([[0,SOCIAL_STAND],
+  [.24,{...SOCIAL_STAND,H:81,tl:7,hd:4,a1:27,e1:38,a2:15,e2:45}],
+  [.58,{...SOCIAL_STAND,H:80,tl:13,hd:6,px:3,a1:55,e1:35,a2:34,e2:50,f1x:37,f1h:57,f2x:-24}],
+  [.92,{...SOCIAL_STAND,H:76,tl:18,hd:8,px:5,a1:62,e1:38,a2:43,e2:45,f1x:40,f1h:22,f2x:-20}],
+  [1.22,{...SOCIAL_STAND,H:77,tl:6,hd:4,a1:45,e1:48,a2:52,e2:40,f1x:37,f2x:6,f2h:50}],
+  [1.52,{...SOCIAL_STAND,H:57,tl:17,hd:8,px:3,a1:48,e1:42,a2:35,e2:52,f1x:44,f1h:8,f2x:24,f2h:16}],
+  [1.82,{...BATH_HOME,H:35,tl:-27,hd:-7,a1:35,a2:20}],[BATH_ENTER_DUR,BATH_HOME]]);
+const BATH_EXIT_KF=KF([[0,BATH_HOME],
+  [.30,{...BATH_HOME,H:30,tl:-21,hd:-4,a1:40,e1:45,a2:30,e2:48}],
+  [.64,{...SOCIAL_STAND,H:58,tl:24,hd:10,px:4,a1:56,e1:38,a2:45,e2:45,f1x:45,f2x:25}],
+  [.98,{...SOCIAL_STAND,H:78,tl:16,hd:7,px:4,a1:54,e1:40,a2:40,e2:45,f1x:39,f1h:50,f2x:-10}],
+  [1.32,{...SOCIAL_STAND,H:80,tl:5,hd:2,a1:35,e1:42,a2:28,e2:42,f1x:33,f2x:2,f2h:48}],
+  [1.68,{...SOCIAL_STAND,H:82,tl:-3,hd:0,a1:20,e1:32,a2:8,e2:36,f1x:24,f2x:-21}],
+  [BATH_EXIT_DUR,SOCIAL_STAND]]);
+const CHAT_DUR=2.2;
+const CHAT_GESTURES=[
+  KF([[0,SOCIAL_STAND],[.28,{...SOCIAL_STAND,tl:4,hd:3,a1:34,e1:65,a2:5,e2:32}],
+    [.62,{...SOCIAL_STAND,tl:8,hd:5,a1:68,e1:38,a2:19,e2:50}],
+    [.95,{...SOCIAL_STAND,tl:5,hd:1,a1:52,e1:57,a2:31,e2:42}],
+    [1.35,{...SOCIAL_STAND,tl:2,hd:-2,a1:39,e1:62,a2:17,e2:44}],[1.78,SOCIAL_STAND],[CHAT_DUR,SOCIAL_STAND]]),
+  KF([[0,SOCIAL_STAND],[.30,{...SOCIAL_STAND,tl:-3,hd:-2,a1:24,e1:56,a2:24,e2:48}],
+    [.63,{...SOCIAL_STAND,tl:7,hd:4,a1:47,e1:51,a2:58,e2:42}],
+    [1.02,{...SOCIAL_STAND,tl:10,hd:5,a1:65,e1:35,a2:33,e2:53}],
+    [1.40,{...SOCIAL_STAND,tl:2,hd:1,a1:32,e1:53,a2:18,e2:39}],[1.82,SOCIAL_STAND],[CHAT_DUR,SOCIAL_STAND]])
 ];
 const JN=['pel','neck','sh','head','eN','wN','eF','wF','kN','aN','kF','aF'];
 const JR={head:13,pel:8.5,wN:6,wF:6,kN:6.5,kF:6.5,aN:7.5,aF:7.5,eN:4.5,eF:4.5,neck:3.5};
@@ -572,6 +639,14 @@ const ATK_AXE=ATK_BAT.map(a=>Object.assign({},a,{axe:true}));
 // Hector fights with his hands: never select the ordinary standing knee kick.
 const ATK_HECTOR=[ATK[0],ATK[1],ATK[3],ATK[0],ATK[0]];
 const atkSetFor=skin=>skin==='salamanca_axe'?ATK_AXE:skin==='hector'?ATK_HECTOR:skin==='negan'?ATK_BAT:skin==='chester'?ATK_GUITAR:skin==='homelander'?ATK_HL:ATK;
+// Several found items reuse the bat poses. Only the actual Lucille prop or
+// Negan's own bat should inherit its lethal head strike, never a pan, axe,
+// guitar or extinguisher that happens to use an attack with `bat: true`.
+function isLucilleAttack(f,a){
+  const held=f.carriedProp?.kind;
+  return !!a?.bat&&!a.guitar&&!a.pan&&!a.extinguisher&&!a.axe&&
+    (held==='bat'||(f.skin==='negan'&&!WEAPON_KINDS.includes(held)));
+}
 /* ---- Dive kick (running leap) and back-hop poses ---- */
 const KICK_POSE=P({H:66,tl:-52,hd:-16,px:-8,a1:-50,e1:25,a2:-35,e2:30,f1x:82,f1h:56,f2x:56,f2h:32,mo:.7});
 /* ============================ PIXEL-ART CHARACTER SKINS ============================ */
@@ -860,63 +935,8 @@ function stainedSkinSprite(sprite,part,level){
   }
   cache.set(cacheKey,c);return c;
 }
-/* Lucille: a long tapered baseball bat, rounded at the barrel, with a
-   narrower wrapped grip and barbed wire. Three world pixels per sprite cell. */
-const BAT_LENGTH=108,BAT_HEIGHT=33;
-const BAT_SPR=(()=>{
-  const W=36,H=11,C=5,c=mk();c.width=W;c.height=H;const g=c.getContext('2d');
-  const O='#1a0e08',WD='#8c5a2b',WH='#b8803f',WS='#5c3a1b',TP='#25252a',TPh='#4a4a52',WR='#cfd5df',WRs='#737a88',BL='#7a0e14';
-  for(let x=0;x<W;x++){
-    // Rounded knob, narrow handle, gradually widening barrel and round tip.
-    const h=x===0?1:x<3?2:x<12?1:x<18?2:x<33?3:x===33?3:x===34?2:1;
-    const top=C-h,bot=C+h;
-    g.fillStyle=O;g.fillRect(x,top,1,bot-top+1);
-    for(let y=top+1;y<bot;y++){
-      g.fillStyle=x<11?(y===top+1?TPh:TP):(y===top+1?WH:y===bot-1?WS:WD);
-      g.fillRect(x,y,1,1);
-    }
-  }
-  // Wire wraps follow the widened portion rather than covering the handle.
-  for(const x of [19,23,27,31]){
-    for(let y=C-2;y<=C+2;y++){
-      g.fillStyle=(y+x)%2?WR:WRs;g.fillRect(x,y,1,1);
-    }
-    g.fillStyle=WR;g.fillRect(x-1,C-4,1,1);g.fillRect(x+1,C+4,1,1);
-  }
-  g.fillStyle=BL;for(const [x,y] of [[20,4],[22,6],[25,5],[28,3],[30,6],[33,5]])g.fillRect(x,y,1,1);
-  return c;
-})();
-// The neck remains in the hands. The red body flexes at two constrained
-// joints, and chips and branching cracks accumulate without breaking away.
-function drawGuitarShape(g,damage=0,flex=0){
-  damage=clamp(damage,0,1);flex=clamp(flex,-.25,.32);
-  const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
-  g.save();g.scale(3,3);
-  px(0,-2,4,4,'#8d633e');px(0,-3,3,1,'#d1ad77');px(0,2,3,1,'#c19a6a');
-  for(let x=0;x<4;x+=2){px(x,-3,1,1,'#dad6c7');px(x,2,1,1,'#dad6c7');}
-  px(3,-2,18,4,'#18171b');px(3,-2,18,1,'#504747');
-  for(let x=5;x<21;x+=2)px(x,-2,1,4,'#a4a2a0');
-  g.translate(20,0);g.rotate(clamp(flex+damage*.06,-.24,.28));
-  px(0,-2,5,4,'#560611');
-  px(1,-7,4,3,'#730713');px(2,-8,3,2,'#bd1325');px(3,-6,2,2,'#e13a40');
-  px(2,4,4,3,'#730713');px(3,5,3,3,'#a50c1c');
-  px(5,-5,6,10,'#6a0712');px(5,-6,5,12,'#a80c1f');px(7,-7,3,14,'#c71b2d');
-  px(5,-2,3,4,'#d3d0ca');px(7,-4,3,8,'#e3e1dc');px(7,-2,1,4,'#4b4c4c');
-  if(damage>.2){px(3,-1,1,2,'#38020a');px(4,0,1,1,'#ef7370');}
-  g.save();g.translate(9,0);g.rotate(clamp(flex*.65+damage*.13,-.2,.25));
-  const chip=damage>.72?2:damage>.42?1:0;
-  px(-1,-5,8,10,'#6a0712');px(-1,-6,6,12,'#a80c1f');
-  px(-1,-7,5,14,'#c71b2d');px(4,-5+chip,3,10-chip*2,'#ad1021');
-  px(6,-3+chip,2,6-chip*2,'#780818');
-  px(-1,-4,3,8,'#e3e1dc');px(0,-3,4,7,'#f0eee9');px(3,-1,2,3,'#e3e1dc');
-  px(0,-2,1,4,'#4b4c4c');px(2,-2,1,4,'#4b4c4c');
-  px(4,3,2,1,'#c3c5c4');px(5,2,1,1,'#f5eee5');
-  // Cracks grow visibly across the red lacquer, not just at the neck.
-  if(damage>.2){px(3,-6,1,2,'#38020a');px(4,-5,1,2,'#38020a');}
-  if(damage>.48){px(4,-3,1,3,'#190c0c');px(5,-1,1,2,'#190c0c');px(4,1,1,2,'#190c0c');px(5,2,1,2,'#e57b6a');}
-  if(damage>.75){px(1,4,3,1,'#190c0c');px(2,5,1,2,'#190c0c');px(3,5,2,1,'#ffd8bb');px(5,-4,2,1,'#411016');}
-  g.restore();g.restore();
-}
+// Lucille and the guitar are shared with the corresponding portable props.
+const BAT_SPR=getBatSprite();
 function isWeaponSkin(skin){return skin==='negan'||skin==='chester'||skin==='salamanca_axe';}
 function drawBat(g,f){
   const R=f.rig; if(!R||!R.bd||f.batLost||f.hp<=0)return;
@@ -931,8 +951,11 @@ function drawBat(g,f){
   g.restore();
 }
 function stowsBat(f){
+  // A found weapon is a second object, not a replacement for a character's
+  // signature weapon. Keep the original on their back while they use it.
+  const carryingWeapon=WEAPON_KINDS.includes(f.carriedProp?.kind);
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','chair_throw','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','radio_use'].includes(f.state);
+  return carryingWeapon||relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','chair_throw','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','dance_exit','radio_use'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -1523,7 +1546,7 @@ function drawReflectedFighter(g,f){
   else{
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))drawStowedBat(g,f);
     drawFighterBody(g,f);
-    const armBehindHead=f.seatRelaxed&&['social_sit','sit_exit'].includes(f.state);
+    const armBehindHead=f.seatRelaxed&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
     if(armBehindHead)drawFighterFrontArm(g,f);
     drawFighterHead(g,f);
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd&&!WEAPON_KINDS.includes(f.carriedProp?.kind))drawBat(g,f);
@@ -2369,8 +2392,8 @@ class Fighter{
     const set=boxing?(this.skin==='homelander'?ATK_HL:ATK):(heldSet||atkSetFor(this.skin));
     let a=set[i];
     if(!a)return false;
-    if(this.skin==='negan'&&!heldSet&&!boxing&&!a.air){
-      const target=Game.fighters.find(o=>o!==this&&o.hp>0&&o.hp<=BAT_FINISH.dmg&&o.canBeHit()&&
+    if(!boxing&&!a.air&&isLucilleAttack(this,a)){
+      const target=Game.fighters.find(o=>o!==this&&!areAllies(this,o)&&o.hp>0&&o.hp<=BAT_FINISH.dmg&&o.canBeHit()&&
         Math.abs(o.x-this.x)<145&&Math.abs((o.gy-o.y)-(this.gy-this.y))<110);
       if(target)a=BAT_FINISH;
     }
@@ -2420,7 +2443,9 @@ class Fighter{
     else this.toRagdoll(dir*clamp(speed*.35,160,300),220);
   }
   startBoxing(){
-    if(this.state!=='idle'||this.hp<=0||this.y>5||this.boxCD>0)return false;
+    // A carried weapon remains in the hands; do not silently replace its
+    // attacks with an invisible unarmed boxing combo.
+    if(this.state!=='idle'||this.hp<=0||this.y>5||this.boxCD>0||WEAPON_KINDS.includes(this.carriedProp?.kind))return false;
     this.boxCD=rnd(1.4,2.1);this.startAttack(0,true);return true;
   }
   flinchGuard(){
@@ -3017,7 +3042,7 @@ class Fighter{
     injure(this,a.zone,a.pw);
     att.handDamage(a,this);
     if(this.hp<=0){
-      const headFinish=att.skin==='negan'&&a.bat&&!a.guitar&&a.zone==='head';
+      const headFinish=isLucilleAttack(att,a)&&a.zone==='head';
       if(headFinish)Game.explodeHead(this,att,px,py);
       Game.ko(this,att,Object.assign({},a,{noStagger:headFinish||a.noStagger||!mayStagger}));return;
     }
@@ -3078,11 +3103,14 @@ class Fighter{
   }
   handDamage(a,vic){
     if(this.skin==='salamanca_axe'&&a.axe)this.axeBlood=Math.min(1,this.axeBlood+.35);
-    if(this.skin==='chester'&&a.guitar){
-      // Every successful hit bends the neck briefly and accumulates visible,
-      // capped damage. The remaining guitar stays held and usable.
-      this.guitarDamage=Math.min(1,this.guitarDamage+.16+.045*(a.pw||0));
-      this.guitarFlexVel=clamp(this.guitarFlexVel+2.8,-4,4);
+    if(a.guitar){
+      // Damage belongs to the instrument, not to whoever happens to hold it.
+      // Chester's own guitar stays independent of a second, found one.
+      const guitar=this.carriedProp?.kind==='guitar'?this.carriedProp:this.skin==='chester'?this:null;
+      if(guitar){
+        guitar.guitarDamage=Math.min(1,(guitar.guitarDamage||0)+.16+.045*(a.pw||0));
+        guitar.guitarFlexVel=clamp((guitar.guitarFlexVel||0)+2.8,-4,4);
+      }
     }
   }
   toRagdoll(vx,vy,gentle=false){
@@ -3307,7 +3335,14 @@ class Fighter{
   update(dt,targetOpp,allFighters){
     this.t+=dt;this.st+=dt;const c=this.ctrl;
     if(this.skin==='hector'&&targetOpp&&targetOpp.hp>0)this.specialCombatT+=dt;
-    if(this.skin==='chester'){this.guitarFlexVel+=(-38*this.guitarFlex-9*this.guitarFlexVel)*dt;this.guitarFlex=clamp(this.guitarFlex+this.guitarFlexVel*dt,-.25,.32);}
+    const guitars=[];
+    if(this.skin==='chester')guitars.push(this);
+    if(this.carriedProp?.kind==='guitar')guitars.push(this.carriedProp);
+    for(const guitar of guitars){
+      const flex=guitar.guitarFlex||0,velocity=guitar.guitarFlexVel||0;
+      guitar.guitarFlexVel=velocity+(-38*flex-9*velocity)*dt;
+      guitar.guitarFlex=clamp(flex+guitar.guitarFlexVel*dt,-.25,.32);
+    }
     const isHL=this.skin==='homelander';
     this.peaceful=this.hp>0&&!targetOpp;
     this.dashCD=Math.max(0,this.dashCD-dt);this.rollCD=Math.max(0,this.rollCD-dt);
@@ -3515,23 +3550,27 @@ class Fighter{
       const p=this.seatProp;
       if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
       this.vx=0;this.vy=0;this.y=0;
-      this.x=lerp(this.seatFromX,p.x+p.w*.03,ease(clamp(this.st/.8,0,1)));
-      if(this.st>=.8){this.state='social_sit';this.st=0;}
+      const seat=p.x+(p.facing||1)*p.w*.03;
+      this.x=lerp(this.seatFromX,seat,ease(clamp((this.st-.16)/.72,0,1)));
+      if(this.st>=SIT_ENTER_DUR){this.x=seat;this.state='social_sit';this.st=0;}
       break;}
      case 'social_sit':{
       const p=this.seatProp;if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
-      this.vx=0;this.vy=0;this.y=0;this.x=p.x+p.w*.03;break;}
+      this.vx=0;this.vy=0;this.y=0;this.x=p.x+(p.facing||1)*p.w*.03;break;}
      case 'sit_exit':{
       const p=this.seatProp;if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
       this.vx=0;this.vy=0;this.y=0;
-      this.x=lerp(p.x+p.w*.03,p.x+(p.facing||1)*(p.w/2+23),ease(clamp(this.st/.75,0,1)));
-      if(this.st>=.75){p.occupiedBy=null;this.seatProp=null;this.state='idle';this.st=0;this.socialDecision=1.5;}
+      const seat=p.x+(p.facing||1)*p.w*.03;
+      const outside=clamp(p.x+(p.facing||1)*(p.w/2+23),this.minX,this.maxX);
+      this.x=lerp(seat,outside,ease(clamp((this.st-.50)/.85,0,1)));
+      if(this.st>=SIT_EXIT_DUR){this.x=outside;p.occupiedBy=null;this.seatProp=null;this.state='idle';this.st=0;this.socialDecision=1.5;}
       break;}
      case 'bath_enter':{
       const p=this.bathProp;if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
       this.vx=this.vy=this.y=0;
-      this.x=lerp(this.bathFromX,p.x-(p.facing||1)*36,ease(clamp(this.st/1.05,0,1)));
-      if(this.st>=1.05){this.state='social_bath';this.st=0;}
+      const inside=p.x-(p.facing||1)*36;
+      this.x=lerp(this.bathFromX,inside,ease(clamp((this.st-.2)/1.28,0,1)));
+      if(this.st>=BATH_ENTER_DUR){this.x=inside;this.state='social_bath';this.st=0;}
       break;}
      case 'social_bath':{
       const p=this.bathProp;if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
@@ -3539,8 +3578,14 @@ class Fighter{
      case 'bath_exit':{
       const p=this.bathProp;if(!p||p.broken||p.occupiedBy!==this){endSocial(this);break;}
       this.vx=this.vy=this.y=0;
-      this.x=lerp(p.x-(p.facing||1)*36,p.x+(p.facing||1)*(p.w/2+22),ease(clamp(this.st/1.05,0,1)));
-      if(this.st>=1.05){p.occupiedBy=null;this.bathProp=null;this.wetTime=12;this.state='idle';this.st=0;this.socialDecision=2;}
+      const inside=p.x-(p.facing||1)*36;
+      const outside=clamp(p.x+(this.bathSide||1)*(p.w/2+25),this.minX,this.maxX);
+      this.x=lerp(inside,outside,ease(clamp((this.st-.55)/1.12,0,1)));
+      if(this.st>=BATH_EXIT_DUR){this.x=outside;p.occupiedBy=null;this.bathProp=null;this.wetTime=12;this.state='idle';this.st=0;this.socialDecision=2;}
+      break;}
+     case 'dance_exit':{
+      this.vx*=Math.exp(-dt*14);
+      if(this.st>=.45)endSocial(this);
       break;}
      case 'social_chat':
      case 'social_dance':
@@ -4021,36 +4066,36 @@ class Fighter{
       }
       const k=clamp(this.vy/450,-1,1);return P({H:82,tl:lerp(2,-20,(k+1)/2),hd:-6,px:-5,a1:50,e1:100,a2:30,e2:112,f1x:30,f1h:36,f2x:12,f2h:28,mo:.3,gx:50,gy:18,bt:158});}
      case 'run':return this.runPose();
-     case 'sit_enter':
-     case 'social_sit':
+     case 'sit_enter':return sampleKF(SIT_ENTER_KF,this.st);
+     case 'social_sit':{
+      const relax=this.seatRelaxed?ease(clamp((this.st-1)/1.2,0,1)):0;
+      const seated=mix(P(SIT_HOME),P(SIT_RELAX),relax),breath=Math.sin(this.t*2+this.seed);
+      seated.H+=breath*.35;seated.hd+=breath*.5;return seated;}
      case 'sit_exit':{
-      const breathe=Math.sin(this.t*2+this.seed);
-      const relax=!this.seatRelaxed?0:s==='social_sit'?ease(clamp((this.st-1)/1.2,0,1)):
-        s==='sit_exit'?1-ease(clamp(this.st/.45,0,1)):0;
-      const seated=P({H:46+breathe*.35,tl:lerp(3,-14,relax),hd:lerp(-2,-7,relax),px:0,a1:22,e1:26,c1:0,a2:12,e2:35,c2:0,
-        f1x:49,f1h:0,f2x:44,f2h:0,bg:0});
-      if(s==='sit_enter')return mix(P({H:85,tl:2,hd:1,a1:5,e1:22,c1:0,a2:-5,e2:25,c2:0,f1x:19,f2x:-17,bg:0}),seated,ease(clamp(this.st/.8,0,1)));
-      if(s==='sit_exit')return mix(seated,P({H:85,tl:2,hd:1,a1:5,e1:22,c1:0,a2:-5,e2:25,c2:0,f1x:19,f2x:-17,bg:0}),ease(clamp(this.st/.75,0,1)));
-      return seated;}
-     case 'bath_enter':
-     case 'social_bath':
-     case 'bath_exit':{
-      const breathe=Math.sin(this.t*1.7+this.seed);
-      const relaxed=P({H:22,tl:-47+breathe,hd:-15,px:-2,a1:22,e1:55,c1:0,a2:12,e2:45,c2:0,f1x:52,f2x:38,bg:0});
-      const upright=P({H:85,tl:2,hd:1,a1:5,e1:22,c1:0,a2:-5,e2:25,c2:0,f1x:19,f2x:-17,bg:0});
-      if(s==='bath_enter')return mix(upright,relaxed,ease(clamp(this.st/1.05,0,1)));
-      if(s==='bath_exit')return mix(relaxed,upright,ease(clamp(this.st/1.05,0,1)));
-      return relaxed;}
+      if(this.st<.4){
+        const relax=this.seatRelaxed?(this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1))):0;
+        return mix(P(SIT_HOME),P(SIT_RELAX),relax);
+      }
+      return sampleKF(SIT_EXIT_KF,this.st-.4);}
+     case 'bath_enter':return sampleKF(BATH_ENTER_KF,this.st);
+     case 'bath_exit':return sampleKF(BATH_EXIT_KF,this.st);
+     case 'social_bath':{
+      const p=P(BATH_HOME),breath=Math.sin(this.t*1.7+this.seed);
+      p.tl+=breath;p.hd+=breath*.45;return p;}
      case 'social_chat':{
-      const phrase=Math.sin(this.st*2.4+this.seed),hand=Math.sin(this.st*3.5+this.seed*.7),nod=Math.sin(this.st*1.8+this.seed);
-      const speaking=this.chatSession?.speaker===this;
-      return speaking?P({H:84+nod*.6,tl:3+nod*2,hd:3+nod*2,a1:25+phrase*13,e1:43+hand*9,c1:0,
-        a2:12-hand*9,e2:40+phrase*7,c2:0,f1x:21,f2x:-19,bg:0}):
-        P({H:84+nod*.4,tl:1+nod,hd:3+nod*3,a1:6,e1:25,c1:0,a2:-3,e2:28,c2:0,f1x:21,f2x:-19,bg:0});}
+      const nod=Math.sin(this.t*1.7+this.seed);
+      const listener=P({...SOCIAL_STAND,H:84+nod*.35,tl:1+nod*.7,hd:3+nod*2.2,f1x:21,f2x:-19});
+      const chat=this.chatSession,phrase=Math.max(0,Game.time-(this.chatGestureAt??chat?.turnAt??Game.time));
+      const gesture={...sampleKF(CHAT_GESTURES[this.id%CHAT_GESTURES.length],phrase%CHAT_DUR)};
+      gesture.hd+=nod;gesture.H+=nod*.35;
+      return mix(listener,gesture,clamp(this.chatTalkBlend||0,0,1));}
      case 'social_dance':{
-      const style=((this.danceStyle||0)+Math.floor(this.st/4.8))%DANCE_KF.length;
-      const p={...sampleKF(DANCE_KF[style],this.st%2.4)};
-      p.hd+=Math.sin(this.st*4+(this.dancePhase||0))*2;return p;}
+      const style=((this.danceStyle||0)+Math.floor(this.st/DANCE_DUR))%DANCE_KF.length;
+      const p={...sampleKF(DANCE_KF[style],this.st%DANCE_DUR)};
+      p.hd+=Math.sin(this.st*3.8+(this.dancePhase||0))*1.4;
+      const start=this.danceStartPose||P(SOCIAL_STAND);
+      return mix(start,p,ease(clamp(this.st/.42,0,1)));}
+     case 'dance_exit':return mix(this.danceExitPose||P(DANCE_HOME),P(SOCIAL_STAND),ease(clamp(this.st/.45,0,1)));
      case 'spray':{
       const push=Math.sin(this.st*16)*2;
       return P({H:80,tl:-7,hd:2,a1:75+push,e1:35,c1:0,a2:50,e2:42,c2:0,f1x:28,f2x:-24,bg:0});}
@@ -4156,13 +4201,15 @@ class Fighter{
     const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone','chair_throw'].includes(this.state);
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
+    const heldKind=this.carriedProp?.kind;
+    const heldSignature=(heldKind==='bat'||heldKind==='guitar')&&!this.boxing&&this.state!=='prop_pickup';
     const hasBat=(isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this))||
-      (this.hp>0&&this.state==='attack'&&WEAPON_KINDS.includes(this.carriedProp?.kind));
+      (this.hp>0&&(heldSignature||(this.state==='attack'&&!this.boxing&&WEAPON_KINDS.includes(heldKind))));
     const guarding=this.state==='guard'||this.state==='guard_recoil';
     let pose=guarding?guardWobblePose(this.cur,this):this.cur;
     if(this.skin==='hector'&&this.chair?.attached)pose=seatedHectorPose(pose,this);
     let R=computeRig(pose,this.x,this.gy,this.y+(this.hoverY||0),this.dir,hasBat);
-    if(hasBat&&this.state==='attack'&&(this.skin==='negan'||this.skin==='chester')&&R.bd){
+    if(hasBat&&this.state==='attack'&&((this.skin==='negan'||this.skin==='chester')||heldSignature)&&R.bd){
       // The longer barrel / guitar body must not sweep through the floor.
       // Re-seat the far hand on the corrected direction when it is clamped.
       const raw=R.bd,limited=clampBatFloor(R.wN.x,R.wN.y,raw.x,raw.y,this.gy-7);
@@ -4186,7 +4233,7 @@ class Fighter{
     if(this.state==='lamp_pull')poseLampPullArms(R,this.lampPullTarget);
     if((this.state==='social_sit'||this.state==='sit_exit')&&this.seatRelaxed){
       const amount=this.state==='social_sit'?ease(clamp((this.st-1)/1.2,0,1)):
-        1-ease(clamp(this.st/.45,0,1));
+        (this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1)));
       if(amount>0)for(const side of ['N','F']){
         const elbow={...R['e'+side]},hand={...R['w'+side]};
         aimArmWorld(R,side,R.head.x-this.dir*(side==='N'?11:6),R.head.y-3,true);
@@ -5790,7 +5837,11 @@ const Game={
     const baseOrder=[...this.fighters.filter(f=>f.hp<=0),
       ...this.fighters.filter(f=>f.hp>0&&!dependent(f)),
       ...this.fighters.filter(f=>f.hp>0&&dependent(f))];
-    const ordered=this.ducks.length?[...baseOrder.filter(f=>!fighterStillFalling(f)),...baseOrder.filter(f=>fighterStillFalling(f))]:baseOrder;
+    const fallingOrder=this.ducks.length?[...baseOrder.filter(f=>!fighterStillFalling(f)),...baseOrder.filter(f=>fighterStillFalling(f))]:baseOrder;
+    const bather=f=>f.bathProp?.occupiedBy===f&&['bath_enter','social_bath','bath_exit'].includes(f.state);
+    // Occupants are the only people behind a tub front. Draw them first and
+    // repaint their own front immediately, before any passing NPCs or bodies.
+    const ordered=[...fallingOrder.filter(bather),...fallingOrder.filter(f=>!bather(f))];
     let ducksDrawn=false;
     const paintDucks=()=>{
       if(ducksDrawn||!this.ducks.length)return;
@@ -5811,6 +5862,16 @@ const Game={
           q.globalCompositeOperation='source-atop';q.globalAlpha=.2*Math.min(1,f.wetTime/12);q.fillStyle='#243b48';
           q.fillRect(0,f.rig.sh.y+7,W,Math.max(0,540-f.rig.sh.y+120));q.restore();
         }
+        if(f.highlightTime>0&&(layer===this.bodyLayer||layer===this.headLayer||layer===this.frontLayer)){
+          // Tint the actual opaque pixels rather than drawing an outline around
+          // empty space. A soft envelope and slow pulse leave the art legible.
+          const elapsed=3-f.highlightTime;
+          const envelope=ease(clamp(elapsed/.28,0,1))*ease(clamp(f.highlightTime/.55,0,1));
+          const pulse=.12+.15*(.5-.5*Math.cos(elapsed*TAU*.8));
+          q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';
+          q.globalAlpha=envelope*pulse;q.fillStyle=f.col?.hex||'#a6d3b0';
+          q.fillRect(0,0,layer.canvas.width,layer.canvas.height);q.restore();
+        }
       };
       const paintLayer=(layer,paint,doTint=true)=>{
         clearPixelLayer(layer);
@@ -5822,8 +5883,11 @@ const Game={
         q.shadowBlur=0;
         q.imageSmoothingEnabled=false;
         q.setTransform(layer.scale,0,0,layer.scale,0,-layer.offsetY*layer.scale);
-        if(f.bathProp&&(layer===this.bodyLayer||layer===this.frontLayer)&&['bath_enter','social_bath','bath_exit'].includes(f.state)){
-          const immersion=f.state==='social_bath'?1:f.state==='bath_enter'?ease(clamp(f.st/1.05,0,1)):1-ease(clamp(f.st/1.05,0,1));
+        if(bather(f)&&(layer===this.bodyLayer||layer===this.frontLayer||layer===this.batLayer)){
+          // Only submerge after the step over the rim, and reveal the legs
+          // again as the bather rises. This also hides stowed weapons below
+          // the waterline; unrelated people and their equipment are untouched.
+          const immersion=f.state==='social_bath'?1:f.state==='bath_enter'?ease(clamp((f.st-1.35)/.7,0,1)):1-ease(clamp((f.st-.30)/.65,0,1));
           const surface=f.bathProp.y-f.bathProp.h*.18;
           const clipY=lerp(f.gy+100,surface+5,immersion);
           q.beginPath();q.rect(-100,WORLD_TOP-100,W+200,clipY-WORLD_TOP+100);q.clip();
@@ -5836,18 +5900,15 @@ const Game={
         ctx.filter='none';
         ctx.drawImage(layer.canvas,0,layer.offsetY,W,H);
       };
-      paintLayer(this.batLayer,q=>drawFighterShadow(q,f),false);
-      if(f.highlightTime>0)paintLayer(this.batLayer,q=>{
-        const glow=Math.min(1,(3-f.highlightTime)*4,f.highlightTime*2);
-        q.save();q.globalAlpha=Math.max(0,glow)*.8;q.strokeStyle=f.col?.hex||'#b9eac6';q.lineWidth=5;
-        q.beginPath();q.ellipse(f.rig.pel.x,f.rig.pel.y-40,47,105,0,0,TAU);q.stroke();q.restore();
-      },false);
+      const shadowAlpha=!bather(f)?1:f.state==='social_bath'?0:f.state==='bath_enter'?
+        1-ease(clamp((f.st-.3)/.8,0,1)):ease(clamp((f.st-.75)/.9,0,1));
+      if(shadowAlpha>.001)paintLayer(this.batLayer,q=>{q.globalAlpha=shadowAlpha;drawFighterShadow(q,f);},false);
       if(f.chair?.attached)paintLayer(this.bodyLayer,q=>drawWheelchairBack(q,f.chair),false);
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))paintLayer(this.batLayer,q=>drawStowedBat(q,f));
       paintLayer(this.bodyLayer,q=>{drawFighterBody(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // During the relaxed chair pose the hands really are behind the head,
       // not painted over the face like a combat guard.
-      const armBehindHead=f.seatRelaxed&&['social_sit','sit_exit'].includes(f.state);
+      const armBehindHead=f.seatRelaxed&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
       if(armBehindHead)paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,f));
       paintLayer(this.headLayer,q=>drawFighterHead(q,f));
       if(f.chair?.attached)paintLayer(this.frontLayer,q=>drawWheelchairFront(q,f.chair),false);
@@ -5873,14 +5934,14 @@ const Game={
         const thrower=f.chokeTarget;
         paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,thrower),false);
       }
+      if(bather(f)){
+        clearPixelLayer(this.bodyLayer);drawPropFront(this.bodyLayer.ctx,f.bathProp);
+        ctx.drawImage(this.bodyLayer.canvas,0,viewY,W,H);
+      }
       ctx.restore();
     }
 
     paintDucks();
-    if(this.props.some(p=>p.kind==='bath')){
-      clearPixelLayer(this.bodyLayer);drawPropFronts(this.bodyLayer.ctx,this);
-      ctx.drawImage(this.bodyLayer.canvas,0,viewY,W,H);
-    }
     if(fallingGore.length){
       clearPixelLayer(this.goreLayer);
       for(const e of fallingGore)drawGorePieces(this.goreLayer.ctx,e.pieces,e.f);
@@ -5960,7 +6021,19 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   });
   const friendAt=point=>point&&(Game.friendLinks||[]).find(r=>point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom&&Game.fighters.includes(r.friend));
   const actionsFor=(p,actor=null)=>{
-    if(!p.kind)return [{key:'chat',label:'Поболтать'},{key:'attack',label:'Атаковать'}];
+    if(!p.kind){
+      const out=[];
+      if(!actor||canConverse(Game,actor,p))out.push({key:'chat',label:'Поболтать'});
+      out.push({key:'attack',label:'Атаковать'});return out;
+    }
+    if(actor&&(actor.combatTarget||underThreat(Game,actor))){
+      const urgent=[];
+      if(actor.combatTarget&&WEAPON_KINDS.includes(p.kind)&&!p.holder&&!actor.carriedProp&&actor.skin!=='hector')
+        urgent.push({key:'pickup',label:'Поднять'});
+      if(p.holder===actor){urgent.push({key:'drop',label:'Положить'});
+        if(p.kind==='extinguisher')urgent.push({key:'spray',label:'Распылить'});}
+      return urgent;
+    }
     const out=[];
     if(p.kind==='radio')out.push({key:p.playing||p.pending?'off':'on',label:p.playing||p.pending?'Выключить':'Включить'});
     if(p.kind==='lamp')out.push({key:p.on?'off':'on',label:p.on?'Выключить':'Включить'});

@@ -2,6 +2,7 @@
 import Matter from 'matter-js';
 import { setRadio } from './radio';
 import { drawProceduralProp, drawBathFront, drawPropLight } from './propArt';
+import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
@@ -112,7 +113,12 @@ export function removeProp(game,p){
     if(f.bathProp===p){f.bathProp=null;f.wetTime=12;}
     if(['sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit'].includes(f.state)){f.state='idle';f.st=0;}
   }
-  if(p.holder){if(p.holder.carriedProp===p)p.holder.carriedProp=null;if(p.holder.heldProp===p)p.holder.heldProp=null;p.holder=null;}
+  if(p.holder){
+    const owner=p.holder;
+    if(owner.carriedProp===p)dropCarried(owner);
+    if(owner.heldProp===p)owner.heldProp=null;
+    p.holder=null;
+  }
   if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
   game.props=game.props.filter(q=>q!==p);p.broken=true;
   return true;
@@ -137,7 +143,8 @@ export function drawProp(g,p) {
     g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
     g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
     g.fillStyle='#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
-  }else if(image?.complete&&image.naturalWidth){
+  }else if(p.kind==='bat'||p.kind==='guitar')drawWeaponProp(g,p);
+  else if(image?.complete&&image.naturalWidth){
     if(p.kind==='fragment'){
       const c=p.clip;
       g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
@@ -150,15 +157,20 @@ export function drawProp(g,p) {
 export function drawProps(g,game) {
   for(const p of game.props)drawPropLight(g,p);
   for(const p of game.propDebris)drawProp(g,p);
-  for(const p of game.props)if(!p.holder)drawProp(g,p);
+  for(const p of game.props)if(!p.holder){
+    drawProp(g,p);
+    // Ordinary people pass in front of the entire tub. Its front is repainted
+    // only over the occupant later, never over unrelated foreground fighters.
+    if(p.kind==='bath')drawBathFront(g,p);
+  }
 }
-export function drawPropFronts(g,game){for(const p of game.props)if(p.kind==='bath'&&!p.holder)drawBathFront(g,p);}
+export function drawPropFront(g,p){if(p?.kind==='bath'&&!p.holder)drawBathFront(g,p);}
 export function drawPropPreview(canvas,kind) {
   if(!canvas||!PROP_KINDS.includes(kind))return;
   const g=canvas.getContext('2d');if(!g)return;
   const p=makeProp(kind,0,0,0,()=>.5),scale=Math.min((canvas.width-12)/p.w,(canvas.height-12)/p.h);
   const paint=()=>{g.clearRect(0,0,canvas.width,canvas.height);g.save();g.imageSmoothingEnabled=false;
-    g.translate(canvas.width/2,canvas.height/2);g.scale(scale,scale);drawProp(g,p);g.restore();};
+    g.translate(canvas.width/2,canvas.height/2);g.scale(scale,scale);drawProp(g,p);drawPropFront(g,p);g.restore();};
   paint();const image=IMAGE_KINDS.includes(kind)?sprite(kind):null;if(image&&!image.complete)image.addEventListener?.('load',paint,{once:true});
 }
 
@@ -314,6 +326,11 @@ export function updateProps(game,dt){
       p.waterLevel=clamp((p.waterLevel||0)+(p.waterOn?dt*.025:0),0,1);
       p.warmth=clamp((p.warmth||0)+(p.waterOn&&p.hot?dt*.085:-dt*.025),0,1);
     }
+    if(p.kind==='guitar'&&!p.holder&&(p.guitarFlex||p.guitarFlexVel)){
+      const flex=p.guitarFlex||0,velocity=p.guitarFlexVel||0;
+      p.guitarFlexVel=velocity+(-38*flex-9*velocity)*dt;
+      p.guitarFlex=clamp(flex+p.guitarFlexVel*dt,-.25,.32);
+    }
     if(p.holder){detachBody(world,p);continue;}
     bodyFor(game,p,world);syncBody(p);
   }
@@ -351,7 +368,12 @@ export function grabCarried(game,f,p){
 }
 export function dropCarried(f){
   const p=f?.carriedProp;if(!p)return null;
-  p.holder=null;f.carriedProp=null;p.floor=f.gy;p.angle=0;p.facing=1;
+  const a=f.atk;
+  const usingItem=f.state==='attack'&&a&&!f.boxing&&(
+    (p.kind==='bat'&&a.bat&&!a.guitar&&!a.pan&&!a.extinguisher&&!a.axe)||
+    (p.kind==='guitar'&&a.guitar)||(p.kind==='pan'&&a.pan)||(p.kind==='extinguisher'&&a.extinguisher));
+  if(usingItem){f.state=f.y>0?'air':'idle';f.st=0;f.atk=null;f.queued=false;}
+  p.holder=null;f.carriedProp=null;p.floor=f.gy;p.angle=0;p.facing=1;p.weaponFlip=1;
   p.x=clamp(f.x+f.dir*42,f.minX+p.w/2,f.maxX-p.w/2);
   p.y=Math.min(f.gy-p.h/2,(f.rig?.wN.y??f.gy-100));
   p.vx=(f.vx||0)*.35;p.vy=-25;p.spin=f.dir*.35;
@@ -363,6 +385,11 @@ export function positionCarried(f){
   if(p.kind==='radio'){
     // Set the box behind the head, with its front edge resting at the shoulder.
     p.x=R.sh.x-f.dir*p.w*.48;p.y=R.sh.y-p.h*.42;p.angle=0;p.facing=f.dir;
+  }else if((p.kind==='bat'||p.kind==='guitar')&&R.bd&&!f.boxing){
+    // Match drawBat's 16/30-pixel grip, angle and mirroring exactly.
+    const v=R.bd,offset=p.kind==='bat'?54-16:48-30;
+    p.x=R.wN.x+v.x*offset;p.y=R.wN.y+v.y*offset;
+    p.angle=Math.atan2(v.y,v.x);p.facing=1;p.weaponFlip=v.x<0?-1:1;
   }else if(WEAPON_KINDS.includes(p.kind)&&f.state==='attack'&&R.bd){
     const v=R.bd;p.x=R.wN.x+v.x*p.w*.3;p.y=R.wN.y+v.y*p.w*.3;
     p.angle=Math.atan2(v.y,v.x);p.facing=1;

@@ -1,0 +1,78 @@
+// @ts-nocheck
+// One source of truth for Lucille and Chester's guitar. The same artwork is
+// used by the original fighters, loose props, menu previews and new holders.
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* Lucille: a long tapered baseball bat, rounded at the barrel, with a
+   narrower wrapped grip and barbed wire. Three world pixels per sprite cell. */
+export const BAT_LENGTH=108,BAT_HEIGHT=33;
+let batSprite=null;
+export function getBatSprite(){
+  if(batSprite)return batSprite;
+  if(typeof document==='undefined')return null;
+  const W=36,H=11,C=5,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const O='#1a0e08',WD='#8c5a2b',WH='#b8803f',WS='#5c3a1b',TP='#25252a',TPh='#4a4a52',WR='#cfd5df',WRs='#737a88',BL='#7a0e14';
+  for(let x=0;x<W;x++){
+    // Rounded knob, narrow handle, gradually widening barrel and round tip.
+    const h=x===0?1:x<3?2:x<12?1:x<18?2:x<33?3:x===33?3:x===34?2:1;
+    const top=C-h,bot=C+h;
+    g.fillStyle=O;g.fillRect(x,top,1,bot-top+1);
+    for(let y=top+1;y<bot;y++){
+      g.fillStyle=x<11?(y===top+1?TPh:TP):(y===top+1?WH:y===bot-1?WS:WD);
+      g.fillRect(x,y,1,1);
+    }
+  }
+  // Wire wraps follow the widened portion rather than covering the handle.
+  for(const x of [19,23,27,31]){
+    for(let y=C-2;y<=C+2;y++){
+      g.fillStyle=(y+x)%2?WR:WRs;g.fillRect(x,y,1,1);
+    }
+    g.fillStyle=WR;g.fillRect(x-1,C-4,1,1);g.fillRect(x+1,C+4,1,1);
+  }
+  g.fillStyle=BL;for(const [x,y] of [[20,4],[22,6],[25,5],[28,3],[30,6],[33,5]])g.fillRect(x,y,1,1);
+  batSprite=c;return c;
+}
+// The neck remains in the hands. The red body flexes at two constrained
+// joints, and chips and branching cracks accumulate without breaking away.
+export function drawGuitarShape(g,damage=0,flex=0){
+  damage=clamp(damage,0,1);flex=clamp(flex,-.25,.32);
+  const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  g.save();g.scale(3,3);
+  px(0,-2,4,4,'#8d633e');px(0,-3,3,1,'#d1ad77');px(0,2,3,1,'#c19a6a');
+  for(let x=0;x<4;x+=2){px(x,-3,1,1,'#dad6c7');px(x,2,1,1,'#dad6c7');}
+  px(3,-2,18,4,'#18171b');px(3,-2,18,1,'#504747');
+  for(let x=5;x<21;x+=2)px(x,-2,1,4,'#a4a2a0');
+  g.translate(20,0);g.rotate(clamp(flex+damage*.06,-.24,.28));
+  px(0,-2,5,4,'#560611');
+  px(1,-7,4,3,'#730713');px(2,-8,3,2,'#bd1325');px(3,-6,2,2,'#e13a40');
+  px(2,4,4,3,'#730713');px(3,5,3,3,'#a50c1c');
+  px(5,-5,6,10,'#6a0712');px(5,-6,5,12,'#a80c1f');px(7,-7,3,14,'#c71b2d');
+  px(5,-2,3,4,'#d3d0ca');px(7,-4,3,8,'#e3e1dc');px(7,-2,1,4,'#4b4c4c');
+  if(damage>.2){px(3,-1,1,2,'#38020a');px(4,0,1,1,'#ef7370');}
+  g.save();g.translate(9,0);g.rotate(clamp(flex*.65+damage*.13,-.2,.25));
+  const chip=damage>.72?2:damage>.42?1:0;
+  px(-1,-5,8,10,'#6a0712');px(-1,-6,6,12,'#a80c1f');
+  px(-1,-7,5,14,'#c71b2d');px(4,-5+chip,3,10-chip*2,'#ad1021');
+  px(6,-3+chip,2,6-chip*2,'#780818');
+  px(-1,-4,3,8,'#e3e1dc');px(0,-3,4,7,'#f0eee9');px(3,-1,2,3,'#e3e1dc');
+  px(0,-2,1,4,'#4b4c4c');px(2,-2,1,4,'#4b4c4c');
+  px(4,3,2,1,'#c3c5c4');px(5,2,1,1,'#f5eee5');
+  // Cracks grow visibly across the red lacquer, not just at the neck.
+  if(damage>.2){px(3,-6,1,2,'#38020a');px(4,-5,1,2,'#38020a');}
+  if(damage>.48){px(4,-3,1,3,'#190c0c');px(5,-1,1,2,'#190c0c');px(4,1,1,2,'#190c0c');px(5,2,1,2,'#e57b6a');}
+  if(damage>.75){px(1,4,3,1,'#190c0c');px(2,5,1,2,'#190c0c');px(3,5,2,1,'#ffd8bb');px(5,-4,2,1,'#411016');}
+  g.restore();g.restore();
+}
+
+// Called in a prop's local coordinates. A held prop is placed so that these
+// exact handle origins coincide with the original fighters' animated grip.
+export function drawWeaponProp(g,p){
+  g.save();
+  if(p.holder&&p.weaponFlip<0)g.scale(1,-1);
+  if(p.kind==='bat'){
+    const image=getBatSprite();
+    if(image)g.drawImage(image,-BAT_LENGTH/2,-BAT_HEIGHT/2,BAT_LENGTH,BAT_HEIGHT);
+  }else if(p.kind==='guitar'){
+    g.translate(-48,0);drawGuitarShape(g,p.guitarDamage||0,p.guitarFlex||0);
+  }
+  g.restore();
+}
