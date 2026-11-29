@@ -60,12 +60,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, launchLiberty, updateLiberties, drawLiberty, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, launchLiberty, updateLiberties, drawLiberty, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -2580,27 +2580,33 @@ test('new: a lethal Negan head blow winds up and breaks the head, spraying nearb
   Game.clearBodies(); assert.equal(Game.fx.gibs.length, 0);
 });
 
-test('new: a real lethal laser needs time to cut and separates into independently moving hot pieces', () => {
-  const shooter = fighter(240, 1, 'homelander'), victim = fighter(510, -1, 'walt');
-  disableAI(shooter, victim); victim.hp = 3;
-  assert.equal(shooter.startAttack(3), true);
-  advanceUntil(() => victim.hp <= 0, 180);
-  assert.ok(victim.laserSlice && victim.laserSlice.progress < 1);
-  assert.equal(victim.gorePieces, null, 'separation is not instantaneous');
-  advanceUntil(() => victim.gorePieces !== null, 240);
-  const pieceCount = victim.gorePieces.length;
-  assert.ok(pieceCount >= 3, 'multiple severed pieces, including separated limbs, are possible');
-  assert.ok(victim.gorePieces.flatMap(p => p.parts).filter(p => p.cutA || p.cutB)
-    .every(p => p.canvas.getContext('2d').stats.colors.has('#ff8219')),
-    'every severed segment has its own lasting orange cut');
-  const positions = victim.gorePieces.map(p => [p.x, p.y]);
-  tick(.5);
-  assert.ok(victim.gorePieces.some((p, i) => Math.hypot(p.x - positions[i][0], p.y - positions[i][1]) > 10));
-  assert.ok(new Set(victim.gorePieces.map(p => Math.round(p.vx))).size > 1, 'fragments are not linked');
-  Game.render(); tick(5); Game.render();
-  assert.equal(victim.burns.length, 0, 'ordinary burns cool quickly');
-  assert.equal(victim.gorePieces.length, pieceCount, 'the cut and pieces persist after ordinary burns fade');
-  Game.clearBodies(); assert.ok(!Game.fighters.includes(victim));
+test('a real lethal laser still burns and knocks out on both floors without severing the body', () => {
+  for (const dt of [1/30, 1/60, 1/120]) for (const dir of [1, -1]) for (const upper of [false, true]) {
+    Game.init({ sandbox: true });
+    const shooter = fighter(dir === 1 ? 240 : 720, dir, 'homelander');
+    const victim = fighter(480, -dir, 'walt');
+    disableAI(shooter, victim);
+    if (upper) for (const f of [shooter, victim]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
+    victim.hp = 3;
+    assert.equal(shooter.startAttack(3), true);
+    advanceUntil(() => victim.hp <= 0, Math.ceil(3 / dt), dt);
+    assert.equal(victim.state, 'ragdoll', 'the normal knockout remains intact');
+    assert.ok(victim.rag && victim.burns.length, 'the body falls and the laser still leaves burns');
+    assert.equal(victim.laserSlice, null); assert.equal(victim.gorePieces, null);
+    assert.equal(victim.headDestroyed, false);
+    const rag = victim.rag, initial = { ...rag.p.pel };
+    tick(1, dt); Game.render();
+    assert.equal(victim.rag, rag); assert.equal(victim.laserSlice, null); assert.equal(victim.gorePieces, null);
+    assert.ok(distance(rag.p.pel, initial) > 1, 'the intact body still has physical motion');
+    Game.clearBodies(); assert.ok(!Game.fighters.includes(victim));
+  }
+  Game.init({ sandbox: true });
+  const shooter = fighter(230, 1, 'homelander'), victim = fighter(480, -1, 'walt');
+  disableAI(shooter, victim); victim.toRagdoll(80, 100); victim.hp = 1;
+  const existing = victim.rag;
+  victim.takeLaser(shooter, victim.rig.head, true);
+  assert.equal(victim.hp, 0); assert.equal(victim.rag, existing, 'a finishing laser preserves an existing ragdoll');
+  tick(.5); assert.equal(victim.laserSlice, null); assert.equal(victim.gorePieces, null);
 });
 
 test('new: contact stain intensity is determined by local blood quantity, not a distant connected pool', () => {
@@ -2710,9 +2716,10 @@ test('new: a high tackle is limited to reachable opponents and a long fall cause
   assert.ok(attacker.hp <= 60 && victim.hp <= 60, 'a full-height fall is not harmless');
 });
 
-test('new: seeded autonomous matches can really reach the upper bridge and use finishers', () => {
+test('seeded autonomous matches reach the bridge and still use head finishers and ordinary lasers', () => {
   const counts = {climbs: 0, bridge: 0, head: 0, laser: 0, tackles: 0, multiRider: 0};
-  const grab = Fighter.prototype.grabLamp, tackle = Fighter.prototype.startHighTackle, ko = Game.ko;
+  const grab = Fighter.prototype.grabLamp, tackle = Fighter.prototype.startHighTackle;
+  const attack = Fighter.prototype.startAttack, ko = Game.ko;
   try {
     Fighter.prototype.grabLamp = function (...args) {
       const result = grab.apply(this, args); if (result && this.lampAction === 'climb') counts.climbs++; return result;
@@ -2720,8 +2727,12 @@ test('new: seeded autonomous matches can really reach the upper bridge and use f
     Fighter.prototype.startHighTackle = function (...args) {
       const result = tackle.apply(this, args); if (result) counts.tackles++; return result;
     };
+    Fighter.prototype.startAttack = function (...args) {
+      const result = attack.apply(this, args); if (result && this.atk?.laser) counts.laser++; return result;
+    };
     Game.ko = function (v, ...args) {
-      if (v.headDestroyed) counts.head++; if (v.laserSlice) counts.laser++;
+      if (v.headDestroyed) counts.head++;
+      assert.equal(v.laserSlice, null, 'autonomous knockouts never initiate laser dismemberment');
       return ko.call(this, v, ...args);
     };
     for (const seed of [19,31,57,83,101,133,177,251,277,301,389,491,601,701,809,907]) {
@@ -2732,7 +2743,7 @@ test('new: seeded autonomous matches can really reach the upper bridge and use f
         for (const l of Game.lamps) if (l.riders.size > 1 && !multi.has(l)) { multi.add(l); counts.multiRider++; }
       }
     }
-  } finally { Fighter.prototype.grabLamp = grab; Fighter.prototype.startHighTackle = tackle; Game.ko = ko; }
+  } finally { Fighter.prototype.grabLamp = grab; Fighter.prototype.startHighTackle = tackle; Fighter.prototype.startAttack = attack; Game.ko = ko; }
   console.log('new autonomous arena events:', counts);
   for (const [action, count] of Object.entries(counts)) assert.ok(count > 0, `${action} should occur in real autonomous combat`);
   assert.ok(counts.tackles < counts.bridge * .35, 'high tackles remain rare during seeded autonomous play');
@@ -3093,12 +3104,12 @@ test('blood stains follow severed pieces and can still be washed away', () => {
   assert.equal(gorePartCanvas(part, f, f.bloodStains), part.canvas, 'washed blood is not baked into a severed limb');
 });
 
-test('a laser-severed corpse deposits blood at landed fragments, not at an invisible parent body', () => {
-  const shooter = fighter(220, 1, 'homelander'), victim = fighter(500, -1, 'walt');
-  disableAI(shooter, victim); victim.hp = 1;
-  victim.takeLaser(shooter, {x: victim.rig.pel.x, y: victim.rig.pel.y - 20}, true);
-  advanceUntil(() => !!victim.gorePieces, 240);
-  assert.ok(victim.rag.frozen, 'the hidden whole-body solver stops at the split');
+test('legacy severed geometry deposits blood at landed fragments, not at an invisible parent body', () => {
+  const victim = fighter(500, -1, 'walt');
+  disableAI(victim); victim.toRagdoll(80, 120); victim.hp = 0;
+  // Build legacy fragments explicitly: the public laser can no longer create them.
+  victim.gorePieces = makeLaserPieces(victim, {slope: 0, dir: 1}); victim.rag.frozen = true; victim.poolT = 0;
+  assert.ok(victim.rag.frozen, 'the hidden whole-body solver is frozen for fragments');
   const oldPelvis = {x: victim.rag.p.pel.x, y: victim.rag.p.pel.y};
   const deposits = [], pool = Game.fx.pool.bind(Game.fx);
   Game.fx.pool = (x, y, size) => {
@@ -3143,20 +3154,18 @@ test('the settled severed-body layer is cached and invalidated by movement, bloo
   assert.ok(ctx.stats.drawImage > settled, 'moving the camera redraws at the correct world height');
 });
 
-test('severed bodies of every character reach the ground at different frame rates', () => {
+test('legacy severed geometry of every character still reaches the ground at different frame rates', () => {
   const skins = ['jane', 'negan', 'homelander', 'walt', 'saul', 'chester', 'tubtrooper'];
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const [index, skin] of skins.entries()) {
     seedRandom(1000 + index * 13 + Math.round(1 / dt));
     Game.init(); Game.autoSpawn = false; Game.fighters = [];
-    const shooter = fighter(180, 1, 'homelander'), victim = fighter(500, index % 2 ? -1 : 1, skin);
-    disableAI(shooter, victim);
+    const victim = fighter(500, index % 2 ? -1 : 1, skin); disableAI(victim);
     victim.y = 700; victim.vx = index % 2 ? -120 : 120; victim.vy = -250;
     victim.state = 'air'; victim.cur = null; victim.buildRig(0);
     victim.toRagdoll(victim.vx, victim.vy);
     for (let i = 0; i < Math.ceil((.08 + index * .025) / dt); i++) Game.update(dt);
-    victim.hp = 1;
-    victim.takeLaser(shooter, {x: victim.rig.pel.x, y: victim.rig.pel.y - 10}, true);
-    advanceUntil(() => !!victim.gorePieces, Math.ceil(3 / dt), dt);
+    victim.hp = 0;
+    victim.gorePieces = makeLaserPieces(victim, {slope: 0, dir: 1}); victim.rag.frozen = true;
     const pieces = victim.gorePieces;
     assert.ok(pieces.length >= 3, `${skin} separates into physical bodies`);
     tick(6, dt);
@@ -4740,5 +4749,228 @@ test('a punch hits the nearer staggering fighter, not a more distant fighter in 
     assert.equal(v.state, 'ragdoll', `near target is hit at ${dir}/${dt}/${reverse}`);
     assert.equal(v.hp, 88); assert.equal(a.hp, 100, 'the farther fighter is not hit through the victim');
     assert.equal(striker.lastHitTarget, v);
+  }
+});
+
+test('Liberty: Saul autonomously tosses a damped ball, inflates it and starts cooldown only at full size', () => {
+  for (const dt of [1/30, 1/60, 1/120]) for (const dir of [1, -1]) for (const upper of [false, true]) {
+    Game.init({ sandbox: true });
+    const saul = fighter(dir === 1 ? 200 : 760, dir, 'saul');
+    const opponent = fighter(dir === 1 ? 700 : 260, -dir, 'walt');
+    if (upper) for (const f of [saul, opponent]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
+    disableAI(opponent);
+    saul.autopilot.libertyDecisionT = 0; saul.ambientRandom = () => 0;
+    Game.update(dt);
+    assert.equal(saul.state, 'liberty_throw', `autonomous choice at ${dt}, direction ${dir}, upper ${upper}`);
+    assert.equal(saul.libertyCD, 0); assert.equal(Game.liberties.length, 0);
+    disableAI(saul);
+    while (saul.st + dt < LIBERTY_RELEASE - 1e-7) {
+      Game.update(dt); assert.equal(Game.liberties.length, 0, 'the flag ball is held until release');
+    }
+    advanceUntil(() => Game.liberties.length === 1, Math.ceil(1/dt), dt);
+    const s = Game.liberties[0], release = { x: s.x, y: s.y, age: s.age };
+    assert.equal(s.owner, saul); assert.equal(s.phase, 'ball'); assert.equal(s.floor, upper ? BRIDGE_Y : Game.gy);
+    assert.equal(saul.libertyCD, 0);
+    let highestBounce = 0, lastY = s.y, liftedAfterImpact = false;
+    while (s.phase === 'ball' && s.age - release.age < 3) {
+      Game.update(dt);
+      if (s.bounces && s.y < lastY - .01) liftedAfterImpact = true;
+      if (s.bounces) highestBounce = Math.max(highestBounce, s.floor - 11 - s.y);
+      assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y));
+      assert.ok(s.y <= s.floor - 11 + .001, 'the ball cannot sink through its floor');
+      assert.equal(saul.libertyCD, 0, 'no cooldown during flight or rolling');
+      lastY = s.y;
+    }
+    assert.equal(s.phase, 'inflate', 'the rolling ball comes to rest promptly');
+    assert.ok(s.bounces >= 1 && s.bounces <= 4 && liftedAfterImpact && highestBounce > 1, 'a visible, damped bounce precedes inflation');
+    assert.ok(s.age - release.age < 2.6);
+    assert.equal(s.vx, 0); assert.equal(s.vy, 0); assert.equal(s.spin, 0);
+    const plantedX = s.x;
+    assert.ok(plantedX >= saul.minX + LIBERTY_RADIUS - 1 && plantedX <= saul.maxX - LIBERTY_RADIUS + 1, 'the throw leaves clear space at both walls');
+    while (s.phase === 'inflate') {
+      assert.equal(saul.libertyCD, 0, 'no cooldown during inflation');
+      Game.update(dt); assert.equal(s.x, plantedX, 'the base stays planted during inflation');
+    }
+    assert.equal(s.phase, 'active'); assert.equal(saul.libertyCD, 16);
+    assert.ok(s.duration >= 5 && s.duration <= 7);
+    const activeStart = s.age;
+    while (s.phase === 'active' && s.age - activeStart < 8) {
+      Game.update(dt); assert.equal(s.x, plantedX, 'wind cannot move the base');
+    }
+    assert.equal(s.phase, 'deflate');
+    assert.ok(s.age - activeStart >= s.duration - dt && s.age - activeStart <= s.duration + dt * 2);
+    assert.ok(saul.libertyCD < 16 && saul.libertyCD > 7, 'cooldown runs while the inflated statue is up');
+    const deflateStart = s.age;
+    advanceUntil(() => s.phase === 'vanish', Math.ceil(2/dt), dt);
+    assert.ok(s.age - deflateStart >= 1 && s.age - deflateStart < 1.3, 'collapse is smooth, not instantaneous');
+    const vanishStart = s.age;
+    advanceUntil(() => !Game.liberties.includes(s), Math.ceil(.6/dt), dt);
+    assert.ok(s.age - vanishStart < .4, 'the last traces disappear quickly');
+  }
+});
+
+test('Liberty: the radius pushes living NPCs without ragdoll, is solid to fast crossings and ignores all Sauls and the other floor', () => {
+  for (const dt of [1/30, 1/60, 1/120]) for (const dir of [1, -1]) for (const upper of [false, true]) {
+    Game.init({ sandbox: true });
+    const owner = fighter(220, 1, 'saul'), otherSaul = fighter(480, -1, 'saul');
+    const victim = fighter(480 - dir * (LIBERTY_RADIUS + 20), dir, 'walt');
+    const remote = fighter(480, 1, 'jane');
+    const floor = upper ? BRIDGE_Y : Game.gy, otherFloor = upper ? Game.gy : BRIDGE_Y;
+    for (const f of [owner, otherSaul, victim]) { f.gy = floor; f.onBridge = upper; f.cur = null; f.buildRig(0); }
+    remote.gy = otherFloor; remote.onBridge = !upper; remote.cur = null; remote.buildRig(0);
+    disableAI(owner, otherSaul, victim, remote);
+    const s = launchLiberty(Game, owner, { x: 480, y: floor - 80 });
+    Object.assign(s, { x: 480, y: floor - 11, floor, phase: 'active', phaseTime: 0, duration: 6, age: 0 });
+    const previous = new Map([[victim, { x: victim.x, floor }], [owner, { x: 300, floor }],
+      [otherSaul, { x: otherSaul.x, floor }], [remote, { x: remote.x, floor: otherFloor }]]);
+    victim.x = 480 + dir * (LIBERTY_RADIUS + 20); victim.state = 'run'; victim.vx = dir * 500; victim.buildRig(0);
+    owner.x = 620; owner.buildRig(0);
+    const saulHP = owner.hp, otherHP = otherSaul.hp, remoteHP = remote.hp, remoteX = remote.x;
+    updateLiberties(Game, dt, previous);
+    assert.equal(victim.x, 480 - dir * LIBERTY_RADIUS, 'a swept crossing is corrected to the entry side');
+    assert.equal(victim.hp, 98); assert.equal(victim.state, 'push_stagger'); assert.equal(victim.rag, null);
+    assert.ok(victim.vx * -dir > 0); assert.equal(victim.shoveWillFall, false);
+    assert.equal(owner.x, 620); assert.equal(owner.hp, saulHP);
+    assert.equal(otherSaul.x, 480); assert.equal(otherSaul.hp, otherHP);
+    assert.equal(remote.x, remoteX); assert.equal(remote.hp, remoteHP);
+    victim.x = 480 - dir * (LIBERTY_RADIUS - 1); victim.buildRig(0);
+    updateLiberties(Game, .3, new Map([[victim, { x: 480 - dir * (LIBERTY_RADIUS + 1), floor }]]));
+    assert.equal(victim.hp, 98, 'continuous contact cannot deal damage every frame');
+    victim.x = 480 - dir * (LIBERTY_RADIUS - 1); victim.buildRig(0);
+    updateLiberties(Game, 1.3, new Map([[victim, { x: 480 - dir * (LIBERTY_RADIUS + 1), floor }]]));
+    assert.equal(victim.hp, 96, 'another contact after the interval does modest damage');
+    assert.notEqual(victim.state, 'ragdoll');
+    tick(.7, dt); assert.notEqual(victim.state, 'ragdoll', 'the soft stagger recovers on its feet');
+  }
+});
+
+test('Liberty: low health, existing ragdolls, airborne fighters and Hector are handled without a new fall', () => {
+  Game.init({ sandbox: true });
+  const owner = fighter(150, 1, 'saul'), low = fighter(470, 1, 'jane');
+  disableAI(owner, low);
+  const s = launchLiberty(Game, owner, { x: 480, y: Game.gy - 80 });
+  Object.assign(s, { x: 480, phase: 'active', phaseTime: 0, duration: 7, age: 0 });
+  low.hp = 1.5;
+  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
+  assert.equal(low.hp, 1); assert.equal(low.state, 'push_stagger'); assert.equal(low.rag, null);
+  low.hp = .5; low.x = 470; s.hitAt.clear();
+  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
+  assert.equal(low.hp, .5, 'non-lethal contact does not accidentally heal fractional HP');
+  low.toRagdoll(0, 0, true); low.x = 470; low.rag.p.pel.x = 470; low.buildRig(0);
+  const rag = low.rag, oldHead = rag.p.head.x;
+  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
+  assert.equal(low.rag, rag); assert.equal(low.state, 'ragdoll');
+  assert.ok(rag.p.head.x < oldHead - 10, 'an existing ragdoll moves as an intact body');
+  Game.fighters = [owner];
+  const airborne = fighter(460, 1, 'chester'); disableAI(airborne);
+  airborne.state = 'air'; airborne.y = 110; airborne.vy = -60; airborne.buildRig(0);
+  updateLiberties(Game, 1/60, new Map([[airborne, { x: 350, floor: Game.gy }]]));
+  assert.equal(airborne.state, 'air'); assert.equal(airborne.y, 110); assert.equal(airborne.vy, -60);
+  assert.equal(airborne.rag, null);
+  airborne.x = 460; airborne.y = 300; airborne.buildRig(0); const hp = airborne.hp;
+  updateLiberties(Game, 1/60, new Map([[airborne, { x: 350, floor: Game.gy }]]));
+  assert.equal(airborne.x, 460); assert.equal(airborne.hp, hp, 'someone entirely above the inflatable can pass over it');
+  Game.fighters = [owner];
+  const hector = fighter(460, 1, 'hector'); disableAI(hector);
+  updateLiberties(Game, 1/60, new Map([[hector, { x: 350, floor: Game.gy }]]));
+  assert.equal(hector.state, 'wheel_bump'); assert.equal(hector.rag, null);
+  assert.ok(hector.chair.attached); assert.equal(hector.chair.x, hector.x);
+});
+
+test('Liberty: Saul can actually run through and in front of his statue, and cleanup and pause handle it', () => {
+  for (const upper of [false, true]) {
+    Game.init({ sandbox: true });
+    const owner = fighter(220, 1, 'saul'), target = fighter(850, -1, 'jane');
+    if (upper) for (const f of [owner, target]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
+    disableAI(owner, target);
+    const s = launchLiberty(Game, owner, { x: 480, y: owner.gy - 80 });
+    Object.assign(s, { x: 480, phase: 'active', phaseTime: 0, duration: 7, age: 0 });
+    owner.state = 'run'; owner.dir = 1; owner.vx = 520; owner.ctrl.mx = 1; owner.ctrl.run = true;
+    const hp = owner.hp;
+    advanceUntil(() => owner.x > s.x + LIBERTY_RADIUS + 15, 120);
+    assert.equal(owner.hp, hp); assert.equal(owner.state, 'run');
+    Game.render();
+    const age = s.age; Game.paused = true; tick(.5); assert.equal(s.age, age);
+    Game.paused = false; Game.clearBlood(); assert.ok(Game.liberties.includes(s));
+    Game.clearBodies(); assert.ok(Game.liberties.includes(s));
+    Game.clearAll(); assert.equal(Game.liberties.length, 0);
+    Game.init({ sandbox: true }); assert.equal(Game.liberties.length, 0);
+  }
+});
+
+test('Liberty: the planted base is unchanged while torso and both arms move smoothly', () => {
+  const sample = age => {
+    const g = makeCanvas().getContext('2d'); g.globalAlpha = 1;
+    const rotations = [], baseRects = [], translations = [], scales = []; let body = false;
+    g.translate = (x, y) => { translations.push([x, y]); if (x === 0 && y === -39) body = true; };
+    g.rotate = angle => rotations.push(angle);
+    g.scale = (x, y) => scales.push([x, y]);
+    g.fillRect = (...args) => { if (!body) baseRects.push([g.fillStyle, ...args]); };
+    drawLiberty(g, { phase: 'active', phaseTime: 0, x: 480, floor: Game.gy, age });
+    return { rotations, baseRects, translations, scales };
+  };
+  const first = sample(.3), second = sample(.4);
+  assert.deepEqual(first.translations[0], [480, Game.gy]);
+  assert.deepEqual(first.baseRects, second.baseRects, 'the red-and-white base has no wind transform');
+  assert.ok(first.baseRects.length > 15);
+  assert.deepEqual(first.scales[0], second.scales[0], 'the overall base scale stays fixed');
+  assert.notDeepEqual(first.scales[1], second.scales[1], 'the soft upper body flexes in the breeze');
+  assert.ok(Math.abs(first.scales[1][0] - second.scales[1][0]) < .01);
+  assert.equal(first.rotations.length, 4, 'torso, both arms and the tablet have their own transforms');
+  for (let i = 0; i < 3; i++) {
+    assert.notEqual(first.rotations[i], second.rotations[i]);
+    assert.ok(Math.abs(first.rotations[i] - second.rotations[i]) < .08, 'wind movement is continuous');
+  }
+  assert.equal(first.rotations[3], second.rotations[3], 'tablet remains attached to its arm');
+  Game.render();
+});
+
+test('Liberty: interrupted wind-up has no cooldown and a blocked wall throw chooses open floor', () => {
+  Game.init({ sandbox: true });
+  const saul = fighter(780, 1, 'saul'), target = fighter(900, -1, 'walt');
+  disableAI(saul, target); target.x = 930; target.buildRig(0);
+  assert.equal(saul.startLibertyThrow(target), true);
+  assert.equal(saul.dir, -1, 'tosses toward the open side when the opponent is at the wall');
+  tick(.12); saul.takeHit(target, punch); tick(1);
+  assert.equal(Game.liberties.length, 0, 'a hit before release cancels the ball');
+  assert.equal(saul.libertyCD, 0, 'an interrupted wind-up does not consume cooldown');
+});
+
+test('Liberty: throws from across narrow and wide arenas leave a passable margin on each side', () => {
+  const width = innerWidth, height = innerHeight;
+  try {
+    innerHeight = 540;
+    for (const viewportWidth of [800, 1920]) for (const dt of [1/30, 1/60, 1/120]) {
+      innerWidth = viewportWidth;
+      Game.init({ sandbox: true }); const arenaWidth = Game.W;
+      for (let x = 80; x < arenaWidth - 80; x += 40) for (const dir of [-1, 1]) {
+        const targetX = x + dir * 200;
+        if (targetX < 70 || targetX > arenaWidth - 70) continue;
+        Game.init({ sandbox: true });
+        const saul = fighter(x, dir, 'saul'), target = fighter(targetX, -dir, 'walt'); disableAI(saul, target);
+        assert.ok(saul.startLibertyThrow(target));
+        advanceUntil(() => Game.liberties[0]?.phase === 'inflate', Math.ceil(3/dt), dt);
+        const s = Game.liberties[0];
+        assert.ok(s.x >= saul.minX + LIBERTY_RADIUS - 1 && s.x <= saul.maxX - LIBERTY_RADIUS + 1,
+          `floor ${arenaWidth}, x ${x}, target side ${dir}, landing ${s.x}`);
+      }
+    }
+  } finally { innerWidth = width; innerHeight = height; }
+});
+
+test('Liberty: seeded unattended fights actually use Saul’s ability on both floors at common frame rates', () => {
+  for (const dt of [1/30, 1/60, 1/120]) for (const upper of [false, true]) {
+    let throws = 0;
+    for (const seed of [1,2,3,4,5,6,7,8,9,10,11,12]) {
+      seedRandom(seed); Game.init({ sandbox: true });
+      const saul = fighter(150, 1, 'saul'), victim = fighter(550, -1, 'walt');
+      if (upper) for (const f of [saul, victim]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
+      for (let i = 0; i < Math.ceil(25/dt); i++) {
+        Game.update(dt);
+        if (Game.liberties.some(s => s.owner === saul)) { throws++; break; }
+        if (saul.hp <= 0 || victim.hp <= 0) break;
+      }
+    }
+    assert.ok(throws >= 4, `${throws}/12 autonomous throws at ${1/dt} FPS, upper=${upper}`);
   }
 });

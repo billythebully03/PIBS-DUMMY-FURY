@@ -22,11 +22,11 @@ button { font: inherit; }
 }
 #gameCv.panning { cursor: grabbing; }
 
-/* Dark, finely framed dungeon-inspired drawer. The handle remains attached to
-   the right of the panel; the game itself stays unobscured on the right. */
+/* The panel starts at the left edge; its close handle rides immediately to
+   its right as part of the very same sliding drawer. */
 .characterPicker {
   --handle-width: 50px;
-  --drawer-width: min(calc(320px + var(--handle-width)), calc(100vw - 68px - env(safe-area-inset-right)));
+  --drawer-width: min(calc(300px + var(--handle-width)), calc(100vw - 68px - env(safe-area-inset-right)));
   --edge-top: max(12px, env(safe-area-inset-top));
   position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; width: 0;
   pointer-events: none; font-family: "Press Start 2P", monospace;
@@ -48,9 +48,7 @@ button { font: inherit; }
 .pauseToggle { z-index: 11; right: max(12px, env(safe-area-inset-right)); }
 .pickerToggle img, .pauseToggle img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .pickerToggle:focus-visible, .pauseToggle:focus-visible, .menuTab:focus-visible,
-.categoryFilter:focus-visible, .characterCard:focus-visible, .menuAction:focus-visible {
-  outline: 2px solid #f5ddae; outline-offset: -3px;
-}
+.characterCard:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .menuDrawer {
   position: absolute; top: 0; bottom: 0; left: 0; width: var(--drawer-width);
   transform: translateX(-100%); visibility: hidden; pointer-events: none;
@@ -60,129 +58,91 @@ button { font: inherit; }
   transform: translateX(0); visibility: visible; pointer-events: auto;
   transition: transform 260ms ease, visibility 0s;
 }
-.pickerClose {
-  left: calc(100% - var(--handle-width) + 6px);
-  background: #22242c; border: 1px solid #55545c;
-}
-.pickerClose:hover { background: #30323c; }
+.pickerClose { left: calc(100% - var(--handle-width) + 6px); }
 .characterMenu {
   position: absolute; top: 0; bottom: 0; left: 0;
   width: calc(100% - var(--handle-width)); height: 100vh; height: 100dvh;
-  display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
-  border: 0; border-right: 2px solid #41424a; border-radius: 0;
-  background: linear-gradient(155deg, #181b23 0%, #121318 57%, #1e191b 100%);
-}
-/* Thin inner border and little squared corner knots echo the reference frame. */
-.characterMenu::before, .characterMenu::after { content: ""; position: absolute; pointer-events: none; }
-.characterMenu::before { inset: 7px; border: 1px solid #55535c; opacity: .55; }
-.characterMenu::after {
-  inset: 4px; opacity: .7;
-  background:
-    linear-gradient(#6b686d, #6b686d) left top / 9px 2px,
-    linear-gradient(#6b686d, #6b686d) left top / 2px 9px,
-    linear-gradient(#6b686d, #6b686d) right top / 9px 2px,
-    linear-gradient(#6b686d, #6b686d) right top / 2px 9px,
-    linear-gradient(#6b686d, #6b686d) left bottom / 9px 2px,
-    linear-gradient(#6b686d, #6b686d) left bottom / 2px 9px,
-    linear-gradient(#6b686d, #6b686d) right bottom / 9px 2px,
-    linear-gradient(#6b686d, #6b686d) right bottom / 2px 9px;
-  background-repeat: no-repeat;
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
 }
 .menuTabs {
   flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px; padding: var(--edge-top) 14px 0;
+  gap: 4px; padding: var(--edge-top) 12px 0;
 }
 .menuTab {
   min-width: 0; height: 44px; display: grid; place-items: center;
-  padding: 7px; border: 1px solid transparent; border-bottom: 2px solid #383941;
-  border-radius: 0; background: #22242c; cursor: pointer;
+  padding: 7px; border: 0; border-radius: 0; background: transparent; cursor: pointer;
 }
 .menuTab img { display: block; width: 25px; height: 25px; object-fit: contain; opacity: .6; }
-.menuTab[aria-selected="true"] { background: #343640; border-color: #55545c; border-bottom-color: #d1ad70; }
+.menuTab[aria-selected="true"] { background: rgba(255, 255, 255, .09); }
 .menuTab[aria-selected="true"] img, .menuTab:hover img { opacity: 1; }
-.menuBody {
-  flex: 1 1 auto; min-height: 0; padding: 17px 14px 14px;
-  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-  scrollbar-color: #67616a transparent;
-}
+.menuBody { flex: 1 1 auto; min-height: 0; padding: 16px 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-color: #56515a transparent; }
 .menuBody [hidden] { display: none; }
-.menuSectionHeading {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  margin: 0 2px 11px; color: #d8be8b; font-family: "Russo One", sans-serif;
-  font-size: 12px; line-height: 1.2; letter-spacing: .07em; text-transform: uppercase;
+.characterSection + .characterSection { margin-top: 24px; }
+.characterSectionTitle {
+  margin: 0 0 12px; color: #ccc8ce; font-family: "Russo One", sans-serif;
+  font-size: 12px; line-height: 1.25; font-weight: 400; text-align: left;
 }
-.characterCount { color: #777780; font-size: 10px; }
-.characterFilters { display: grid; grid-template-columns: .62fr 1fr 1.12fr; gap: 3px; margin-bottom: 12px; }
-.categoryFilter {
-  min-width: 0; min-height: 42px; padding: 5px 3px; border: 1px solid #343640;
-  border-bottom: 2px solid #343640; border-radius: 0; background: #20222a;
-  color: #a9a6ac; font-family: "Russo One", sans-serif; font-size: 10px;
-  line-height: 1.15; cursor: pointer;
-}
-.categoryFilter:hover { color: #f3eee8; background: #2c2e37; }
-.categoryFilter[aria-pressed="true"] { color: #f6e6c5; background: #30313a; border-color: #66615c; border-bottom-color: #d1ad70; }
-.characterGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.characterGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; }
 .characterCard {
-  position: relative; min-width: 0; padding: 5px 2px 7px; border: 1px solid #3b3c47; border-radius: 0;
-  background: linear-gradient(165deg, #282b35, #1b1c23 72%); color: #f5f2ed; cursor: pointer;
+  min-width: 0; padding: 0 1px 5px; border: 0; border-radius: 0;
+  background: transparent; color: #fff; cursor: pointer;
 }
-.characterCard:hover, .characterCard[aria-pressed="true"] { border-color: var(--accent); background: linear-gradient(165deg, #393b47, #24242d 72%); }
 .characterPortrait { position: relative; display: block; width: min(100%, 82px); aspect-ratio: 6 / 5; margin-inline: auto; background: transparent; }
 .characterBust { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-.seasonChevron { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; object-fit: contain; background: transparent; image-rendering: pixelated; }
-.characterName {
-  display: block; margin-top: 5px; overflow: hidden; text-overflow: ellipsis;
-  font-family: "Russo One", sans-serif; font-size: 11px; line-height: 1.25;
-  text-align: center; white-space: nowrap;
-}
-.characterCard[aria-pressed="true"] .characterName { color: #f6e6c5; }
-/* A faint, geometric divider is decoration only; the action controls stay
-   available and scrollable on short screens. */
+.characterName { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 6px; font-size: 7px; line-height: 1.4; text-align: center; white-space: nowrap; }
+.characterNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seasonChevron { flex: none; width: 11px; height: 11px; object-fit: contain; background: transparent; image-rendering: pixelated; }
+.characterCard:hover .characterName, .characterCard[aria-pressed="true"] .characterName { color: var(--accent); }
 .menuActions {
-  position: relative; flex: none; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px; padding: 15px 14px max(14px, env(safe-area-inset-bottom));
+  flex: none; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px; padding: 10px 12px max(12px, env(safe-area-inset-bottom));
   overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
 }
-.menuActions::before {
-  content: ""; position: absolute; top: 3px; left: 17px; right: 17px; height: 5px; opacity: .55;
-  background: repeating-linear-gradient(90deg, #777078 0 2px, transparent 2px 7px, #777078 7px 9px, transparent 9px 16px);
-  pointer-events: none;
+.socialIcons {
+  grid-column: 1 / -1; display: flex; justify-content: center; align-items: center;
+  gap: 17px; padding: 0 0 6px; pointer-events: none;
 }
+.socialIcons img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; opacity: .72; }
 .menuAction {
-  min-width: 0; min-height: 46px; padding: 8px 6px; border: 1px solid #52515a; border-radius: 0;
-  background: linear-gradient(#393a42, #2a2b32); color: #f5f2ed;
-  font-family: "Russo One", sans-serif; font-size: 12px; line-height: 1.25;
+  min-width: 0; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 0;
+  background: #303037; color: #f5f2f4; font-family: "Russo One", sans-serif; font-size: 12px; line-height: 1.25;
   text-align: center; overflow-wrap: anywhere; cursor: pointer;
 }
-.menuAction:hover { background: #47474f; border-color: #a29179; }
+.menuAction:hover { background: #3c3a42; }
 @media (max-width: 350px) {
   .menuAction { font-size: 10px; padding-inline: 4px; }
 }
 @media (max-width: 340px) {
   .characterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Keep the long Russian action labels whole as the available panel narrows. */
 @media (max-width: 313px) {
   .menuActions { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 300px) {
+  .characterGrid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 235px) {
-  .menuTabs { gap: 0; padding-inline: 8px; }
+  .menuTabs { gap: 0; padding-inline: 4px; }
   .menuTab { padding: 2px; }
   .menuTab img { width: min(20px, 100%); }
-  .menuBody, .menuActions { padding-inline: 8px; }
-  .characterFilters { grid-template-columns: minmax(0, 1fr); }
-  .categoryFilter { min-height: 35px; }
+  .menuBody, .menuActions { padding-inline: 4px; }
   .menuActions, .characterGrid { grid-template-columns: minmax(0, 1fr); }
   .menuActions { grid-auto-rows: max-content; }
-  .characterName { white-space: normal; overflow-wrap: anywhere; }
+  .socialIcons { gap: min(8px, 5%); }
+  .socialIcons img { width: min(20px, 22%); height: auto; aspect-ratio: 1; }
+  .characterNameText { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-height: 420px) {
   .menuTab { height: 38px; padding: 5px; }
   .menuTab img { width: 20px; height: 20px; }
   .menuBody { padding-top: 8px; padding-bottom: 8px; }
-  .menuActions { padding-top: 10px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .menuActions { padding-top: 5px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
   .menuAction { min-height: 34px; padding-block: 4px; }
 }
-/* Exceptionally tiny windows scroll instead of clipping the actions. */
+/* On exceptionally tiny windows the actions can scroll, rather than being
+   clipped. Normal phone layouts keep all four visible. */
 @media (max-width: 270px) and (max-height: 400px) {
   .menuBody { flex-basis: 0; padding-block: 0; }
   .menuActions { flex: 0 1 auto; max-height: 45dvh; }
