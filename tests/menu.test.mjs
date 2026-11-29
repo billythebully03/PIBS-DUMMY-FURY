@@ -29,7 +29,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.match(html, /aria-expanded="false"/); assert.match(html, /\/icons\/menu\.png/);
   assert.match(html, /class="menuDrawer"[^>]*aria-hidden="true"[^>]*inert=""/);
   const sections = html.match(/<section class="characterSection"[\s\S]*?<\/section>/g) || [];
-  assert.equal(sections.length, 4, 'three character sections and one item section');
+  assert.equal(sections.length, 6, 'three character sections and three item sections');
   const expected = [
     ['all', 'Все', CHARACTER_LIST],
     ['original', 'Ориджиналс', CHARACTER_LIST.filter(c => c.season === 'original')],
@@ -59,13 +59,15 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.deepEqual(ENTITY_LIST.map(item => [item.key, item.label]), [['table','Стол'],['chair','Стул'],['radio','Магнитофон']]);
-  const entitySection = sections[3];
-  assert.match(entitySection, /aria-labelledby="section-entities-all"/);
-  assert.match(entitySection, /aria-expanded="true"[^>]*><span>Все<\/span>/);
-  for (const { label } of ENTITY_LIST) assert.ok(entitySection.includes(`>${label}</span>`));
-  assert.equal((entitySection.match(/class="characterCard entityCard"/g) || []).length, 3);
-  assert.equal((entitySection.match(/class="characterBust entityBust"/g) || []).length, 3);
+  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','vase','lamp','pan','bat','guitar','extinguisher']);
+  for(const [i,key,label] of [[3,'all','Все'],[4,'furniture','Мебель'],[5,'other','Прочее']]){
+    const section=sections[i],items=ENTITY_LIST.filter(item=>key==='all'||item.category===key);
+    assert.match(section,new RegExp(`aria-labelledby="section-entities-${key}"`));
+    assert.match(section,new RegExp(`aria-expanded="true"[^>]*><span>${label}</span>`));
+    for(const item of items)assert.ok(section.includes(`>${item.label}</span>`));
+    assert.equal((section.match(/class="characterCard entityCard"/g)||[]).length,items.length);
+    assert.equal((section.match(/class="characterBust entityBust"/g)||[]).length,items.length);
+  }
   assert.match(html, /id="panel-entities"[^>]*hidden=""/);
   assert.match(html, /id="panel-settings"[^>]*hidden=""[^>]*><\/div>/);
   const social = html.match(/<div class="socialIcons"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';

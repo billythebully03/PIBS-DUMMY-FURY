@@ -1,11 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { SkinKey } from "../Gameplay/HEROES/CHARACTERS/characters";
 import { drawPropPreview } from "../game/props";
 import type { PropKind } from "../game/props";
 import { BEHAVIORS } from "../game/social";
 import type { Behavior } from "../game/social";
+
+function iconFailed(event: SyntheticEvent<HTMLImageElement>) {
+  event.currentTarget.style.visibility = "hidden";
+  event.currentTarget.parentElement?.classList.add("no-icon");
+}
+function iconLoaded(event: SyntheticEvent<HTMLImageElement>) {
+  event.currentTarget.style.visibility = "";
+  event.currentTarget.parentElement?.classList.remove("no-icon");
+}
 
 type Season = "original" | "breaking-good";
 type SectionKey = "all" | Season;
@@ -20,11 +29,22 @@ export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; seaso
   { key: "chester", label: "Честер", color: "#BD2536", season: "original" },
   { key: "hector", label: "Гектор", color: "#B5A47D", season: "breaking-good" },
 ];
-export const ENTITY_LIST: { key: PropKind; label: string; color: string }[] = [
-  { key: "table", label: "Стол", color: "#D2A06A" },
-  { key: "chair", label: "Стул", color: "#D2A06A" },
-  { key: "radio", label: "Магнитофон", color: "#B8B4AA" },
+export const ENTITY_LIST: { key: PropKind; label: string; color: string; category: "furniture" | "other" }[] = [
+  { key: "table", label: "Стол", color: "#D2A06A", category: "furniture" },
+  { key: "chair", label: "Стул", color: "#D2A06A", category: "furniture" },
+  { key: "bath", label: "Ванна", color: "#D3E8DF", category: "furniture" },
+  { key: "plant", label: "Куст", color: "#76A86B", category: "furniture" },
+  { key: "radio", label: "Магнитофон", color: "#B8B4AA", category: "other" },
+  { key: "vase", label: "Ваза", color: "#CF9093", category: "other" },
+  { key: "lamp", label: "Лампа", color: "#E9C58F", category: "other" },
+  { key: "pan", label: "Сковородка", color: "#B6B5B1", category: "other" },
+  { key: "bat", label: "Бита", color: "#C59162", category: "other" },
+  { key: "guitar", label: "Гитара", color: "#D35E58", category: "other" },
+  { key: "extinguisher", label: "Огнетушитель", color: "#D85B50", category: "other" },
 ];
+const ENTITY_SECTIONS = [
+  {key: "all", label: "Все"}, {key: "furniture", label: "Мебель"}, {key: "other", label: "Прочее"},
+] as const;
 
 const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "all", label: "Все" },
@@ -101,7 +121,7 @@ function BehaviorButton({ character, behavior, onChange }: { character: string; 
   }
   useEffect(() => () => { window.clearTimeout(hold.current); window.clearTimeout(hide.current); }, []);
   return <>
-    <button ref={ref} type="button" className="behaviorButton" aria-label={`Поведение ${character}: ${info.label}. Изменить`}
+    <button ref={ref} type="button" className="behaviorButton" data-fallback={info.label.slice(0, 1)} aria-label={`Поведение ${character}: ${info.label}. Изменить`}
       aria-describedby={show ? id : undefined}
       onPointerEnter={e => { if (e.pointerType !== "touch") { pointer.current = e.pointerType; openTip(); } }}
       onPointerLeave={e => { if (e.pointerType !== "touch") setShow(false); }}
@@ -118,7 +138,7 @@ function BehaviorButton({ character, behavior, onChange }: { character: string; 
         const index = BEHAVIORS.findIndex(item => item.key === behavior);
         onChange(BEHAVIORS[(index + 1) % BEHAVIORS.length].key);
       }}>
-      <img src={info.icon} alt="" />
+      <img src={info.icon} alt="" onError={iconFailed} onLoad={iconLoaded} />
     </button>
     {show && typeof document !== "undefined" && createPortal(
       <div id={id} role="tooltip" className="behaviorTooltip" style={{ left: position.left, top: position.top }}>
@@ -165,24 +185,24 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
 
   return (
     <div className={"characterPicker" + (open ? " is-open" : "")}>
-      <button ref={openButton} className="pickerToggle pickerOpen" type="button" aria-label="Открыть меню"
+      <button ref={openButton} className="pickerToggle pickerOpen" type="button" aria-label="Открыть меню" data-fallback="☰"
         aria-expanded={open} aria-hidden={open} aria-controls="characterMenu" tabIndex={open ? -1 : 0}
         onClick={() => changeOpen(true)}>
-        <img src="/icons/menu.png" alt="" />
+        <img src="/icons/menu.png" alt="" onError={iconFailed} onLoad={iconLoaded} />
       </button>
       <div className="menuDrawer" aria-hidden={!open} inert={!open}>
-        <button ref={closeButton} className="pickerToggle pickerClose" type="button" aria-label="Закрыть меню"
+        <button ref={closeButton} className="pickerToggle pickerClose" type="button" aria-label="Закрыть меню" data-fallback="×"
           aria-expanded={open} aria-controls="characterMenu" onClick={() => changeOpen(false)}>
-          <img src="/icons/close.png" alt="" />
+          <img src="/icons/close.png" alt="" onError={iconFailed} onLoad={iconLoaded} />
         </button>
         <section id="characterMenu" className="characterMenu" aria-label="Меню песочницы">
           <div className="menuTabs" role="tablist" aria-label="Разделы меню">
             {TABS.map((item, index) => (
               <button key={item.key} id={`tab-${item.key}`} className="menuTab" type="button" role="tab"
-                aria-label={item.label} aria-selected={tab === item.key} aria-controls={`panel-${item.key}`}
+                aria-label={item.label} data-fallback={item.label.slice(0, 1)} aria-selected={tab === item.key} aria-controls={`panel-${item.key}`}
                 tabIndex={tab === item.key ? 0 : -1} onClick={() => setTab(item.key)}
                 onKeyDown={(event) => navigateTabs(event, index)}>
-                <img src={item.icon} alt="" />
+                <img src={item.icon} alt="" onError={iconFailed} onLoad={iconLoaded} />
               </button>
             ))}
           </div>
@@ -214,11 +234,12 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
                     </CollapsibleSection>
                   );
                 })}
-                {item.key === "entities" && (
-                  <CollapsibleSection id="entities-all" label="Все">
+                {item.key === "entities" && <p className="menuHint">Удерживай предмет, чтобы развернуть или удалить его. Удерживай персонажа и веди линию к предмету или другому персонажу</p>}
+                {item.key === "entities" && ENTITY_SECTIONS.map(section => (
+                  <CollapsibleSection key={section.key} id={`entities-${section.key}`} label={section.label}>
                     <div className="characterGrid">
-                      {ENTITY_LIST.map((entity) => (
-                        <button key={entity.key} type="button" className="characterCard entityCard"
+                      {ENTITY_LIST.filter(entity => section.key === "all" || entity.category === section.key).map((entity) => (
+                        <button key={entity.key} type="button" className="characterCard entityCard" title={entity.label}
                           style={{ "--accent": entity.color } as CSSProperties}
                           aria-pressed={selected?.kind === "prop" && selected.key === entity.key}
                           onClick={() => { setSelected({ kind: "prop", key: entity.key }); onPickProp(entity.key); changeOpen(false); }}>
@@ -228,7 +249,7 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
                       ))}
                     </div>
                   </CollapsibleSection>
-                )}
+                ))}
               </div>
             ))}
           </div>

@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { drawMenuBust, startGame } from "./game/engine";
 import SpawnMenu from "./GUI/SpawnMenu";
 
-type CommandMenu = { kind: "radio" | "fighter"; radioOn: boolean; x: number; y: number };
+type CommandAction = { key: string; label: string };
+type CommandMenu = { kind: "radio" | "fighter" | "prop" | "context"; radioOn?: boolean; x: number; y: number; actions: CommandAction[] };
 
 export default function App() {
   const api = useRef<ReturnType<typeof startGame> | null>(null);
   const [paused, setPaused] = useState(false);
   const [command, setCommand] = useState<CommandMenu | null>(null);
+  const commandPointer = useRef(false);
 
+  useEffect(() => { commandPointer.current = false; }, [command]);
   useEffect(() => {
     api.current = startGame((menu: CommandMenu | null) => setCommand(menu));
     return () => {
@@ -22,7 +25,7 @@ export default function App() {
     api.current?.setPaused(next);
     setPaused(next);
   }
-  function choose(action: "on" | "off" | "chat" | "attack") {
+  function choose(action: string) {
     api.current?.socialCommand(action);
   }
 
@@ -39,23 +42,25 @@ export default function App() {
       {command && <div className="commandLayer" onPointerDown={() => api.current?.dismissSocialCommand()}>
         <div className="commandMenu" role="dialog" aria-label="Выбор действия"
           style={{ left: Math.max(8, Math.min(command.x + 10, window.innerWidth - 188)),
-            top: Math.max(8, Math.min(command.y - 28, window.innerHeight - (command.kind === "fighter" ? 120 : 66))) }}
-          onPointerDown={event => event.stopPropagation()}>
-          {command.kind === "radio" ?
-            <button type="button" onClick={() => choose(command.radioOn ? "off" : "on")}>{command.radioOn ? "Выключить" : "Включить"}</button> : <>
-              <button type="button" onClick={() => choose("chat")}>Поболтать</button>
-              <button type="button" onClick={() => choose("attack")}>Атаковать</button>
-            </>}
+            top: Math.max(8, Math.min(command.y - 28, window.innerHeight - Math.min(window.innerHeight - 16, command.actions.length * 50 + 16))) }}
+          onPointerDown={event => { commandPointer.current = true; event.stopPropagation(); }}>
+          {command.actions.map(action => <button key={action.key} type="button" onClick={event => {
+            // A touch held on the canvas can release over the newly opened
+            // menu. Do not mistake that synthetic click for a chosen action.
+            if (event.detail === 0 || commandPointer.current) { commandPointer.current = false; choose(action.key); }
+          }}>{action.label}</button>)}
         </div>
       </div>}
       <button
         className="pauseToggle"
         type="button"
-        aria-label={paused ? "Продолжить" : "Пауза"}
+        aria-label={paused ? "Продолжить" : "Пауза"} data-fallback={paused ? "▶" : "Ⅱ"}
         aria-pressed={paused}
         onClick={togglePause}
       >
-        <img src={paused ? "/icons/play.png" : "/icons/pause.png"} alt="" />
+        <img src={paused ? "/icons/play.png" : "/icons/pause.png"} alt=""
+          onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
+          onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
       </button>
     </section>
   );

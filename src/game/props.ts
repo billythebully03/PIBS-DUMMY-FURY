@@ -1,11 +1,15 @@
 // @ts-nocheck
 import Matter from 'matter-js';
 import { setRadio } from './radio';
+import { drawProceduralProp, drawBathFront, drawPropLight } from './propArt';
 
-// Furniture is a real collection of colliding rigid shapes, not a stack of
-// axis-aligned boxes. This matters especially when an object lands on an edge.
-export type PropKind = 'table' | 'chair' | 'radio';
-export const PROP_KINDS = ['table', 'chair', 'radio'] as const;
+// Props retain their own rigid-body physics. In the social sandbox people
+// pass through them unless they deliberately sit, pick up, or strike one.
+export type PropKind = 'table' | 'chair' | 'radio' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
+export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','extinguisher'];
+export const WEAPON_KINDS = ['pan','bat','guitar','extinguisher'];
+const IMAGE_KINDS = ['table','chair','radio'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
 const { Engine, Bodies, Body, Composite, Events, Sleeping } = Matter;
@@ -36,22 +40,28 @@ function makeParts(kind,w,h) {
     board(w*.06,h*.045,w*.85,h*.10,0),
     board(w*.37,h*.29,w*.15,h*.42,1)
   ];
-  return [board(0,h*.045,w,h*.91,0)];
+  if(kind==='bath')return [board(0,h*.08,w*.88,h*.74),board(0,-h*.27,w*.96,h*.15)];
+  if(kind==='plant')return [board(0,h*.24,w*.5,h*.46),board(0,-h*.18,w*.7,h*.44)];
+  if(kind==='lamp')return [board(0,h*.44,w*.58,h*.12),board(0,0,w*.25,h*.85),board(0,-h*.28,w*.65,h*.35)];
+  if(kind==='vase')return [board(0,h*.12,w*.68,h*.72),board(0,-h*.32,w*.38,h*.3)];
+  return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
+  const sizes={radio:[96,60],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
+    guitar:[132,48],extinguisher:[46,92],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
   else if(kind==='chair'){w=72+random()*5;h=96+random()*5;}
-  else {w=96;h=60;}
+  else [w,h]=sizes[kind];
+  const hp=kind==='table'?115:kind==='chair'?92:kind==='vase'?18:Infinity;
   return {
-    id:nextId++,kind,x,y,floor,w,h,angle:0,spin:0,vx:0,vy:0,
-    mass:kind==='table'?1.7:kind==='chair'?.75:.55,
-    hp:kind==='table'?115:kind==='chair'?92:Infinity,
-    maxHp:kind==='table'?115:kind==='chair'?92:Infinity,
-    breakSpeed:kind==='table'?1300:kind==='chair'?1450:Infinity,
+    id:nextId++,kind,x,y,floor,w,h,angle:0,spin:0,vx:0,vy:0,facing:1,manualFacing:false,
+    mass:kind==='table'?1.7:kind==='bath'?2.4:kind==='chair'?.75:.55,
+    hp,maxHp:hp,breakSpeed:kind==='table'?1300:kind==='chair'?1450:kind==='vase'?480:Infinity,
     parts:makeParts(kind,w,h),broken:false,holder:null,occupiedBy:null,
     impactLock:0,thrownBy:null,throwTime:0,hitIds:new Set(),frameDX:0,frameDY:0,
-    playing:false,pending:false,noteTimer:0
+    playing:false,pending:false,noteTimer:0,on:false,flowers:kind==='plant'&&random()<.5,
+    waterOn:false,hot:true,waterLevel:.65,warmth:0,waterTime:0
   };
 }
 export function propBounds(p) {
@@ -75,7 +85,37 @@ export function spawnProp(game,kind,x,y,bridgeY=BRIDGE,worldTop=TOP) {
     p.y=Math.min(...overlaps.map(b=>b.top))-p.h/2-1;
   }
   if(p.y-p.h/2<ceiling)return null;
-  game.props.push(p);return p;
+  game.props.push(p);
+  // A chair faces the nearby table, whether the chair or the table was placed
+  // first. A manual flip is respected until the item is removed.
+  if(kind==='chair'||kind==='table')for(const chair of game.props.filter(q=>q.kind==='chair'&&!q.manualFacing&&!q.holder&&q.floor===floor)){
+    const table=game.props.filter(q=>q.kind==='table'&&!q.broken&&q.floor===floor&&Math.abs(q.x-chair.x)<360)
+      .sort((a,b)=>Math.abs(a.x-chair.x)-Math.abs(b.x-chair.x))[0];
+    const facing=table&&chair.x>table.x?-1:1;
+    if(chair.facing!==facing){chair.facing=facing;if(chair.body&&game.propPhysics)detachBody(game.propPhysics,chair);}
+  }
+  return p;
+}
+export function flipProp(game,p){
+  if(!p||p.broken||!game.props.includes(p)||p.holder)return false;
+  p.facing=-(p.facing||1);p.manualFacing=true;
+  if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
+  if(p.occupiedBy)p.occupiedBy.dir=p.facing;
+  return true;
+}
+export function removeProp(game,p){
+  if(!p||!game.props.includes(p))return false;
+  if(p.kind==='radio')setRadio(game,p,false);
+  if(p.occupiedBy){
+    const f=p.occupiedBy;p.occupiedBy=null;
+    if(f.seatProp===p)f.seatProp=null;
+    if(f.bathProp===p){f.bathProp=null;f.wetTime=12;}
+    if(['sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit'].includes(f.state)){f.state='idle';f.st=0;}
+  }
+  if(p.holder){if(p.holder.carriedProp===p)p.holder.carriedProp=null;if(p.holder.heldProp===p)p.holder.heldProp=null;p.holder=null;}
+  if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
+  game.props=game.props.filter(q=>q!==p);p.broken=true;
+  return true;
 }
 
 function paintFallback(g,p) {
@@ -89,28 +129,37 @@ function paintFallback(g,p) {
 }
 export function drawProp(g,p) {
   if(!p||p.broken)return;
-  g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.imageSmoothingEnabled=false;
-  const image=sprite(p.kind==='fragment'?p.sourceKind:p.kind);
-  if(image?.complete&&image.naturalWidth){
+  g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.scale(p.facing||1,1);g.imageSmoothingEnabled=false;
+  const kind=p.kind==='fragment'?p.sourceKind:p.kind;
+  const image=IMAGE_KINDS.includes(kind)?sprite(kind):null;
+  if(p.kind==='fragment'&&kind==='vase'){
+    // Individually sized, irregular ceramic chips instead of pre-cut boards.
+    g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
+    g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
+    g.fillStyle='#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
+  }else if(image?.complete&&image.naturalWidth){
     if(p.kind==='fragment'){
       const c=p.clip;
       g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
     }else g.drawImage(image,-p.w/2,-p.h/2,p.w,p.h);
-  }else paintFallback(g,p);
+  }else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
+  else drawProceduralProp(g,p);
   if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
   g.restore();
 }
 export function drawProps(g,game) {
+  for(const p of game.props)drawPropLight(g,p);
   for(const p of game.propDebris)drawProp(g,p);
   for(const p of game.props)if(!p.holder)drawProp(g,p);
 }
+export function drawPropFronts(g,game){for(const p of game.props)if(p.kind==='bath'&&!p.holder)drawBathFront(g,p);}
 export function drawPropPreview(canvas,kind) {
   if(!canvas||!PROP_KINDS.includes(kind))return;
   const g=canvas.getContext('2d');if(!g)return;
   const p=makeProp(kind,0,0,0,()=>.5),scale=Math.min((canvas.width-12)/p.w,(canvas.height-12)/p.h);
   const paint=()=>{g.clearRect(0,0,canvas.width,canvas.height);g.save();g.imageSmoothingEnabled=false;
     g.translate(canvas.width/2,canvas.height/2);g.scale(scale,scale);drawProp(g,p);g.restore();};
-  paint();const image=sprite(kind);if(image&&!image.complete)image.addEventListener?.('load',paint,{once:true});
+  paint();const image=IMAGE_KINDS.includes(kind)?sprite(kind):null;if(image&&!image.complete)image.addEventListener?.('load',paint,{once:true});
 }
 
 function configureBoundaries(game,world) {
@@ -149,7 +198,7 @@ function bodyFor(game,p,world) {
   const category=p.floor===BRIDGE?2:1;
   const options={friction:.72,frictionStatic:1.15,restitution:.06,density:.002,
     frictionAir:.003,collisionFilter:{category,mask:category},slop:.035};
-  const shapes=p.parts.map(part=>Bodies.rectangle(p.x+part.x,p.y+part.y,Math.max(2,part.w),Math.max(2,part.h),options));
+  const shapes=p.parts.map(part=>Bodies.rectangle(p.x+part.x*(p.facing||1),p.y+part.y,Math.max(2,part.w),Math.max(2,part.h),options));
   const body=shapes.length===1?shapes[0]:Body.create({...options,parts:shapes});
   body.plugin.prop=p;
   // Rendering coordinates are the original sprite centre, not the compound
@@ -180,21 +229,25 @@ function detachBody(world,p) {
 // released parts inherit linear and angular momentum; the contact point supplies
 // a local impulse and the solver, not a prearranged burst, determines their path.
 function cuts(kind){
+  if(kind==='vase')return Array.from({length:7+Math.floor(Math.random()*5)},()=>({
+    x:.1+Math.random()*.65,y:.08+Math.random()*.65,w:.12+Math.random()*.20,h:.13+Math.random()*.22}));
   return kind==='table'?
     [{x:0,y:0,w:1,h:.20},{x:0,y:.20,w:.16,h:.80},{x:.84,y:.20,w:.16,h:.80},{x:.16,y:.20,w:.68,h:.17}]:
     [{x:0,y:0,w:.25,h:1},{x:.25,y:.52,w:.75,h:.19},{x:.75,y:.71,w:.25,h:.29}];
 }
 export function breakProp(game,p,impulse=250,contact=null) {
-  if(!p||p.broken||p.holder||p.kind==='radio'||p.kind==='fragment')return false;
+  if(!p||p.broken||p.holder||!['table','chair','vase'].includes(p.kind))return false;
   if(p.occupiedBy){p.occupiedBy.seatProp=null;p.occupiedBy=null;}
   if(game.propPhysics)detachBody(game.propPhysics,p);
   p.broken=true;p.thrownBy=null;
   const pieces=cuts(p.kind).map((clip,i)=>{
     const ox=(clip.x+clip.w/2-.5)*p.w,oy=(clip.y+clip.h/2-.5)*p.h,offset=rotate(ox,oy,p.angle);
     const w=p.w*clip.w,h=p.h*clip.h;
+    const ceramic=p.kind==='vase',scatter=ceramic?Math.min(210,impulse*.32):0;
     return {id:nextId++,kind:'fragment',sourceKind:p.kind,sourceId:p.id,clip,
-      x:p.x+offset.x,y:p.y+offset.y,floor:p.floor,w,h,angle:p.angle,spin:p.spin,
-      vx:p.vx-p.spin*offset.y,vy:p.vy+p.spin*offset.x,mass:.22,
+      x:p.x+offset.x,y:p.y+offset.y,floor:p.floor,w,h,angle:p.angle,spin:p.spin+(ceramic?(Math.random()-.5)*9:0),
+      vx:p.vx-p.spin*offset.y+(Math.random()-.5)*scatter,vy:p.vy+p.spin*offset.x-(ceramic?Math.random()*scatter*.7:0),mass:.22,
+      shardColor:['#874750','#a45b64','#ca8585','#e0a39d'][i%4],
       parts:[board(0,0,w,h)],broken:false,impactLock:0,frameDX:0,frameDY:0};
   });
   if(contact&&pieces.length){
@@ -247,8 +300,19 @@ export function updateProps(game,dt){
   const all=[...game.props,...game.propDebris];
   for(const p of all){
     p.frameX=p.x;p.frameY=p.y;
-    if(p.holder&&(!game.fighters.includes(p.holder)||p.holder.hp<=0||p.holder.state!=='chair_throw'||p.holder.heldProp!==p)){
-      if(p.holder.heldProp===p)releaseChair(p.holder,false);else p.holder=null;
+    if(p.holder){
+      const f=p.holder,chair=p.kind==='chair'&&f.state==='chair_throw'&&f.heldProp===p;
+      const carrying=CARRY_KINDS.includes(p.kind)&&f.carriedProp===p;
+      if(!game.fighters.includes(f)||f.hp<=0||(!chair&&!carrying)){
+        if(f.heldProp===p)releaseChair(f,false);
+        else if(f.carriedProp===p)dropCarried(f);
+        else p.holder=null;
+      }
+    }
+    if(p.kind==='bath'){
+      p.waterTime=(p.waterTime||0)+dt;
+      p.waterLevel=clamp((p.waterLevel||0)+(p.waterOn?dt*.025:0),0,1);
+      p.warmth=clamp((p.warmth||0)+(p.waterOn&&p.hot?dt*.085:-dt*.025),0,1);
     }
     if(p.holder){detachBody(world,p);continue;}
     bodyFor(game,p,world);syncBody(p);
@@ -277,11 +341,43 @@ export function disposeProps(game){
   game.radioNotes=[];
 }
 
+export function grabCarried(game,f,p){
+  if(!f||!p||!game.props.includes(p)||p.broken||p.holder||f.carriedProp||!CARRY_KINDS.includes(p.kind)||
+     Math.abs(f.gy-p.floor)>30||Math.abs(f.x-p.x)>100)return false;
+  p.holder=f;p.thrownBy=null;p.vx=p.vy=p.spin=0;f.carriedProp=p;
+  f.carryTime=12+(f.ambientRandom?.()??Math.random())*12;
+  if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
+  positionCarried(f);return true;
+}
+export function dropCarried(f){
+  const p=f?.carriedProp;if(!p)return null;
+  p.holder=null;f.carriedProp=null;p.floor=f.gy;p.angle=0;p.facing=1;
+  p.x=clamp(f.x+f.dir*42,f.minX+p.w/2,f.maxX-p.w/2);
+  p.y=Math.min(f.gy-p.h/2,(f.rig?.wN.y??f.gy-100));
+  p.vx=(f.vx||0)*.35;p.vy=-25;p.spin=f.dir*.35;
+  return p;
+}
+export function positionCarried(f){
+  const p=f?.carriedProp,R=f?.rig;if(!p||!R)return;
+  p.floor=f.gy;p.vx=p.vy=p.spin=0;
+  if(p.kind==='radio'){
+    // Set the box behind the head, with its front edge resting at the shoulder.
+    p.x=R.sh.x-f.dir*p.w*.48;p.y=R.sh.y-p.h*.42;p.angle=0;p.facing=f.dir;
+  }else if(WEAPON_KINDS.includes(p.kind)&&f.state==='attack'&&R.bd){
+    const v=R.bd;p.x=R.wN.x+v.x*p.w*.3;p.y=R.wN.y+v.y*p.w*.3;
+    p.angle=Math.atan2(v.y,v.x);p.facing=1;
+  }else{
+    p.x=R.wN.x+f.dir*(p.kind==='lamp'?3:p.w*.27);
+    p.y=R.wN.y-(p.kind==='lamp'?p.h*.34:p.kind==='extinguisher'?p.h*.25:0);
+    p.angle=p.kind==='lamp'||p.kind==='extinguisher'?0:f.dir*.22;p.facing=f.dir;
+  }
+}
+
 export function strikeProp(game,f,attack,maxDistance=Infinity){
   if(!attack||attack.laser||!game.props.length)return false;
   const feet=f.gy-f.y,lo=feet-attack.y[1],hi=feet-attack.y[0],choices=[];
   for(const p of game.props){
-    if(p.broken||p.holder||p.kind==='radio'||Math.abs(p.floor-f.gy)>30)continue;
+    if(p.broken||p.holder||!['table','chair','vase'].includes(p.kind)||Math.abs(p.floor-f.gy)>30)continue;
     const b=propBounds(p),ahead=(p.x-f.x)*f.dir,distance=Math.max(0,ahead-b.ex);
     if(ahead < -b.ex||distance>attack.reach+14||distance>=maxDistance||b.bottom<lo||b.top>hi)continue;
     choices.push({p,distance});
@@ -310,6 +406,9 @@ function topAt(p,x){
   return Number.isFinite(top)?top:null;
 }
 export function ragdollSurface(game,f,point,previousBottom){
+  // In the playable social sandbox furniture lives on a separate layer: it
+  // can be used deliberately, but cannot catch falling bodies or feet.
+  if(game.socialMode)return null;
   const bottom=point.y+point.r;let best=null;
   for(const p of [...game.props,...game.propDebris]){
     if(!availableSurface(p,f.gy))continue;const top=topAt(p,point.x);
@@ -318,6 +417,7 @@ export function ragdollSurface(game,f,point,previousBottom){
   }return best;
 }
 export function ragdollFloor(game,f,point){
+  if(game.socialMode)return {top:f.gy,prop:null};
   let floor=f.gy,best=null;
   for(const p of [...game.props,...game.propDebris]){
     if(!availableSurface(p,f.gy))continue;const top=topAt(p,point.x),bottom=point.y+point.r;
@@ -343,7 +443,7 @@ function shiftProp(game,p,dx){
   p.x=target;return p.x-start;
 }
 export function resolveFighterProps(game,dt,previous){
-  if(!game.props.length&&!game.propDebris.length)return;
+  if(game.socialMode||(!game.props.length&&!game.propDebris.length))return;
   for(const f of game.fighters){
     if(!f.visible||!f.rig||['ragdoll','lamp_hang','sit_enter','social_sit','sit_exit'].includes(f.state)||f.gorePieces)continue;
     const old=previous?.get(f)||{x:f.x,y:f.y,vy:f.vy,floor:f.gy};
@@ -389,7 +489,7 @@ export function resolveFighterProps(game,dt,previous){
   }
 }
 export function navigateProps(game,f,dt){
-  if(!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx||f.heldProp)return false;
+  if(game.socialMode||!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx||f.heldProp)return false;
   f.propDecisionT=Math.max(0,(f.propDecisionT||0)-dt);if(f.propDecisionT>0)return false;
   const dir=Math.sign(f.ctrl.mx),feet=f.gy-f.y;
   const candidates=game.props.filter(p=>availableSurface(p,f.gy)&&p!==f.socialGoal?.target).map(p=>{
