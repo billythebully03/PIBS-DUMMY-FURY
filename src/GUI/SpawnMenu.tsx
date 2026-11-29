@@ -40,7 +40,7 @@ function CharacterBust({ skin, renderBust }: { skin: SkinKey; renderBust: BustRe
   useEffect(() => {
     if (canvas.current) return renderBust(canvas.current, skin);
   }, [renderBust, skin]);
-  return <canvas ref={canvas} className="characterBust" width="96" height="112" aria-hidden="true" />;
+  return <canvas ref={canvas} className="characterBust" width="96" height="80" aria-hidden="true" />;
 }
 
 export default function SpawnMenu({ onPick, onOpenChange, onAction, renderBust }: Props) {

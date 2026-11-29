@@ -184,45 +184,41 @@ export class BloodField {
       g.rect(column(k) * Q, row(k) * Q, Q, Q);
     g.fill();
   }
-  drawReflections(g, fighters, lamps, time, mask) {
+  drawReflections(g, fighters, lamps, time, mask, paintFighter) {
     if (!mask || !this.hasPuddles()) return;
     g.save();
-    // The compressed mirror follows the real animated joints and lamp
-    // positions, then is masked to the inside of substantial puddles.
-    const mirror = p => ({ x: p.x + Math.sin(time * 2 + p.y * .03) * 1.2,
-      y: this.ground + 2 + Math.max(0, this.ground - p.y) * .14 });
-    g.lineCap = 'butt'; g.lineWidth = 4;
+    // Mirror the actual animated artwork, not a stick-figure approximation.
+    // A shallow vertical scale projects the scene onto the side-view floor;
+    // a very small moving ripple keeps the reflection alive without detaching
+    // it from the fighter. Independent severed pieces use the same painter.
     for (const f of fighters) {
-      const R = f.rig;
-      if (!R || !f.visible || (f.state === 'spawn' && f.sp === 0)) continue;
-      g.strokeStyle = 'rgba(241,183,160,.16)'; g.beginPath();
-      if (f.gorePieces) {
-        // Reflect the actual independent segments, not the invisible original
-        // skeleton left behind when the laser cut it apart.
-        for (const piece of f.gorePieces) for (const part of piece.parts) {
-          if (!part.canvas) continue;
-          const p = mirror(part.a), q = mirror(part.b); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y);
-        }
-      } else for (const [a, b] of [['sh','pel'],['pel','kN'],['kN','aN'],['pel','kF'],['kF','aF'],['sh','eN'],['eN','wN'],['sh','eF'],['eF','wF'],['sh','head']]) {
-        if (!R[a] || !R[b]) continue;
-        const p = mirror(R[a]), q = mirror(R[b]); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y);
-      }
-      g.stroke();
+      if (!f.rig || !f.visible || (f.state === 'spawn' && f.sp === 0)) continue;
+      const ripple = Math.sin(time * 2.1 + f.x * .025) * 1.1;
+      const depth = .11 + Math.sin(time * 1.7 + f.x * .018) * .004;
+      g.save();
+      g.translate(ripple, this.ground + 2 + this.ground * depth);
+      g.scale(1, -depth);
+      g.globalAlpha = .46;
+      if (paintFighter) paintFighter(g, f);
       if (f.lz?.on) {
-        const p = mirror({ x: f.lz.sx, y: f.lz.sy }), q = mirror({ x: f.lz.ex, y: f.lz.ey });
-        g.strokeStyle = 'rgba(255,100,60,.18)'; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke();
+        g.globalAlpha = .22; g.lineCap = 'round'; g.lineWidth = 6;
+        g.strokeStyle = '#ff635b'; g.beginPath();
+        g.moveTo(f.lz.sx, f.lz.sy); g.lineTo(f.lz.ex, f.lz.ey); g.stroke();
       }
+      g.restore();
     }
+    // Small, softly rippling glints remain anchored to the moving lamps.
     g.fillStyle = 'rgba(255,218,170,.18)';
     for (const lamp of lamps) if (!lamp.detached) {
-      const x = Math.round((lamp.x + Math.sin(time * 1.6 + lamp.x) * 2) / Q) * Q;
+      const x = Math.round((lamp.x + Math.sin(time * 1.6 + lamp.x * .02) * 2) / Q) * Q;
       g.fillRect(x - Q, this.ground + 6, Q * 2, Q);
       g.fillRect(x + Q, this.ground + 12, Q * 2, Q);
       g.fillRect(x - Q * 2, this.ground + 18, Q, Q);
     }
+    // Apply the cached puddle interior in device coordinates, not in the
+    // reflected world transform. Isolated splatters never receive a mirror.
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
     g.restore();
   }
 }
