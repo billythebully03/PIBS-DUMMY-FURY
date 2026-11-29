@@ -175,50 +175,16 @@ export class BloodField {
     for (const group of this.groups) for (const k of group.cells) if (this.isInterior(k))
       g.rect(column(k) * Q, row(k) * Q, Q, Q);
     g.fill();
-  }
-  drawReflectionMask(g) {
-    // The mask changes only when the blood changes, so it can be cached; a
-    // complex pixel clip does not need to be rebuilt on every animation frame.
-    g.fillStyle = '#fff'; g.beginPath();
-    for (const p of this.groups) if (this.isPuddle(p)) for (const k of p.cells) if (this.isInterior(k))
-      g.rect(column(k) * Q, row(k) * Q, Q, Q);
+    // A few stable, gently lighter patches add depth to the blood itself.
+    // Their color and position do not depend on fighters, lights or the
+    // camera: a puddle must not look like a mirror or a pool of water.
+    g.fillStyle = '#83121e'; g.beginPath();
+    for (const group of this.groups) for (const k of group.cells) {
+      if (!this.isInterior(k)) continue;
+      const x = column(k), y = row(k);
+      const hash = (Math.imul(Math.floor(x / 3), 73856093) ^ Math.imul(Math.floor(y / 2), 19349663)) >>> 0;
+      if (hash % 7 < 2) g.rect(x * Q, y * Q, Q, Q);
+    }
     g.fill();
-  }
-  drawReflections(g, fighters, lamps, time, mask, paintFighter) {
-    if (!mask || !this.hasPuddles()) return;
-    g.save();
-    // Mirror the actual animated artwork, not a stick-figure approximation.
-    // A shallow vertical scale projects the scene onto the side-view floor;
-    // a very small moving ripple keeps the reflection alive without detaching
-    // it from the fighter. Independent severed pieces use the same painter.
-    for (const f of fighters) {
-      if (!f.rig || !f.visible || (f.state === 'spawn' && f.sp === 0)) continue;
-      const ripple = Math.sin(time * 2.1 + f.x * .025) * 1.1;
-      const depth = .11 + Math.sin(time * 1.7 + f.x * .018) * .004;
-      g.save();
-      g.translate(ripple, this.ground + 2 + this.ground * depth);
-      g.scale(1, -depth);
-      g.globalAlpha = .46;
-      if (paintFighter) paintFighter(g, f);
-      if (f.lz?.on) {
-        g.globalAlpha = .22; g.lineCap = 'round'; g.lineWidth = 6;
-        g.strokeStyle = '#ff635b'; g.beginPath();
-        g.moveTo(f.lz.sx, f.lz.sy); g.lineTo(f.lz.ex, f.lz.ey); g.stroke();
-      }
-      g.restore();
-    }
-    // Small, softly rippling glints remain anchored to the moving lamps.
-    g.fillStyle = 'rgba(255,218,170,.18)';
-    for (const lamp of lamps) if (!lamp.detached) {
-      const x = Math.round((lamp.x + Math.sin(time * 1.6 + lamp.x * .02) * 2) / Q) * Q;
-      g.fillRect(x - Q, this.ground + 6, Q * 2, Q);
-      g.fillRect(x + Q, this.ground + 12, Q * 2, Q);
-      g.fillRect(x - Q * 2, this.ground + 18, Q, Q);
-    }
-    // Apply the cached puddle interior in device coordinates, not in the
-    // reflected world transform. Isolated splatters never receive a mirror.
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
-    g.restore();
   }
 }

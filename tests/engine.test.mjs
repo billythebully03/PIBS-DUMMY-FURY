@@ -58,12 +58,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, drawReflectedFighter, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, wallInterception, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, drawReflectedFighter, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, wallInterception, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -1346,7 +1346,7 @@ test('a small physical swing and pull-up lead to a jump, with finite stamina and
 });
 
 test('the lamp shade and rope render on a dedicated pixel-resolution layer', () => {
-  assert.equal(Game.lampLayer.scale, Game.S / 3);
+  assert.equal(Game.lampLayer.scale, .5, 'lamp art uses the fixed world-space pixel grid');
   const before = Game.lampLayer.ctx.stats.fillRect;
   Game.render();
   assert.ok(Game.lampLayer.ctx.stats.fillRect - before >= Game.lamps.length * 10, 'the shade has stepped pixel detail');
@@ -1480,15 +1480,16 @@ test('even the highest rope can be grabbed from the floor at common frame rates'
   }
 });
 
-test('the previous get-up timing is restored for ordinary, stunned and fast knockdowns', () => {
+test('grounded temporary knockdowns have bounded ordinary, stunned and fast recovery timing', () => {
   for (const scenario of [
     { t: .89, settle: .36, expected: 'ragdoll' },
     { t: .91, settle: .36, expected: 'getup' },
     { t: 1.34, settle: .36, scale: 1.5, expected: 'ragdoll' },
     { t: 1.36, settle: .36, scale: 1.5, expected: 'getup' },
-    { t: 4.21, settle: 0, expected: 'getup' },
+    { t: 1.89, settle: 0, expected: 'ragdoll' },
+    { t: 1.91, settle: 0, expected: 'getup' },
     { t: .36, settle: .09, fast: true, expected: 'getup' },
-    { t: 1.21, settle: 0, fast: true, expected: 'getup' },
+    { t: .91, settle: 0, fast: true, expected: 'getup' },
     { t: 10, settle: 0, fast: true, grounded: false, expected: 'ragdoll' },
   ]) {
     Game.fighters = [];
@@ -1632,31 +1633,51 @@ test('a fighter can keep distance or crouch and creep while watching a downed op
   }
 });
 
-test('a running fighter ignores a prone body while another living fighter remains', () => {
+test('a runner avoids a living downed obstacle, vaulting only when there is time', () => {
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1])
-    for (const kind of ['corpse', 'ragdoll', 'getting up']) {
+    for (const kind of ['ragdoll', 'getting up']) {
       Game.init({ sandbox: true });
       const body = fighter(480, dir, 'walt'); disableAI(body);
       const rag = sleepingBody(body, 0, dt); body.x = rag.p.pel.x;
-      if (kind === 'corpse') body.hp = 0;
-      if (kind === 'getting up') body.startGetup();
-      else rag.stunScale = 100;
+      if (kind === 'getting up') body.startGetup(); else rag.stunScale = 100;
       const runner = fighter(body.x - dir * 205, dir, 'jane');
       const enemy = fighter(body.x + dir * 350, -dir, 'saul'); disableAI(enemy);
       runner.state = 'run'; runner.vx = dir * 450;
       const ai = runner.autopilot; ai.setMode('charge'); ai.jumpDist = -1;
-      ai.chargeRollDecided = true; ai.farCD = ai.lampCheck = ai.hopCD = 100;
-      assert.equal(runner.startBodyJump(), false, 'a second living person forbids vaulting');
-      const hp = body.hp; let crossed = false, minSpeed = Infinity;
-      for (let i = 0; i < Math.ceil(.65 / dt); i++) {
-        Game.update(dt); minSpeed = Math.min(minSpeed, Math.abs(runner.vx));
-        assert.equal(runner.state, 'run', `${kind}/${dir}/${dt} must not stop`);
-        assert.equal(runner.bodyJump, false); assert.equal(runner.dive, false);
-        crossed ||= (runner.x - body.x) * dir > 20;
+      ai.chargeRollDecided = ai.chargeScissorsDecided = true;
+      ai.farCD = ai.lampCheck = ai.hopCD = 100;
+      const hp = body.hp; let vaulted = false, crossedLow = false, braked = false;
+      let previous = (runner.x - body.x) * dir;
+      for (let i = 0; i < Math.ceil(.8 / dt); i++) {
+        Game.update(dt);
+        vaulted ||= runner.bodyJump;
+        braked ||= runner.state === 'idle';
+        const progress = (runner.x - body.x) * dir;
+        if (['ragdoll', 'getup'].includes(body.state) && previous <= 0 && progress > 0 && runner.y < 30) crossedLow = true;
+        previous = progress;
       }
-      assert.ok(crossed && minSpeed >= 430, `${kind}/${dir}/${dt}: crossed=${crossed} speed=${minSpeed}`);
-      assert.equal(body.hp, hp, 'passing a body does not inflict extra damage');
+      assert.equal(crossedLow, false, `${kind}/${dir}/${dt}: never sprint through a living body`);
+      if (kind === 'ragdoll') assert.ok(vaulted, 'a safely settled body can be jumped');
+      else assert.ok(braked && !vaulted, 'do not jump over an opponent who is already rising');
+      assert.equal(body.hp, hp);
     }
+});
+
+test('a runner brakes and creates space when the last opponent falls', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [1, -1]) {
+    Game.init({ sandbox: true });
+    const body = fighter(480, -dir, 'walt'); disableAI(body);
+    sleepingBody(body, 0, dt).stunScale = 100; body.x = body.rag.p.pel.x;
+    const runner = fighter(body.x - dir * 165, dir, 'jane');
+    runner.state = 'run'; runner.vx = dir * 450; runner.autopilot.setMode('charge');
+    let nearest = Infinity;
+    for (let i = 0; i < Math.ceil(1.5 / dt); i++) {
+      Game.update(dt); nearest = Math.min(nearest, Math.abs(runner.x - body.x));
+      assert.equal(body.hp, 100);
+    }
+    assert.ok(nearest > 105, `${dir}/${dt}: keeps a useful distance instead of running into the body (${nearest})`);
+    assert.notEqual(runner.state, 'run');
+  }
 });
 
 test('only the last living runner may jump a corpse already in their path', () => {
@@ -1744,6 +1765,16 @@ test('autonomous fights remain stable and use the new behavior at 30, 60 and 120
           if (f.state === 'push_stagger') assert.ok(f.st < f.staggerDur + dt, 'a shove reaction cannot get stuck');
           if (f.state === 'choke') assert.equal(f.chokeTarget?.chokedBy, f);
           if (f.state === 'choked') assert.equal(f.chokedBy?.chokeTarget, f);
+          if (f.state === 'scissors_held') {
+            assert.equal(f.scissorsBy?.scissorsTarget, f);
+            assert.equal(f.scissorsBy?.state, 'scissors_attack');
+            assert.notEqual(f.skin, 'hector'); assert.notEqual(f.scissorsBy.skin, 'hector');
+          }
+          if (f.state === 'scissors_attack') {
+            assert.ok(f.st < 1.48 + dt, 'the leg-scissors cannot get stuck');
+            if (f.scissorsLatched && !f.scissorsReleased) assert.equal(f.scissorsTarget?.scissorsBy, f);
+          }
+          if (f.state === 'wall_rebound') assert.ok(f.st < 1.6, 'the wall leap cannot get stuck');
           if (f.state === 'lamp_hang') {
             assert.ok(f.lampRef?.riders.has(f));
             if (f.st > .3) {
@@ -2116,7 +2147,7 @@ test('isolated drops grow and fuse into one connected, uniformly filled pool wit
   }
   assert.equal(visited.size, pool.cells.size);
   const g = makeCanvas().getContext('2d'); field.drawBase(g);
-  assert.deepEqual([...g.stats.colors].sort(), ['#5e0916', '#790e1b'].sort(), 'only boundary and near-solid fill colors');
+  assert.deepEqual([...g.stats.colors].sort(), ['#5e0916', '#790e1b', '#83121e'].sort(), 'only the boundary and subtle blood-colored fill');
   field.add(700, 490, 'drip');
   assert.equal(field.groups.size, 2, 'distant droplets stay separate');
 });
@@ -2159,31 +2190,21 @@ test('lamp illumination fills the complete radial gradient and fades to transpar
   } finally { g.createRadialGradient = originalGradient; g.fillRect = originalRect; }
 });
 
-test('puddle reflections mirror actual moving fighters and lamps inside the mask', () => {
+test('blood puddles use subtle stable blood colors, never scene reflections, and remain cached', () => {
   const field = Game.fx.bloodField, f = fighter(450, 1, 'jane'); disableAI(f);
-  field.add(450, Game.gy + 10, 'drip');
-  const mask = makeCanvas(), maskContext = mask.getContext('2d');
-  field.drawReflectionMask(maskContext);
-  assert.equal(maskContext.stats.rect, 0, 'isolated drops have no reflected scene');
-  for (let i = 0; i < 12; i++) field.add(450 + Math.sin(i) * 3, Game.gy + 10, 'seep');
-  assert.ok(field.hasPuddles()); field.drawReflectionMask(maskContext);
-  assert.ok(maskContext.stats.rect > 0);
-  const g = makeCanvas().getContext('2d'), scales = [], painted = [];
-  g.scale = (x, y) => scales.push([x, y]);
-  const painter = (ctx, person) => { painted.push({ person, x: person.rig.sh.x }); drawReflectedFighter(ctx, person); };
-  f.lz = { on: true, sx: 450, sy: 300, ex: 560, ey: 320 };
-  field.drawReflections(g, [f], Game.lamps, .5, mask, painter);
-  assert.equal(painted[0].person, f); assert.ok(g.stats.drawImage > 1, 'real sprite layers are painted');
-  assert.ok(scales.some(([x, y]) => x === 1 && y < 0 && y > -.2), 'the artwork is mirrored and flattened');
-  assert.ok(g.stats.composites.has('destination-in'), 'only the puddle interior is visible');
-  assert.ok(g.stats.colors.has('#ff635b'), 'an active laser is reflected too');
-  assert.ok(g.stats.colors.has('rgba(255,218,170,.18)'), 'lamp glints follow the fixtures');
-  const x = painted[0].x;
-  f.x += 35; f.buildRig(1 / 60);
-  field.drawReflections(g, [f], Game.lamps, .7, mask, painter);
-  assert.ok(painted[1].x > x + 30, 'the reflected rig follows the actual body');
+  for (let i = 0; i < 30; i++) field.add(450 + Math.sin(i) * 7, Game.gy + 9 + Math.cos(i) * 3, 'seep');
+  assert.ok(field.hasPuddles());
+  const g = makeCanvas().getContext('2d');
+  field.drawBase(g);
+  assert.ok(g.stats.rect > 0);
+  assert.deepEqual([...g.stats.colors], ['#5e0916', '#790e1b', '#83121e'], 'all patches are shades of blood');
+  assert.equal(g.stats.drawImage, 0, 'no fighter, lamp, or scene image is mirrored');
+  assert.equal(g.stats.composites.has('destination-in'), false);
+  assert.equal(typeof field.drawReflections, 'undefined');
   Game.render(); const baseDraws = Game.bloodLayer.ctx.stats.rect;
-  Game.render(); assert.equal(Game.bloodLayer.ctx.stats.rect, baseDraws, 'unchanged blood base is cached');
+  f.x += 35; f.lz = { on: true, sx: 450, sy: 300, ex: 560, ey: 320 }; Game.lamps[0].theta += .1;
+  f.buildRig(1 / 60); Game.render();
+  assert.equal(Game.bloodLayer.ctx.stats.rect, baseDraws, 'moving the scene does not change the blood surface');
   field.add(700, Game.gy + 10, 'drip'); Game.render();
   assert.ok(Game.bloodLayer.ctx.stats.rect > baseDraws, 'new blood invalidates the cache');
 });
@@ -2373,8 +2394,7 @@ test('blood and animated audience persist through responsive resizing and render
     assert.ok(field.puddleAtFoot(400, Game.gy));
     assert.ok(Game.audienceLayer.ctx.stats.fillRect > 0);
     assert.ok(Game.bloodLayer.ctx.stats.rect > 0);
-    assert.ok(Game.puddleMaskLayer.ctx.stats.rect > 0);
-    assert.ok(Game.reflectionLayer.ctx.stats.composites.has('destination-in'));
+    assert.equal(Game.bloodLayer.ctx.stats.drawImage, 0, 'the blood does not mirror the scene');
     const wall = painted.indexOf(Game.bg.back), crowd = painted.indexOf(Game.audienceLayer.canvas), fence = painted.indexOf(Game.bg.front);
     assert.ok(wall >= 0 && wall < crowd && crowd < fence, 'the chain-link foreground is painted over the spectators');
   } finally { Game.ctx.drawImage = oldDraw; globalThis.innerWidth = width; globalThis.innerHeight = height; Game.resize(); }
@@ -3002,7 +3022,7 @@ test('a real high rope release triggers an airborne reaction instead of a slow s
   }
 });
 
-test('blood stains and reflections follow severed pieces and can still be washed away', () => {
+test('blood stains follow severed pieces, never reflect them, and can still be washed away', () => {
   const f = fighter(480, 1, 'jane'); disableAI(f);
   f.rig = spreadRig(); f.hp = 0;
   f.gorePieces = makeLaserPieces(f, {slope: 0, dir: 1});
@@ -3021,12 +3041,9 @@ test('blood stains and reflections follow severed pieces and can still be washed
 
   const field = Game.fx.bloodField;
   for (let i = 0; i < 16; i++) field.add(after.x, Game.gy + 9, 'seep');
-  const positions = [], g = makeCanvas().getContext('2d');
-  g.translate = (x, y) => positions.push([x, y]);
-  const oldRigX = f.rig.sh.x;
-  field.drawReflections(g, [f], [], 0, makeCanvas(), drawReflectedFighter);
-  assert.ok(positions.some(([x, y]) => Math.abs(x - part.a.x) < .01 && Math.abs(y - part.a.y) < .01), 'the real moving fragment is painted in the reflection');
-  assert.ok(g.stats.drawImage > 1, 'actual fragment textures are mirrored');
+  const g = makeCanvas().getContext('2d'), oldRigX = f.rig.sh.x;
+  field.drawBase(g);
+  assert.equal(g.stats.drawImage, 0, 'moving fragments do not create reflections in blood');
   assert.ok(Math.abs(part.a.x - oldRigX) > 40, 'the tested piece moved away from the parent skeleton');
 
   Game.clearBlood(); Game.render();
@@ -3767,7 +3784,9 @@ test('roll: autonomous fighters use both entries and can actually land follow-up
   }
   console.log('autonomous roll events:', counts);
   for (const [name, count] of Object.entries(counts)) assert.ok(count > 0, `${name} happens in real play`);
-  assert.ok(counts.running > counts.standing, 'running entries are more common');
+  // Reactive defensive rolls can now add standing entries; both running and
+  // planted entries, and their actual follow-ups, must remain represented.
+  assert.ok(counts.running >= 2 && counts.standing >= 2, 'both entries occur repeatedly');
 });
 
 test('Hector: selectable portrait, seated rig and detailed wheelchair render on both floors', async () => {
@@ -4388,4 +4407,390 @@ test('Hector call: the caller waits for room, and a hit after a completed call c
   advanceUntil(() => Game.cars.length === 1, 600);
   advanceUntil(() => Game.cars[0].brothers.length === 2, 600);
   assert.ok(Game.cars[0].brothers.every(b => Game.areAllies(h, b)));
+});
+
+test('scissors: a running fighter hooks the neck, turns the victim over and rises quickly', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const a = fighter(480 - dir * 170, dir, 'jane'), v = fighter(480, -dir, 'walt');
+    disableAI(a, v); a.state = 'run'; a.vx = dir * 420;
+    assert.ok(a.startNeckScissors(v), `${dir}/${dt}: start`);
+    let held = 0, inverted = false, airborne = false, lowestNeck = -Infinity, firstNeck = null;
+    for (let i = 0; i < Math.ceil(2.4 / dt) && a.state !== 'idle'; i++) {
+      Game.update(dt);
+      if (v.state === 'scissors_held') {
+        held++; firstNeck ??= v.rig.neck.y; lowestNeck = Math.max(lowestNeck, v.rig.neck.y);
+        assert.equal(v.scissorsBy, a);
+        assert.ok(distance(a.rig.aN, v.rig.neck) < 24 && distance(a.rig.aF, v.rig.neck) < 24,
+          `both legs hold the moving neck: ${dir}/${dt} ${a.st}`);
+        const angle = Math.atan2(v.rig.head.y - v.rig.neck.y, v.rig.head.x - v.rig.neck.x) + Math.PI / 2;
+        const aspect = Math.max(.55, Math.min(1.35, skinHeads[v.skin]?.aspect || .8));
+        const portraitBottom = v.rig.head.y + Math.abs(Math.sin(angle)) * 44 * aspect / 2 +
+          Math.max((-44 * .6 - 1) * Math.cos(angle), (44 * .4 - 1) * Math.cos(angle));
+        assert.ok(portraitBottom <= v.gy + .01, 'the inverted portrait stays above the floor');
+        inverted ||= v.rig.pel.y < v.rig.neck.y - 15;
+        airborne ||= Math.min(v.rig.aN.y, v.rig.aF.y) < v.gy - 50;
+      }
+      for (const f of [a, v]) for (const k of ['head', 'pel', 'neck', 'aN', 'aF'])
+        assert.ok(Number.isFinite(f.rig[k].x) && Number.isFinite(f.rig[k].y));
+    }
+    assert.ok(held > 4 && inverted && airborne, `victim is lifted and inverted: ${dir}/${dt}`);
+    assert.ok(lowestNeck > firstNeck + 20, 'neck visibly moves down during the pull');
+    assert.equal(a.state, 'idle'); assert.equal(v.state, 'ragdoll');
+    assert.equal(v.hp, 89); assert.ok(v.rag.stunScale >= 1);
+    assert.ok(a.scissorsCD > 0);
+  }
+});
+
+test('wall rebound: prediction, climb, turn and two hands produce a strong temporary knockout', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge, side, 'chester'), v = fighter(edge + dir * 250, -dir, 'walt');
+    disableAI(a, v); assert.ok(a.startWallRebound(v, side), `start ${side}/${dt}`);
+    let climbed = 0, launched = false, hit = false, contact;
+    for (let i = 0; i < Math.ceil(2.5 / dt) && a.state !== 'idle'; i++) {
+      Game.update(dt);
+      if (!a.wallLaunched) climbed = Math.max(climbed, a.y);
+      launched ||= a.wallLaunched;
+      if (a.wallHit && !hit) {
+        hit = true; contact = [distance(a.rig.wN, v.rig.neck), distance(a.rig.wF, v.rig.neck)];
+      }
+    }
+    assert.ok(climbed > 30 && launched, 'the fighter visibly climbs before pushing away');
+    assert.ok(hit, `both hands reach the target ${side}/${dt}`);
+    assert.ok(Math.max(...contact) < 60, `two hands meet the opponent: ${contact}`);
+    assert.equal(v.hp, 82); assert.equal(v.state, 'ragdoll'); assert.ok(v.rag.stunScale >= 1.3);
+    assert.equal(a.state, 'idle'); assert.ok(a.wallCD > 0);
+  }
+});
+
+test('new moves: seeded autonomous sandbox telemetry', () => {
+  const counts = {charge: 0, scissors: 0, scissorsHit: 0, wall: 0, wallHit: 0, runRoll: 0, standRoll: 0};
+  const temp = fighter(200, 1), aiProto = Object.getPrototypeOf(temp.autopilot);
+  const methods = [
+    [aiProto, 'startCharge', 'charge'], [Fighter.prototype, 'startNeckScissors', 'scissors'],
+    [Fighter.prototype, 'releaseScissors', 'scissorsHit'], [Fighter.prototype, 'startWallRebound', 'wall'],
+    [Fighter.prototype, 'receiveWallStrike', 'wallHit'],
+  ];
+  const originals = methods.map(([obj, key]) => obj[key]);
+  const originalRoll = Fighter.prototype.startTacticalRoll;
+  try {
+    methods.forEach(([obj, key, counter], i) => {
+      obj[key] = function (...args) { const ok = originals[i].apply(this, args); if (key === 'startCharge' || ok) counts[counter]++; return ok; };
+    });
+    Fighter.prototype.startTacticalRoll = function (v, run, ...args) {
+      const ok = originalRoll.call(this, v, run, ...args); if (ok) counts[run ? 'runRoll' : 'standRoll']++; return ok;
+    };
+    for (const seed of [9, 19, 23, 31, 41, 57, 77, 83, 109, 133, 151, 209, 251, 277, 389, 491]) {
+      seedRandom(seed); Game.init();
+      for (let i = 0; i < 120 * 60; i++) Game.update(1 / 60);
+    }
+  } finally {
+    methods.forEach(([obj, key], i) => { obj[key] = originals[i]; }); Fighter.prototype.startTacticalRoll = originalRoll;
+  }
+  console.log('new autonomous move telemetry:', counts);
+  assert.ok(counts.charge > 0 && counts.runRoll > 0 && counts.standRoll > 0);
+  assert.ok(counts.scissors > 0 && counts.scissorsHit > 0, 'running neck throws are actually used and completed');
+  assert.ok(counts.wall > 0 && counts.wallHit > 0, 'a predicted wall rebound can actually land in autonomous play');
+  assert.ok(counts.wall < counts.charge * .3, 'wall rebounds remain unusual rather than dominating combat');
+});
+
+test('responsive rendering: phone and Retina desktop have identical world-space pixel detail', () => {
+  const old = [innerWidth, innerHeight, devicePixelRatio];
+  try {
+    const sizes = [[1470, 956, 2], [390, 844, 3], [320, 568, 1], [1280, 720, 1]];
+    const samples = sizes.map(([w, h, dpr]) => {
+      globalThis.innerWidth = w; globalThis.innerHeight = h; globalThis.devicePixelRatio = dpr; Game.resize();
+      return { S: Game.S, body: Game.bodyLayer.scale, head: Game.headLayer.scale,
+        bg: Game.bg.back.width / Game.W, canvasHeight: Game.cv.height,
+        expected: Math.min(1.5, Game.displayScale * Math.min(dpr, 2)) };
+    });
+    for (const p of samples) {
+      assert.equal(p.S, p.expected); assert.equal(p.body, .5); assert.equal(p.head, 1);
+      assert.ok(Math.abs(p.bg - .5) < .002); assert.equal(p.canvasHeight, Math.round(540 * p.expected));
+    }
+    assert.equal(samples[0].S, 1.5, 'the reference MacBook resolution is preserved');
+    assert.ok(Math.abs(samples[1].S - .975) < .001, 'high-DPR phones avoid a costly 3x output buffer');
+    assert.ok(samples[2].canvasHeight < samples[0].canvasHeight, 'small displays avoid an oversized final buffer');
+    assert.equal(Game.cv.style.height.endsWith('px'), true, 'the finished canvas is still fitted to the viewport');
+  } finally {
+    [globalThis.innerWidth, globalThis.innerHeight, globalThis.devicePixelRatio] = old; Game.resize();
+  }
+});
+
+test('both floors share one uninterrupted wall, sign glow and phase-aligned fence', () => {
+  const bg = makeBG(960, 540, 468, 1.5);
+  assert.equal(bg.back.height, (540 - WORLD_TOP) * .5);
+  assert.equal(bg.front.height, 540 * .5, 'the lower railing and floor are separate foreground');
+  assert.ok(bg.back.getContext('2d').stats.texts.some(t => t.text === 'DUMMY FURY'));
+  const lines = (top, bottom) => {
+    const segments = []; let from;
+    const ctx = {beginPath() {}, stroke() {}, moveTo(x,y) { from = [x,y]; }, lineTo(x,y) { segments.push([from, [x,y]]); }};
+    drawFence(ctx, 960, top, bottom);
+    return new Set(segments.map(([a,b]) => (a[1] === 0 ? a[0] : b[0])).filter(x => x >= 0 && x <= 960));
+  };
+  assert.deepEqual(lines(WORLD_TOP, 0), lines(0, 540), 'both sets of diagonals meet at the seam');
+  const painted = [], original = Game.ctx.drawImage;
+  try {
+    Game.ctx.drawImage = (...args) => { painted.push(args); return original(...args); }; Game.render();
+    const wall = painted.find(args => args[0] === Game.bg.back);
+    assert.deepEqual(wall.slice(1), [0, WORLD_TOP, Game.W, 540 - WORLD_TOP]);
+    assert.ok(painted.findIndex(x => x[0] === Game.bg.back) < painted.findIndex(x => x[0] === Game.upperBG));
+  } finally { Game.ctx.drawImage = original; }
+});
+
+test('a compact roll avoids punches and an airborne flying kick without granting immunity to bats', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const puncher = fighter(450 - dir * 110, dir, 'walt'), roller = fighter(450, -dir, 'jane');
+    disableAI(puncher, roller);
+    assert.ok(roller.startTacticalRoll(puncher, false, 'kick')); roller.st = .2; roller.buildRig(0);
+    puncher.startAttack(0); const hp = roller.hp;
+    assert.equal(puncher.tryHit(puncher.atk, [roller]), false); assert.equal(roller.hp, hp);
+    assert.equal(puncher.dodgedBy, roller, 'a missed fist still registers the dodge');
+
+    Game.init({ sandbox: true });
+    const batter = fighter(450 - dir * 110, dir, 'negan'), r = fighter(450, -dir, 'jane');
+    disableAI(batter, r); assert.ok(r.startTacticalRoll(batter, false, 'kick'));
+    r.st = .2; r.buildRig(0); batter.startAttack(0);
+    assert.equal(batter.tryHit(batter.atk, [r]), true, 'a weapon can still hit a roll');
+    assert.ok(r.hp < 100);
+
+    Game.init({ sandbox: true });
+    const diver = fighter(450 - dir * 140, dir, 'walt'), dodge = fighter(450, -dir, 'jane');
+    disableAI(diver, dodge); diver.vx = dir * 430; diver.startDive();
+    assert.ok(dodge.startTacticalRoll(diver, false, 'kick'));
+    let crossed = false, previous = (diver.x - dodge.x) * dir;
+    for (let i = 0; i < Math.ceil(.8 / dt); i++) {
+      Game.update(dt);
+      const progress = (diver.x - dodge.x) * dir;
+      if (previous <= 0 && progress > 0) { crossed = true; assert.ok(diver.y > 30); }
+      previous = progress;
+    }
+    assert.ok(crossed, 'the jumping fighter passes above the roll');
+    assert.equal(dodge.hp, 100, `no phantom kick hit at ${dt}/${dir}`);
+    assert.equal(diver.diveHit, false);
+  }
+});
+
+test('a raised guard yields to an approaching opponent, on both sides and at all frame rates', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const guard = fighter(480, dir, 'jane'), enemy = fighter(480 + dir * 175, -dir, 'walt');
+    disableAI(guard, enemy); assert.ok(guard.startGuard(enemy)); guard.guardMoves = false; guard.guardDur = 3;
+    const start = guard.x;
+    for (let i = 0; i < Math.round(.7 / dt); i++) {
+      enemy.ctrl.mx = -dir; enemy.ctrl.noFace = true; enemy.dir = -dir;
+      Game.update(dt);
+    }
+    assert.equal(guard.state, 'guard');
+    assert.ok((guard.x - start) * dir < -45, `${dir}/${dt}: the defender backs up under pressure`);
+    assert.ok((guard.rig.wN.x - guard.rig.head.x) * dir > 20, 'hands remain raised');
+  }
+});
+
+test('Tubtrooper ducks have a longer cooldown before the next throw', () => {
+  for (const seed of [11, 19, 37, 73]) {
+    seedRandom(seed); Game.init({ sandbox: true });
+    const a = fighter(240, 1, 'tubtrooper'), v = fighter(590, -1, 'walt'); disableAI(a, v);
+    a.duckCD = 0; assert.ok(a.startDuckThrow(v));
+    assert.ok(a.duckCD >= 8 && a.duckCD <= 11);
+    tick(1.4); assert.equal(a.state, 'idle');
+    assert.equal(a.startDuckThrow(v), false, 'the next duck cannot be thrown immediately');
+  }
+});
+
+test('scissors: Hector is neither attacker nor victim, and the move requires a real running approach', () => {
+  for (const dir of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const a = fighter(480 - dir * 170, dir, 'jane'), v = fighter(480, -dir, 'walt'); disableAI(a, v);
+    a.vx = dir * 420; assert.equal(a.startNeckScissors(v), false, 'standing is not a running start');
+    a.state = 'run'; a.vx = dir * 100; assert.equal(a.startNeckScissors(v), false, 'insufficient speed');
+    a.vx = -dir * 420; assert.equal(a.startNeckScissors(v), false, 'running away cannot trigger it');
+    a.vx = dir * 420; v.y = 60; assert.equal(a.startNeckScissors(v), false, 'the target is out of vertical reach'); v.y = 0;
+    v.skin = 'hector'; assert.equal(a.startNeckScissors(v), false, 'Hector cannot be the victim');
+    v.skin = 'walt'; a.skin = 'hector'; assert.equal(a.startNeckScissors(v), false, 'Hector cannot perform it');
+    a.skin = 'jane'; assert.ok(a.startNeckScissors(v));
+  }
+});
+
+test('scissors: the inverted victim hits the floor and the attacker lands prone before a fast recovery', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const a = fighter(480 - dir * 170, dir, 'jane'), v = fighter(480, -dir, 'walt'); disableAI(a, v);
+    a.state = 'run'; a.vx = dir * 430; assert.ok(a.startNeckScissors(v));
+    advanceUntil(() => a.scissorsReleased, 150, dt);
+    assert.equal(v.state, 'ragdoll');
+    assert.ok(v.rig.head.y > v.gy - 40, 'the release and impact occur near the floor');
+    const releaseX = a.x;
+    advanceUntil(() => a.st >= 1.08, 150, dt);
+    assert.ok((releaseX - a.x) * dir > 5 && (releaseX - a.x) * dir < 45,
+      'the attacker recoils a short, bounded distance away from the victim');
+    assert.equal(a.state, 'scissors_attack'); assert.equal(a.y, 0);
+    assert.ok(Math.abs(a.rig.neck.y - a.rig.pel.y) < 30 && (a.rig.neck.x - a.rig.pel.x) * dir > 40,
+      'the attacker lands face-down');
+    assert.ok(a.rig.pel.y > a.gy - 30 && a.rig.neck.y > a.gy - 40,
+      'the torso is actually near the floor, not just horizontal in midair');
+    const atRelease = a.st;
+    advanceUntil(() => a.state === 'idle', 120, dt);
+    assert.ok(atRelease < 1.2 && v.state === 'ragdoll', 'the attacker rises while the victim is still down');
+  }
+});
+
+test('scissors: interference, removal and cleanup cannot strand either fighter', () => {
+  for (const which of ['attacker', 'victim', 'remove', 'clear']) {
+    Game.init({ sandbox: true });
+    const a = fighter(330, 1, 'jane'), v = fighter(500, -1, 'walt'), third = fighter(720, -1, 'saul');
+    disableAI(a, v, third); a.state = 'run'; a.vx = 430; assert.ok(a.startNeckScissors(v));
+    advanceUntil(() => v.state === 'scissors_held', 60);
+    if (which === 'attacker') a.takeHit(third, punch);
+    else if (which === 'victim') v.takeHit(third, punch);
+    else if (which === 'remove') { Game.fighters = Game.fighters.filter(f => f !== v); Game.update(1 / 60); }
+    else Game.clearAll();
+    assert.equal(a.scissorsTarget, null, which); assert.equal(v.scissorsBy, null, which);
+    assert.notEqual(a.state, 'scissors_attack', `attacker cannot be stuck: ${which}`);
+    assert.notEqual(v.state, 'scissors_held', `victim cannot be stuck: ${which}`);
+  }
+});
+
+test('wall rebound: interception rejects unreachable trajectories and aborts safely if the opening disappears', () => {
+  for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge, side, 'jane'), v = fighter(edge + dir * 250, -dir, 'walt'); disableAI(a, v);
+    v.vx = dir * 500;
+    assert.equal(wallInterception(a, v, side), null, 'a fast receding target is not a viable intercept');
+    assert.equal(a.startWallRebound(v, side), false);
+    v.vx = 0; v.y = 90; assert.equal(a.startWallRebound(v, side), false, 'wrong height'); v.y = 0;
+    a.skin = 'hector'; assert.equal(a.startWallRebound(v, side), false, 'a wheelchair cannot climb the wall'); a.skin = 'jane';
+    assert.ok(a.startWallRebound(v, side));
+    tick(.18); v.x = edge + dir * 650; v.buildRig(0);
+    advanceUntil(() => a.state === 'idle', 150);
+    assert.equal(a.wallHit, false); assert.equal(v.hp, 100, 'no hit is manufactured when the target escapes');
+  }
+});
+
+test('wall rebound: the autonomous fighter can back toward a viable wall before committing', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge + dir * 70, dir, 'jane'), v = fighter(edge + dir * 300, -dir, 'walt'); disableAI(v);
+    a.ambientRandom = () => .01;
+    a.guardCD = a.rollCD = 100;
+    const ai = a.autopilot; ai.wallCheck = 0; ai.lampCheck = ai.farCD = ai.rollCheck = 100; ai.attackWait = 100;
+    let planned = false, backed = false, rebound = false;
+    const start = a.x;
+    for (let i = 0; i < Math.ceil(4 / dt) && !a.wallHit; i++) {
+      Game.update(dt);
+      planned ||= ai.mode === 'wall_approach';
+      backed ||= (a.x - start) * side > 35;
+      rebound ||= a.state === 'wall_rebound';
+    }
+    assert.ok(planned && backed && rebound, `${side}: target prediction and a real retreat precede the trick`);
+    assert.ok(a.wallHit); assert.equal(v.state, 'ragdoll');
+  }
+});
+
+test('temporary knockdowns have a bounded recovery and the attacker has a real but brief head start', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const skin of ['jane', 'negan', 'homelander']) {
+    const duration = fast => {
+      Game.init({ sandbox: true });
+      const f = fighter(480, 1, skin); disableAI(f); f.fastGetup = fast; f.toRagdoll(120, 220);
+      let elapsed = 0;
+      while (f.state !== 'idle' && elapsed < 5) { Game.update(dt); elapsed += dt; }
+      assert.equal(f.state, 'idle'); return elapsed;
+    };
+    const normal = duration(false), fast = duration(true);
+    assert.ok(normal >= 2 && normal <= 3.6, `${skin}/${dt}: normal ${normal}`);
+    assert.ok(fast >= .8 && fast <= 2.1, `${skin}/${dt}: fast ${fast}`);
+    assert.ok(normal - fast >= .4 && normal - fast <= 2.4, `a useful, not excessive, advantage: ${normal} vs ${fast}`);
+  }
+});
+
+test('scissors: autonomous charge selects and completes the move in either spawn order', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1]) for (const reverse of [false, true]) {
+    Game.init({ sandbox: true });
+    let a, v;
+    if (reverse) { v = fighter(480, -dir, 'walt'); a = fighter(480 - dir * 170, dir, 'jane'); }
+    else { a = fighter(480 - dir * 170, dir, 'jane'); v = fighter(480, -dir, 'walt'); }
+    disableAI(v); a.ambientRandom = () => .1; a.state = 'run'; a.vx = dir * 420;
+    const ai = a.autopilot; ai.setMode('charge'); ai.jumpDist = 250; ai.farCD = ai.lampCheck = 100;
+    advanceUntil(() => a.state === 'scissors_attack', 15, dt);
+    advanceUntil(() => a.scissorsReleased, 150, dt);
+    assert.equal(v.state, 'ragdoll'); assert.equal(v.hp, 89);
+    assert.equal(v.scissorsBy, null); assert.equal(a.scissorsTarget, null);
+  }
+});
+
+test('wall rebound: a moving target can be intercepted without teleporting', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge, side, 'jane'), v = fighter(edge + dir * 280, -dir, 'walt');
+    disableAI(a, v); v.vx = -dir * 65;
+    assert.ok(a.startWallRebound(v, side)); let last = a.x, maxStep = 0;
+    for (let i = 0; i < Math.ceil(1.5 / dt) && !a.wallHit; i++) {
+      v.ctrl.mx = -dir * .28; v.ctrl.noFace = true; v.dir = -dir;
+      Game.update(dt); maxStep = Math.max(maxStep, Math.abs(a.x - last)); last = a.x;
+    }
+    assert.ok(a.wallHit, `moving target, ${side}/${dt}`);
+    assert.ok(maxStep <= 660 * dt + .1, 'the interception follows the animated trajectory');
+    assert.equal(v.state, 'ragdoll');
+  }
+});
+
+test('the jumping two-foot follow-up passes over the tucked part of a roll', () => {
+  Game.init({ sandbox: true });
+  const a = fighter(370, 1, 'walt'), v = fighter(480, -1, 'jane'); disableAI(a, v);
+  assert.ok(v.startTacticalRoll(a, false, 'kick'));
+  v.st = .2; v.dir = 1; a.dir = 1; a.x = v.x - 65; a.y = 70;
+  assert.equal(v.receiveStandingDropkick(a), false); assert.equal(v.hp, 100);
+  v.st = .01;
+  assert.equal(v.receiveStandingDropkick(a), true, 'the untucked entry is not invulnerable');
+  assert.ok(v.hp < 100);
+});
+
+test('wall rebound: launch prediction uses the target position now, not a second climb delay', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge, side, 'jane'), v = fighter(edge + dir * 250, -dir, 'walt'); disableAI(a, v);
+    v.vx = -dir * 180;
+    assert.ok(a.startWallRebound(v, side), 'the initial approach makes a viable predicted intercept');
+    for (let i = 0; i < Math.ceil(1.2 / dt) && !a.wallHit && a.state === 'wall_rebound'; i++) {
+      v.ctrl.mx = -dir * .77; v.ctrl.noFace = true; v.dir = -dir;
+      Game.update(dt);
+    }
+    assert.ok(a.wallLaunched && a.wallHit, `${side}/${dt}: a target approaching the wall can actually be intercepted`);
+    assert.equal(v.state, 'ragdoll');
+  }
+});
+
+test('scissors: varied capable fighters can complete the move on either arena level', () => {
+  const pairs = [['jane', 'tubtrooper'], ['tubtrooper', 'homelander'], ['chester', 'negan'],
+    ['homelander', 'saul'], ['salamanca', 'salamanca_axe']];
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const dir of [-1, 1])
+    for (const [attacker, victim] of pairs) for (const upper of [false, true]) {
+      Game.init({ sandbox: true });
+      const a = fighter(480 - dir * 170, dir, attacker), v = fighter(480, -dir, victim); disableAI(a, v);
+      if (upper) for (const f of [a, v]) { f.gy = BRIDGE_Y; f.onBridge = true; f.y = 0; f.hoverY = 0; f.buildRig(0); }
+      a.state = 'run'; a.vx = dir * 420; assert.ok(a.startNeckScissors(v), `${attacker}/${victim}/${upper}`);
+      advanceUntil(() => a.scissorsReleased, 150, dt);
+      assert.equal(v.hp, 89); assert.equal(v.state, 'ragdoll');
+      assert.ok(v.rig.head.y > v.gy - 45, 'impact is close to the floor on both levels');
+      advanceUntil(() => a.state === 'idle', 120, dt);
+      assert.equal(v.state, 'ragdoll', 'the victim is still recovering when the attacker rises');
+    }
+});
+
+test('wall rebound: Hector can be struck and falls out of the wheelchair', () => {
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) for (const side of [-1, 1]) {
+    Game.init({ sandbox: true });
+    const edge = side < 0 ? 70 : Game.W - 70, dir = -side;
+    const a = fighter(edge, side, 'jane'), v = fighter(edge + dir * 250, -dir, 'hector'); disableAI(a, v);
+    assert.ok(v.chair.attached && a.startWallRebound(v, side));
+    advanceUntil(() => a.wallHit, 120, dt);
+    assert.equal(v.hp, 82); assert.equal(v.state, 'ragdoll'); assert.equal(v.chair.attached, false);
+  }
 });

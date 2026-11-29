@@ -8,7 +8,10 @@ import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes,
 
 /* ============================ UTILS ============================ */
 const TAU=Math.PI*2, rad=d=>d*Math.PI/180;
-const BODY_PIXEL=3, HEAD_PIXEL=1.5;
+// Art layers use the MacBook reference resolution in world coordinates. The
+// final display buffer can be smaller on a small/low-DPI screen without making
+// the underlying sprites or background more coarsely pixelated.
+const BODY_PIXEL=3, HEAD_PIXEL=1.5, WORLD_RENDER_SCALE=1.5;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const rnd=(a,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
 const ease=t=>t*t*(3-2*t);
@@ -24,6 +27,8 @@ const BOX_GAP=.1, OVEREXTEND_DUR=1.12, FLANK_DUR=.34;
 const CHOKE_OFFSET=48, CHOKE_DPS=2.2, COUNTER_RELEASE=.43, COUNTER_DUR=.86;
 const SHOVE_DUR=.58, SHOVE_IMPACT=.25, SHOVE_REACH=105;
 const ROLL_DUR=.68, STANDING_KICK_DUR=.86, STANDING_KICK_LAUNCH=.15, STANDING_KICK_IMPACT=.34;
+const SCISSORS_CATCH=.24, SCISSORS_RELEASE=.92, SCISSORS_DUR=1.48;
+const WALL_PUSH=.38, WALL_SPEED=660, WALL_LIFT=230, WALL_HEIGHT=46;
 const STAGGER_KNOCKDOWN_CHANCE=.4, STAGGER_KO_CHANCE=.4;
 const LAMP_PULL_DUR=.7;
 // A bridge tackle is an occasional decision, not a per-frame fall lottery.
@@ -179,6 +184,15 @@ function aimArmWorld(R,s,x,y,preferUp=false,bend=0){
   R['e'+s]={x:R.sh.x+J['e'+s].x*d,y:R.sh.y+J['e'+s].y};
   R['w'+s]={x:R.sh.x+J['w'+s].x*d,y:R.sh.y+J['w'+s].y};
 }
+// The portrait extends beyond its physical head joint, especially when it is
+// upside down. Use its actual rotated image bounds for grounded animations.
+function headSpriteBottom(R,skin){
+  const h=skin==='tubtrooper'?49:44;
+  const w=h*clamp(skinHeads[skin]?.aspect||.8,.55,1.35);
+  const a=Math.atan2(R.head.y-R.neck.y,R.head.x-R.neck.x)+Math.PI/2;
+  return R.head.y+Math.abs(Math.sin(a))*w/2+
+    Math.max((-h*.6-1)*Math.cos(a),(h*.4-1)*Math.cos(a));
+}
 // Rotate the actual articulated body through a full grounded somersault.
 // Re-anchor its lowest joint to the floor, so neither head nor knees pass
 // through it while the fighter travels independently in world space.
@@ -194,15 +208,7 @@ function rotateRollRig(R,f){
   }
   let bottom=-Infinity;
   for(const k in JR)bottom=Math.max(bottom,R[k].y+JR[k]);
-  // The portrait extends farther than the head joint's collision radius.
-  // Include the rotated image rectangle so an upside-down face does not sink
-  // into the floor even though the physical joint itself is above it.
-  const h=f.skin==='tubtrooper'?49:44;
-  const w=h*clamp(skinHeads[f.skin]?.aspect||.8,.55,1.35);
-  const a=Math.atan2(R.head.y-R.neck.y,R.head.x-R.neck.x)+Math.PI/2;
-  const headBottom=R.head.y+Math.abs(Math.sin(a))*w/2+
-    Math.max((-h*.6-1)*Math.cos(a),(h*.4-1)*Math.cos(a));
-  bottom=Math.max(bottom,headBottom);
+  bottom=Math.max(bottom,headSpriteBottom(R,f.skin));
   const correction=bottom-(f.gy-f.y);
   for(const k of JN)R[k].y-=correction;
 }
@@ -338,6 +344,29 @@ function poseCounterGrip(R,thrower){
   aimArmWorld(R,'F',p.x-d*5,p.y+4);
   R.cN=R.cF=1;R.bd=null;
 }
+// The opponent is rotated as one articulated body about the captured neck.
+// Floor correction keeps the feet from sinking while the torso is pulled down.
+function scissorsHeldRig(f){
+  const base=f.scissorsBase,u=ease(clamp((f.st-SCISSORS_CATCH)/(SCISSORS_RELEASE-SCISSORS_CATCH),0,1));
+  const a=f.dir*Math.PI*1.02*u,co=Math.cos(a),si=Math.sin(a),n=base.neck;
+  // Bring the inverted head close to the floor by the release; otherwise the
+  // victim appears to hang in midair and the impact happens before landing.
+  const cx=n.x-f.dir*46*u,cy=lerp(n.y,f.gy-35,u);
+  const R=cloneRig(base);
+  for(const k of JN){const x=base[k].x-n.x,y=base[k].y-n.y;R[k]={x:cx+x*co-y*si,y:cy+x*si+y*co};}
+  for(const k of ['fdN','fdF'])R[k]={x:base[k].x*co-base[k].y*si,y:base[k].x*si+base[k].y*co};
+  R.bd=null; // hands/legs are free; any weapon is stowed during the hold
+  let bottom=-Infinity;for(const k in JR)bottom=Math.max(bottom,R[k].y+JR[k]);
+  bottom=Math.max(bottom,headSpriteBottom(R,f.scissorsTarget?.skin));
+  if(bottom>f.gy){const correction=bottom-f.gy;for(const k of JN)R[k].y-=correction;}
+  R.mo=.8;R.ey=.6;return R;
+}
+function aimLegWorld(R,side,x,y){
+  const local={pel:{x:0,y:0}},dx=(x-R.pel.x)*R.dir,dy=y-R.pel.y;
+  legIK(local,side,dx/LEG_S,(-dy-ANK)/LEG_S);
+  for(const k of ['k'+side,'a'+side])R[k]={x:R.pel.x+local[k].x*R.dir,y:R.pel.y+local[k].y};
+  R['fd'+side]={x:R.dir,y:0};
+}
 /* poses */
 const AIRL={f1x:24,f1h:30,f2x:-12,f2h:22};
 const T_POSE=P({H:92,tl:0,hd:0,a1:90,e1:0,c1:0,a2:-90,e2:0,c2:0,f1x:3,f2x:-3,bg:0});
@@ -383,7 +412,10 @@ const GETUP_HL=KF([
 [2.04,Object.assign({},HL_IDLE,{H:85,tl:5,f1h:9,fa1:26,fa2:34,mo:.15})],
 [2.3,HL_IDLE]
 ]);
-const GETUP_DUR=2.3;
+// Keep the original pose keyframes but play them at a predictable combat
+// pace. A fighter who fell from their own dive recovers faster than the victim.
+const GETUP_DUR=2.3, GETUP_RECOVERY=1.28, FAST_GETUP_RECOVERY=.72;
+const RAG_STUN_MIN=.9, RAG_STUN_MAX=1.9;
 const LAMP_REACH=P({H:88,tl:2,hd:-8,a1:170,e1:0,c1:0,a2:160,e2:8,c2:0,f1x:15,f1h:20,f2x:-14,f2h:12,mo:.35,bg:0});
 const LAMP_HANG=P({H:87,tl:-6,hd:-10,a1:170,e1:0,c1:0,a2:24,e2:35,c2:0,f1x:15,f1h:14,fa1:25,f2x:-8,f2h:4,fa2:30,mo:.4,bg:0});
 const LAMP_PULL=P({H:66,tl:-18,hd:-8,px:-6,a1:95,e1:35,c1:0,a2:85,e2:35,c2:0,f1x:29,f2x:-28,mo:.5,bg:0});
@@ -427,6 +459,24 @@ const STANDING_KICK_KF=KF([
   [.63,{H:55,tl:16,hd:8,a1:35,e1:70,c1:0,a2:25,e2:80,c2:0,f1x:25,f1h:5,f2x:-18,bg:0}],
   [STANDING_KICK_DUR,{bg:0}]
 ]);
+// Running leg-scissors: spring up, hook the neck, swing down onto the belly,
+// then push up quickly. The two hooked feet are aligned to the live neck in IK.
+const SCISSORS_KF=KF([
+  [0,{H:78,tl:24,hd:8,a1:-22,e1:50,a2:35,e2:65,f1x:35,f1h:14,f2x:-26,bg:0}],
+  [.24,{H:65,tl:-55,hd:-32,a1:-65,e1:35,c1:0,a2:-48,e2:45,c2:0,f1x:66,f1h:50,f2x:55,f2h:38,mo:.4,bg:0}],
+  [.58,{H:57,tl:-72,hd:-45,a1:-72,e1:30,c1:0,a2:-50,e2:42,c2:0,f1x:60,f1h:45,f2x:50,f2h:35,mo:.5,bg:0}],
+  [.91,{H:45,tl:-38,hd:-20,a1:-40,e1:35,c1:0,a2:-30,e2:40,c2:0,f1x:55,f1h:30,f2x:45,f2h:22,bg:0}],
+  [.98,{H:12,tl:86,hd:74,px:0,a1:78,e1:20,c1:0,a2:62,e2:35,c2:0,f1x:-90,f2x:-88,mo:.5,bg:0}],
+  [1.1,{H:12,tl:86,hd:74,px:0,a1:78,e1:20,c1:0,a2:62,e2:35,c2:0,f1x:-90,f2x:-88,mo:.5,bg:0}],
+  [1.28,{H:40,tl:48,hd:24,a1:15,e1:45,c1:0,a2:12,e2:50,c2:0,f1x:22,f2x:-25,bg:0}],
+  [SCISSORS_DUR,{bg:0}]
+]);
+const WALL_CLIMB_POSE=P({H:68,tl:25,hd:12,a1:145,e1:30,c1:0,a2:125,e2:42,c2:0,
+  f1x:35,f1h:45,f2x:15,f2h:12,mo:.3,bg:0});
+const WALL_FLIGHT_POSE=P({H:76,tl:48,hd:22,px:4,a1:-68,e1:18,c1:0,a2:-76,e2:25,c2:0,
+  f1x:-38,f1h:31,fa1:30,f2x:-48,f2h:20,fa2:28,mo:.4,bg:0});
+const WALL_STRIKE_POSE=P({H:76,tl:43,hd:16,px:5,a1:100,e1:8,c1:1,a2:92,e2:12,c2:1,
+  f1x:-38,f1h:29,fa1:30,f2x:-46,f2h:17,fa2:28,mo:.5,bg:0});
 const FLANK_POSE=P({H:76,tl:22,hd:9,px:4,a1:55,e1:40,c1:0,a2:45,e2:55,c2:0,f1x:36,f1h:8,f2x:-26,mo:.2,bg:0});
 const CHOKE_HOLD_POSE=P({H:84,tl:6,hd:2,a1:70,e1:55,c1:0,a2:64,e2:65,c2:0,f1x:24,f2x:-20,mo:.3,bg:0});
 const CHOKED_POSE=P({H:60,tl:-5,hd:-8,px:-2,a1:130,e1:45,c1:0,a2:120,e2:45,c2:0,f1x:27,f2x:-18,mo:.8,ey:.3,bg:0});
@@ -895,7 +945,7 @@ function drawBat(g,f){
 }
 function stowsBat(f){
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift'].includes(f.state);
+  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound','assist_lift'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -1806,18 +1856,6 @@ function drawGorePieces(g,pieces,f){
   }
   g.restore();
 }
-// Puddles mirror the real artwork, including moving fragments and weapons.
-function drawReflectedFighter(g,f){
-  if(f.chair?.attached)drawWheelchairBack(g,f.chair);
-  if(f.gorePieces)drawGorePieces(g,f.gorePieces,f);
-  else{
-    if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))drawStowedBat(g,f);
-    drawFighterBody(g,f);drawFighterHead(g,f);
-    if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd)drawBat(g,f);
-    drawFighterFrontArm(g,f);
-  }
-  if(f.chair?.attached)drawWheelchairFront(g,f.chair);
-}
 /* ---------- injuries ---------- */
 const RIP={
   jane:      {cloth:'#343840', torso:'#DCE5EF', arm:'#DCE5EF', leg:'#B58C73'},
@@ -2236,6 +2274,23 @@ class Ragdoll{
 /* ============================ FIGHTER ============================ */
 let NEXT_ID=1;
 function areAllies(a,b){return !!(a&&b&&a!==b&&a.familyId&&a.familyId===b.familyId);}
+// Only the compact middle of a roll is evasive. Its entry/exit and attacks
+// that actually reach the floor are still vulnerable.
+function isRollDucking(f){return f.state==='tactical_roll'&&f.st>=.08&&f.st<=.59;}
+// Predict a two-hand interception, not just proximity to an arena edge. The
+// opponent's current velocity and the time spent reaching/climbing the wall
+// determine whether a short, low rebound can actually meet them in the air.
+function wallInterception(f,v,side,approach=0,climb=WALL_PUSH){
+  if(!v||v.hp<=0||!v.rig||areAllies(f,v)||Math.abs(v.gy-f.gy)>30||v.y>35||
+     ['ragdoll','getup','spawn','lamp_hang','lamp_jump','scissors_held','tactical_roll'].includes(v.state))return null;
+  const x=side<0?f.minX:f.maxX,dir=-side,velocity=clamp(v.vx||0,-520,520);
+  const projected=clamp(v.x+velocity*(approach+climb),v.minX,v.maxX);
+  const distance=(projected-x)*dir,closing=WALL_SPEED-velocity*dir;
+  if((v.x-x)*dir<80||closing<250)return null;
+  const flight=(distance-105)/closing,height=WALL_HEIGHT+WALL_LIFT*flight-1100*flight*flight;
+  if(flight<.035||flight>.34||height<10||height>85)return null;
+  return {flight,height,x:projected+velocity*flight};
+}
 function distSeg(px,py,ax,ay,bx,by){
   const sx=bx-ax,sy=by-ay,l2=sx*sx+sy*sy||1;const t=clamp(((px-ax)*sx+(py-ay)*sy)/l2,0,1);
   return Math.hypot(px-(ax+sx*t),py-(ay+sy*t));
@@ -2287,6 +2342,9 @@ class Fighter{
       staggerDir:0,staggerDur:0,shoveWillFall:false,rearPush:false,
       rollCD:0,rollTarget:null,rollFollow:null,rollStartX:0,rollDirection:1,rollFromRun:false,rollNoticed:false,
       rollBlindT:0,rollBlindDir:1,rollBlindBy:null,rollStartPose:null,standingKickDone:false,standingKickLaunched:false,crawlHands:null,
+      scissorsCD:0,scissorsTarget:null,scissorsBy:null,scissorsBase:null,scissorsStartX:0,scissorsStartPose:null,
+      scissorsLatched:false,scissorsReleased:false,scissorsFallRig:null,
+      wallCD:0,wallTarget:null,wallSide:0,wallLaunched:false,wallHit:false,wallLandAt:0,wallTurnRig:null,wallTurnAt:0,
       shoveCD:0,shoveTarget:null,shoveDone:false,
       lampGoal:null,lampRef:null,lampAction:'pullup',lampStamina:0,lampClimb:0,
       onBridge:false,fallPeak:0,fallReactT:0,bridgeTarget:null,tackleCheck:0,
@@ -2328,7 +2386,7 @@ class Fighter{
     const dx=target.x-this.x,vertical=Math.abs((this.gy-this.y)-(target.gy-target.y));
     if(Math.abs(dx)<185||Math.abs(dx)>800||vertical>150)return false;
     this.dir=dx>0?1:-1;this.state='duck_throw';this.st=0;this.vx=0;
-    this.duckTarget=target;this.duckReleased=false;this.duckCD=rnd(4.5,6.5);this.comboT=9;
+    this.duckTarget=target;this.duckReleased=false;this.duckCD=rnd(8,11);this.comboT=9;
     return true;
   }
   startBoxing(){
@@ -2363,7 +2421,7 @@ class Fighter{
       if(this.fx&&this.rig)this.fx.puff(this.rig.sh.x,this.rig.sh.y,3,.5);
       Snd.thud();return true;
     }
-    this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;
     this.bodyJump=false;this.dive=false;this.kickExt=0;
     this.staggerDir=att.dir;this.dir=-this.staggerDir;this.rearPush=false;
     this.staggerDur=rnd(.75,1.1);this.shoveWillFall=Math.random()<.42;
@@ -2402,18 +2460,88 @@ class Fighter{
     return true;
   }
   receiveStandingDropkick(att){
+    if(isRollDucking(this)&&att?.y>30)return false;
     if(!att||areAllies(this,att)||!this.canBeHit()||this.y>5||this.dir!==att.dir||
        (this.x-att.x)*att.dir<25||Math.abs(this.gy-att.gy)>30)return false;
     const damage=7;this.hp=Math.max(0,this.hp-damage);
     const p=this.rig?.pel||{x:this.x,y:this.gy-85};
     Game.hitFX(att,this,{pw:.65},p.x,p.y);injure(this,'torso',.55);
     if(this.hp<=0){Game.ko(this,att,{pw:.65,noStagger:true,lvx:210,lvy:180});return true;}
-    this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;
     this.bodyJump=false;this.dive=false;this.kickExt=0;this.lz=null;
     this.rearPush=true;this.staggerDir=att.dir;this.dir=att.dir;
     this.staggerDur=rnd(.9,1.25);this.shoveWillFall=Math.random()<.12;
     this.state='push_stagger';this.st=0;this.vx=att.dir*180;this.vy=0;this.y=0;this.invT=0;
     Snd.thud();return true;
+  }
+  startNeckScissors(v){
+    if(this.skin==='hector'||this.state!=='run'||this.hp<=0||this.y>5||this.scissorsCD>0||
+       !v||v.skin==='hector'||v===this||areAllies(this,v)||!Game.fighters.includes(v)||!v.rig||!v.canBeHit()||
+       v.y>5||Math.abs(v.gy-this.gy)>30||Math.abs(this.vx)<260||this.vx*this.dir<260||
+       ['guard','guard_recoil','tactical_roll','lamp_hang','lamp_jump','choke','choked','counter_throw','counter_carried','scissors_attack','scissors_held','wall_rebound'].includes(v.state))return false;
+    const distance=(v.x-this.x)*this.dir,predicted=distance+(v.vx||0)*this.dir*SCISSORS_CATCH;
+    if(distance<110||distance>225||predicted<95||predicted>235||
+       v.x-this.dir*150<this.minX+10||v.x-this.dir*150>this.maxX-10)return false;
+    this.scissorsStartPose=this.runPose();this.scissorsStartX=this.x;
+    this.scissorsTarget=v;this.scissorsBase=null;this.scissorsFallRig=null;
+    this.scissorsLatched=false;this.scissorsReleased=false;this.scissorsCD=this.ambientBetween(8,12);
+    this.state='scissors_attack';this.st=0;this.vx=0;this.vy=0;this.y=0;this.hoverY=0;this.hlBrake=0;
+    Snd.whoosh();return true;
+  }
+  breakScissors(){
+    const victim=this.scissorsTarget,owner=this.scissorsBy;
+    if(victim&&victim.scissorsBy===this){
+      if(this.scissorsBase)victim.rig=scissorsHeldRig(this);
+      this.scissorsTarget=null;victim.scissorsBy=null;
+      if(victim.state==='scissors_held'){
+        victim.fastGetup=false;victim.toRagdoll(-this.dir*90,80,true);
+      }
+    }else this.scissorsTarget=null;
+    if(this.state==='scissors_attack'){
+      this.state='air';this.st=0;this.y=Math.max(.5,this.y);this.vy=0;this.vx=0;this.dive=false;
+    }
+    this.scissorsBy=null;
+    if(owner&&owner.scissorsTarget===this){
+      owner.scissorsTarget=null;owner.scissorsLatched=false;
+      if(owner.state==='scissors_attack'){
+        owner.state='air';owner.st=0;owner.y=Math.max(.5,owner.y);owner.vy=0;owner.vx=0;owner.dive=false;
+      }
+    }
+    this.scissorsBase=null;
+  }
+  releaseScissors(){
+    const v=this.scissorsTarget;
+    if(!v||v.scissorsBy!==this||!this.scissorsBase)return false;
+    v.rig=scissorsHeldRig(this);v.x=clamp(v.rig.pel.x,v.minX,v.maxX);
+    this.scissorsFallRig=this.rig?cloneRig(this.rig):null;
+    this.x=clamp(this.rig?.pel.x??this.x,this.minX,this.maxX);
+    // Recoil slightly away from the falling opponent, so the prone landing
+    // remains readable rather than being hidden beneath the victim's body.
+    this.y=0;this.vy=0;this.vx=-this.dir*220;this.scissorsReleased=true;
+    this.scissorsTarget=null;v.scissorsBy=null;v.fastGetup=false;
+    const hit={dmg:11,zone:'torso',pw:.8,launch:true,noStagger:true,lvx:200,lvy:120};
+    v.hp=Math.max(0,v.hp-hit.dmg);Game.hitFX(this,v,hit,v.rig.head.x,v.rig.head.y);injure(v,'torso',.65);
+    if(v.hp<=0)Game.ko(v,this,hit);
+    else{v.toRagdoll(this.dir*170,-50);if(v.rag)v.rag.stunScale=1.15;v.dizzyAlpha=1;}
+    if(this.fx)this.fx.landing(this.x,this.gy,.5);Snd.thud();return true;
+  }
+  startWallRebound(v,side){
+    if(this.skin==='hector'||this.hp<=0||!['idle','run'].includes(this.state)||this.y>5||this.wallCD>0||
+       !Game.fighters.includes(this)||!Game.fighters.includes(v)||![-1,1].includes(side)||
+       Math.abs(this.x-(side<0?this.minX:this.maxX))>16||!v?.canBeHit()||!wallInterception(this,v,side))return false;
+    this.wallTarget=v;this.wallSide=side;this.wallLaunched=false;this.wallHit=false;this.wallLandAt=0;this.wallTurnRig=null;
+    this.wallCD=this.ambientBetween(16,24);this.state='wall_rebound';this.st=0;this.dir=side;
+    this.vx=0;this.vy=0;this.y=0;this.hoverY=0;this.hlBrake=0;Snd.hop();return true;
+  }
+  receiveWallStrike(att){
+    if(!att||areAllies(this,att)||!this.canBeHit()||isRollDucking(this))return false;
+    const hit={dmg:18,zone:'head',pw:1.15,launch:true,noStagger:true,lvx:380,lvy:300};
+    const p=this.rig?.neck||{x:this.x,y:this.gy-145};
+    this.hp=Math.max(0,this.hp-hit.dmg);this.fastGetup=false;
+    Game.hitFX(att,this,hit,p.x,p.y);injure(this,'head',.8);
+    if(this.hp<=0)Game.ko(this,att,hit);
+    else{this.toRagdoll(att.dir*380,300);if(this.rag)this.rag.stunScale=1.35;this.dizzyAlpha=1;}
+    return true;
   }
   startAssist(v){
     if(!this.familyOwner||this.state!=='idle'||this.hp<=0||!v||!areAllies(this,v)||
@@ -2694,9 +2822,12 @@ class Fighter{
     Snd.whoosh();
   }
   startJump(){if(this.skin==='hector'){this.startWheelDodge(this.dir);return;}this.vy=770;this.y=.5;this.state='air';this.st=0;this.hlBrake=0;this.fx&&this.fx.landing(this.x,this.gy,.5);}
-  startBodyJump(){
-    if(this.skin==='hector'||this.state!=='run'||this.hp<=0||this.y>5||Math.abs(this.vx)<260||
-       Game.fighters.filter(f=>f.hp>0).length!==1)return false;
+  startBodyJump(body=null){
+    if(this.skin==='hector'||this.state!=='run'||this.hp<=0||this.y>5||Math.abs(this.vx)<260)return false;
+    if(body){
+      const ahead=(body.x-this.x)*this.dir;
+      if(!Game.fighters.includes(body)||body.hp<=0||Math.abs(body.gy-this.gy)>30||ahead<55||ahead>190||!safeToVault(body,.7))return false;
+    }else if(Game.fighters.filter(f=>f.hp>0).length!==1)return false;
     // A normal running jump over a body: no flying kick or forced tumble.
     this.state='air';this.st=0;this.y=.5;this.vy=770;this.bodyJump=true;this.dive=false;this.hlBrake=0;
     Snd.hop();if(this.fx)this.fx.landing(this.x,this.gy,.45);return true;
@@ -2863,7 +2994,7 @@ class Fighter{
       const lo=height+a.y[0],hi=height+a.y[1],ov=Math.min(hi,otherHeight+200)-Math.max(lo,otherHeight+55);if(ov<20)continue;
       // A committed low squat ducks bare-handed strikes, not knees, bats,
       // lasers or the flying kick. The missed swing can still overextend.
-      if(o.crouchActive&&o.crouchTime>=.07&&a.fist&&!a.bat){this.dodgedBy=o;continue;}
+      if(a.fist&&!a.bat&&((o.crouchActive&&o.crouchTime>=.07)||isRollDucking(o))){this.dodgedBy=o;continue;}
       o.takeHit(this,a);
       this.lastHitTarget=o;hitAny=true;
       break;
@@ -2892,8 +3023,8 @@ class Fighter{
       (this.state==='attack'&&this.atk&&this.atk.air);
     const wasRunning=this.state==='run'&&!wasAirborne;
     const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
-    this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.bodyJump=false;
-    this.breakChoke();this.breakAssist();this.boxing=false;
+    this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;this.bodyJump=false;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
     this.hp=Math.max(0,this.hp-a.dmg);
     const impact=point&&typeof point.x==='number'?point:null;
     const px=impact?impact.x:this.x-att.dir*10;
@@ -2942,8 +3073,8 @@ class Fighter{
     // One independent 50/50 decision per damaging collision, not every frame
     // while the duck overlaps a body.
     const willFall=Math.random()<.5;
-    this.hp=Math.max(0,this.hp-damage);this.duckTarget=null;
-    this.breakChoke();this.breakAssist();this.boxing=false;this.shoveTarget=null;this.lampPullTarget=null;
+    this.hp=Math.max(0,this.hp-damage);this.duckTarget=null;this.wallTarget=null;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.shoveTarget=null;this.lampPullTarget=null;
     if(this.fx)this.fx.puff(duck.x,duck.y,3,.45);
     Snd.duck();Game.shake=Math.max(Game.shake,2);Game.hs=Math.max(Game.hs,.015);
     injure(this,'torso',.3);
@@ -2970,8 +3101,8 @@ class Fighter{
   }
   toRagdoll(vx,vy,gentle=false){
     this.prepareHighFall();
-    this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
-    this.breakChoke();this.breakAssist();this.boxing=false;
+    this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
     if(!this.rig)return;
     if(this.skin==='hector')this.detachWheelchair(vx);
     const high=!!this.fallDamage?.severe;
@@ -3026,7 +3157,7 @@ class Fighter{
     addLaserRip(this,mark);
     if(this.hp<=0)return;
     this.lampPullTarget=null;this.shoveTarget=null;
-    this.breakChoke();this.breakAssist();this.boxing=false;
+    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
     this.hp=Math.max(0,this.hp-(first?3.5:1.6));
     if(this.fx&&first)this.fx.blood(pt.x,pt.y,att.dir,6,.5);
     if(this.hp<=0){
@@ -3188,6 +3319,7 @@ class Fighter{
     const isHL=this.skin==='homelander';
     this.peaceful=this.hp>0&&!targetOpp;
     this.dashCD=Math.max(0,this.dashCD-dt);this.rollCD=Math.max(0,this.rollCD-dt);
+    this.scissorsCD=Math.max(0,this.scissorsCD-dt);this.wallCD=Math.max(0,this.wallCD-dt);
     this.rollBlindT=Math.max(0,this.rollBlindT-dt);if(this.rollBlindT<=0)this.rollBlindBy=null;
     this.boxCD=Math.max(0,this.boxCD-dt);this.guardCD=Math.max(0,this.guardCD-dt);this.shoveCD=Math.max(0,this.shoveCD-dt);
     if(this.skin==='tubtrooper')this.duckCD=Math.max(0,this.duckCD-dt);
@@ -3204,7 +3336,7 @@ class Fighter{
     if(this.burns.length){for(const b of this.burns)b.life-=dt;this.burns=this.burns.filter(b=>b.life>0);}
     for(const b of this.bloodStains)b.age+=dt;
     if(this.lz&&!(this.state==='attack'&&this.atk&&this.atk.laser))this.lz=null;
-    if(this.state!=='ragdoll'&&this.state!=='spawn'&&this.state!=='lamp_hang'&&(this.y>0||this.vy>0)){
+    if(!['ragdoll','spawn','lamp_hang','scissors_attack','scissors_held','wall_rebound'].includes(this.state)&&(this.y>0||this.vy>0)){
       if(this.gy===Game.gy)this.fallPeak=Math.max(this.fallPeak,this.y);
       this.vy-=2200*dt;this.y+=this.vy*dt;
       if(this.y<=0){const im=-this.vy;this.y=0;this.vy=0;this.onLand(im);}
@@ -3336,6 +3468,9 @@ class Fighter{
           for(const o of allFighters){
             if(o===this||areAllies(this,o)||o.hp<=0||!o.canBeHit())continue;
             const dx=(o.x-this.x)*this.dir;
+            // A compact rolling body can pass beneath the airborne feet; do
+            // not consume the kick or hit a phantom standing silhouette.
+            if(isRollDucking(o)&&this.y>30)continue;
             if(dx>-24&&dx<84&&this.y<175&&this.y>6){this.diveHit=true;this.kickHit(o);break;}
           }
         }
@@ -3437,6 +3572,84 @@ class Fighter{
         this.rollTarget=null;this.state='idle';this.st=0;this.comboT=9;
       }
       break;}
+     case 'scissors_attack':{
+      const v=this.scissorsTarget;
+      if(!this.scissorsReleased){
+        if(!v||!allFighters.includes(v)||v.hp<=0||Math.abs(v.gy-this.gy)>30||
+           (this.scissorsLatched&&v.scissorsBy!==this)){
+          this.breakScissors();this.state='air';this.st=0;this.y=Math.max(.5,this.y);this.vy=0;this.vx=this.dir*90;break;
+        }
+        if(!this.scissorsLatched){
+          const u=ease(clamp(this.st/SCISSORS_CATCH,0,1)),goal=v.x-this.dir*52;
+          const next=lerp(this.scissorsStartX,goal,u);
+          this.x+=clamp(next-this.x,-800*dt,800*dt);
+          this.y=80*Math.sin(Math.PI*.5*u);this.vx=0;
+          if(this.st>=SCISSORS_CATCH){
+            const gap=(v.x-this.x)*this.dir;
+            if(!v.canBeHit()||v.y>8||gap<15||gap>95||
+               ['guard','guard_recoil','tactical_roll','lamp_jump','lamp_hang','scissors_attack','scissors_held'].includes(v.state)){
+              this.scissorsTarget=null;this.state='air';this.st=0;this.vy=35;this.vx=this.dir*150;break;
+            }
+            v.breakChoke();v.breakAssist();v.breakScissors();
+            this.scissorsBase=cloneRig(v.rig);this.scissorsLatched=true;
+            v.scissorsBy=this;v.state='scissors_held';v.st=0;v.vx=0;v.vy=0;v.y=0;v.hoverY=0;
+            v.boxing=false;v.invT=0;v.dive=false;v.lz=null;
+          }
+        }
+        if(this.scissorsLatched){
+          const held=scissorsHeldRig(this),n=held.neck;
+          this.x=clamp(n.x-this.dir*52,this.minX,this.maxX);
+          this.y=clamp(this.gy-n.y-50,0,120);this.vx=0;this.vy=0;
+          if(this.st>=SCISSORS_RELEASE)this.releaseScissors();
+        }
+      }else{
+        this.vx*=Math.exp(-dt*6);
+        if(this.st>=SCISSORS_DUR){
+          this.scissorsBase=null;this.scissorsFallRig=null;this.scissorsLatched=false;
+          this.state='idle';this.st=0;this.vx=0;this.y=0;this.comboT=9;
+        }
+      }
+      break;}
+     case 'scissors_held':{
+      const owner=this.scissorsBy;
+      if(!owner||!allFighters.includes(owner)||owner.hp<=0||owner.state!=='scissors_attack'||owner.scissorsTarget!==this){
+        this.scissorsBy=null;this.fastGetup=false;this.toRagdoll(0,0,true);break;
+      }
+      this.vx=0;this.vy=0;break;}
+     case 'wall_rebound':{
+      const v=this.wallTarget,side=this.wallSide;
+      if(!this.wallLaunched){
+        this.vx=0;this.y=WALL_HEIGHT*ease(clamp(this.st/WALL_PUSH,0,1));
+        if(this.st>=WALL_PUSH){
+          // The climb is already complete: recheck from this instant rather
+          // than extrapolating the target through a second imaginary climb.
+          if(!v||!allFighters.includes(v)||!v.canBeHit()||!wallInterception(this,v,side,0,0)){
+            this.wallTarget=null;this.state='air';this.st=0;this.vy=-50;break;
+          }
+          this.wallTurnRig=this.rig?cloneRig(this.rig):null;this.wallTurnAt=this.st;
+          this.dir=-side;this.wallLaunched=true;this.vx=this.dir*WALL_SPEED;this.vy=WALL_LIFT;
+          Snd.whoosh();if(this.fx)this.fx.dash(this.x,this.gy-this.y,-side);
+        }
+      }else if(!this.wallLandAt){
+        this.vy-=2200*dt;this.y+=this.vy*dt;
+        this.x=clamp(this.x+this.vx*dt,this.minX,this.maxX);
+        this.buildRig(0);
+        if(!this.wallHit&&v&&allFighters.includes(v)&&v.hp>0&&v.rig&&v.canBeHit()&&!isRollDucking(v)&&this.y>8){
+          const n=v.rig.neck,near=Math.max(Math.hypot(this.rig.wN.x-n.x,this.rig.wN.y-n.y),
+            Math.hypot(this.rig.wF.x-n.x,this.rig.wF.y-n.y));
+          if((v.x-this.x)*this.dir>-15&&near<34&&v.receiveWallStrike(this)){
+            this.wallHit=true;this.vx*=.48;
+          }
+        }
+        if(this.y<=0){
+          const impact=-this.vy;this.y=0;this.vy=0;this.wallLandAt=this.st;this.vx*=.28;
+          this.onLand(impact);
+        }
+      }else{
+        this.vx*=Math.exp(-dt*10);
+        if(this.st-this.wallLandAt>=.22){this.state='idle';this.st=0;this.wallTarget=null;this.wallTurnRig=null;this.vx=0;this.comboT=9;}
+      }
+      break;}
      case 'standing_dropkick':{
       const v=this.rollTarget;
       if(!this.standingKickLaunched&&this.st>=STANDING_KICK_LAUNCH){
@@ -3464,9 +3677,15 @@ class Fighter{
       if(this.st>=SHOVE_DUR){this.state='idle';this.st=0;this.shoveTarget=null;this.comboT=9;}
       break;}
      case 'guard':{
-      // Some fighters shuffle both ways without lowering the guard.
-      const target=this.guardMoves?this.dir*32*Math.sin(this.st*3.2+this.guardPhase):0;
-      this.vx+=(target-this.vx)*Math.min(1,dt*6);
+      // Yield ground to an opponent actually advancing into the raised guard.
+      // Otherwise keep the optional, much smaller natural guard shuffle.
+      const pressure=allFighters.find(e=>e!==this&&e.hp>0&&!areAllies(this,e)&&
+        Math.abs(e.gy-this.gy)<40&&e.y<45&&(e.x-this.x)*this.dir>0&&
+        (e.x-this.x)*this.dir<205&&-e.vx*this.dir>25&&
+        !['ragdoll','getup','spawn','scissors_held'].includes(e.state));
+      const target=pressure?-this.dir*clamp(Math.abs(pressure.vx)*.78,65,185):
+        (this.guardMoves?this.dir*32*Math.sin(this.st*3.2+this.guardPhase):0);
+      this.vx+=(target-this.vx)*Math.min(1,dt*(pressure?11:6));
       this.walkPh+=this.vx*this.dir*dt*.1;
       if(this.st>=this.guardDur){this.state='idle';this.st=0;}
       break;}
@@ -3564,13 +3783,13 @@ class Fighter{
           this.fx.pool(bPt.x,this.gy+rnd(1,13),clamp((85-this.hp)/9,2.5,10));
         }
       }
-      // Keep the original get-up timings, but do not stand in midair after
-      // falling from a lamp; the retained ragdoll physics determines contact.
+      // Wait for floor contact, but do not let tiny solver movements prolong a
+      // knockout for many seconds. Strong holds may modestly extend the stun.
       if(this.hp>0&&r.grounded()&&!this.assistedBy){
         const stunScale=r.stunScale||1;
-        if(this.fastGetup){ if((r.t>.35&&r.settle>.08)||r.t>1.2)this.startGetup(); }
-        else if(r.t>.9*stunScale&&r.settle>.35)this.startGetup();
-        else if(r.t>4.2*stunScale)this.startGetup();
+        if(this.fastGetup){ if((r.t>.35&&r.settle>.08)||r.t>.9)this.startGetup(); }
+        else if(r.t>RAG_STUN_MIN*stunScale&&r.settle>.22)this.startGetup();
+        else if(r.t>RAG_STUN_MAX*stunScale)this.startGetup();
       }
       break;}
      case 'hector_phone':{
@@ -3618,12 +3837,12 @@ class Fighter{
       break;}
      case 'getup':{
       this.vx=0;
-      if(this.fastGetup)this.st+=dt*.8; // gets up faster after a dive/trip
-      if(this.st>=GETUP_DUR){this.state='idle';this.st=0;this.invT=.45;this.comboT=9;this.fastGetup=false;}
+      const duration=this.fastGetup?FAST_GETUP_RECOVERY:GETUP_RECOVERY;
+      if(this.st>=duration){this.state='idle';this.st=0;this.invT=.18;this.comboT=9;this.fastGetup=false;}
       break;}
     }
     if(this.state!=='ragdoll'){
-      this.x+=this.vx*dt;
+      if(this.state!=='wall_rebound')this.x+=this.vx*dt;
       const min=this.state==='choke'&&this.dir<0?this.minX+CHOKE_OFFSET:this.minX;
       const max=this.state==='choke'&&this.dir>0?this.maxX-CHOKE_OFFSET:this.maxX;
       this.x=clamp(this.x,min,max);
@@ -3635,13 +3854,14 @@ class Fighter{
       this.hoverY=0;
     }else if(this.state==='spawn'){
       this.hoverY=this.sp<3?0:HL_HOVER*ease(clamp(1-this.spT/.45,0,1));
-    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick'].includes(this.state)){
+    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound'].includes(this.state)){
       this.hoverY=0;
     }else if(this.state==='getup'){
-      if(this.st<1.76){this.hoverY=0;}
+      const poseTime=this.st*GETUP_DUR/(this.fastGetup?FAST_GETUP_RECOVERY:GETUP_RECOVERY);
+      if(poseTime<1.76){this.hoverY=0;}
       else{
         if(!this.hlLiftFx){this.hlLiftFx=true;if(this.fx)this.fx.landing(this.x,this.gy,.32);}
-        const lift=ease(clamp((this.st-1.76)/(GETUP_DUR-1.76),0,1));
+        const lift=ease(clamp((poseTime-1.76)/(GETUP_DUR-1.76),0,1));
         this.hoverY=(HL_HOVER+Math.sin(this.t*2.7+this.seed)*2.2)*lift;
       }
     }else{
@@ -3739,7 +3959,8 @@ class Fighter{
      case 'spawn':{
       if(this.sp<3){const p=Object.assign({},T_POSE);if(this.sp===2){p.H+=Math.sin(this.st*38)*1.2*(this.spT/.55);p.tl+=Math.sin(this.st*30)*2*(this.spT/.55);}p.ey=0;return p;}
       return mix(T_POSE,isHL?HL_IDLE:D,ease(1-this.spT/.45));}
-     case 'getup':return sampleKF(isWeaponSkin(this.skin)?GETUP_NEGAN:isHL?GETUP_HL:GETUP,this.st);
+     case 'getup':return sampleKF(isWeaponSkin(this.skin)?GETUP_NEGAN:isHL?GETUP_HL:GETUP,
+       this.st*GETUP_DUR/(this.fastGetup?FAST_GETUP_RECOVERY:GETUP_RECOVERY));
      case 'hector_phone':{
       const scene=Game.special,lean=scene?.owner===this?scene.reach*(1-scene.lift):0;
       return Object.assign({},HECTOR_SEATED,{tl:7+lean*9,hd:4+lean*3});
@@ -3777,6 +3998,15 @@ class Fighter{
       return P({H:lerp(80,67,lean),tl:lerp(-16,-55,lean)+step*4,hd:lerp(-14,-38,lean),px:lerp(-5,-14,lean),
         a1:68+step*8,e1:55,c1:0,a2:54-step*8,e2:62,c2:0,
         f1x:22+step*21,f1h:Math.max(0,step)*15,f2x:-22-step*18,f2h:Math.max(0,-step)*13,mo:.8,bg:0});}
+     case 'scissors_attack':{
+      if(this.st<.12)return mix(this.scissorsStartPose||D,sampleKF(SCISSORS_KF,this.st),ease(clamp(this.st/.12,0,1)));
+      return sampleKF(SCISSORS_KF,this.st);}
+     case 'wall_rebound':{
+      if(!this.wallLaunched)return mix(D,WALL_CLIMB_POSE,ease(clamp(this.st/WALL_PUSH,0,1)));
+      if(this.wallLandAt)return LAND;
+      const gap=this.wallTarget?(this.wallTarget.x-this.x)*this.dir:300;
+      const reach=this.wallHit?1:ease(clamp((175-gap)/75,0,1));
+      return mix(WALL_FLIGHT_POSE,WALL_STRIKE_POSE,reach);}
      case 'tactical_roll':{
       if(this.st<.12)return mix(this.rollStartPose||D,ROLL_TUCK,ease(clamp(this.st/.12,0,1)));
       if(this.st<.57)return ROLL_TUCK;
@@ -3918,8 +4148,13 @@ class Fighter{
       // original standing position left behind by the throw.
       this.x=clamp(this.rig.pel.x,this.minX,this.maxX);return;
     }
+    if(this.state==='scissors_held'&&this.scissorsBy?.scissorsBase){
+      this.rig=scissorsHeldRig(this.scissorsBy);
+      this.x=clamp(this.rig.pel.x,this.minX,this.maxX);
+      this.y=Math.max(0,this.gy-Math.max(this.rig.aN.y,this.rig.aF.y));return;
+    }
     const tp=this.targetPose();
-    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone'].includes(this.state);
+    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','scissors_attack','wall_rebound','hector_crawl','hector_remount','hector_phone'].includes(this.state);
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const hasBat=isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this);
@@ -3937,6 +4172,25 @@ class Fighter{
       }
     }
     if(this.state==='tactical_roll')rotateRollRig(R,this);
+    if(this.state==='scissors_attack'&&this.scissorsLatched&&!this.scissorsReleased&&this.scissorsBase){
+      const n=scissorsHeldRig(this).neck,dx=n.x-this.dir*52-R.pel.x,dy=n.y+12-R.pel.y;
+      for(const k of JN){R[k].x+=dx;R[k].y+=dy;}
+      // One leg passes in front and the other behind the same moving neck.
+      aimLegWorld(R,'N',n.x+this.dir*7,n.y+5);
+      aimLegWorld(R,'F',n.x-this.dir*7,n.y-5);
+    }
+    if(this.state==='scissors_attack'&&this.scissorsReleased&&this.scissorsFallRig&&this.st<SCISSORS_RELEASE+.16)
+      R=blendRig(this.scissorsFallRig,R,ease(clamp((this.st-SCISSORS_RELEASE)/.16,0,1)));
+    if(this.state==='wall_rebound'&&this.wallLaunched&&!this.wallLandAt){
+      if(this.wallTurnRig&&this.st-this.wallTurnAt<.1)
+        R=blendRig(this.wallTurnRig,R,ease(clamp((this.st-this.wallTurnAt)/.1,0,1)));
+      const v=this.wallTarget,gap=v?(v.x-this.x)*this.dir:300;
+      if(v?.rig&&!this.wallHit&&gap<175&&gap>-20){
+        const u=ease(clamp((175-gap)/75,0,1)),n=v.rig.neck;
+        aimArmWorld(R,'N',lerp(R.wN.x,n.x+this.dir*4,u),lerp(R.wN.y,n.y+3,u));
+        aimArmWorld(R,'F',lerp(R.wF.x,n.x-this.dir*4,u),lerp(R.wF.y,n.y-3,u));
+      }
+    }
     if(this.skin==='hector'&&['idle','run','wheel_dodge','wheel_bump','hector_phone'].includes(this.state))poseWheelchairArms(R,this);
     if(this.state==='hector_phone')poseHectorPhone(R,this,Game.special);
     if(this.state==='hector_crawl')poseHectorCrawlArms(R,this);
@@ -3957,19 +4211,17 @@ class Fighter{
   }
 }
 /* ============================ AUTONOMOUS BRAWL CONTROLLER ============================ */
-/*
-  Runners ignore fallen bodies. Only a sole survivor can occasionally jump
-  over a corpse already in their path, without a special braking/retreat plan.
-*/
+/* A downed enemy is not a useful charging target. Fighters can still vault a
+   corpse when alone and pursue an active opponent elsewhere in the arena. */
 function safeToVault(body,seconds){
   if(!body||body.gorePieces||body.state!=='ragdoll'||!body.rag||!body.rag.grounded()||
      body.rag.p.head.y<body.gy-100)return false;
   if(body.hp<=0)return true;
   if(body.fastGetup)return false;
   const r=body.rag,scale=r.stunScale||1;
-  // Earliest possible ordinary recovery: both the minimum stun and the rest
-  // threshold must be met, unless the old maximum-stun timeout comes first.
-  const earliest=Math.min(Math.max(.9*scale-r.t,.35-r.settle),4.2*scale-r.t);
+  // Earliest possible recovery, including the bounded fallback for a body
+  // that is grounded but still moving slightly.
+  const earliest=Math.min(Math.max(RAG_STUN_MIN*scale-r.t,.22-r.settle),RAG_STUN_MAX*scale-r.t);
   return earliest>seconds;
 }
 class AutoCombat{
@@ -3980,7 +4232,7 @@ class AutoCombat{
     this.farCD=rnd(.3,1.5);this.laserCD=rnd(1,3);
     this.dodgeP=rnd(.28,.5);this.retreatP=rnd(.35,.6);
     this.jumpDist=250;this.goalX=0;this.retRun=false;
-    this.vaultTarget=null;this.vaultSide=0;this.vaultStart=0;this.watchDistance=170;this.watchUntil=2;
+    this.vaultTarget=null;this.avoidBody=null;this.vaultSide=0;this.vaultStart=0;this.watchDistance=170;this.watchUntil=2;
     this.shoveSeen=-1;this.pendingShove=null;this.pendingShoveT=0;
     this.lampCheck=rnd(5,12);this.lampTarget=null;this.hangSeen=null;this.hangStamp=-1;this.hangResponse=null;
     this.rolled=false;this.intercept=false;this.afterHop=0;this.reactAction='hop';
@@ -3991,7 +4243,8 @@ class AutoCombat{
     this.bridgeAlertSeen=new WeakMap();this.bridgeAlert=null;
     this.wanderAction='stand';this.wanderT=1.5;this.wanderDir=1;
     this.duckPlanTarget=null;this.duckPlanT=0;this.duckMaintain=false;this.duckIdeal=340;
-    this.chargeDuckDecided=false;this.chargeRollDecided=false;this.rollCheck=2.5;
+    this.chargeDuckDecided=false;this.chargeRollDecided=false;this.chargeScissorsDecided=false;this.chargeScissorsPlanned=false;this.rollCheck=2.5;
+    this.wallCheck=3;this.wallPlanTarget=null;this.wallPlanSide=0;
   }
   setMode(m){this.mode=m;this.modeT=0;}
   wander(dt,f,st){
@@ -4131,22 +4384,24 @@ class AutoCombat{
   }
   startCharge(dist){
     this.setMode('charge');this.chargeDuckDecided=false;this.chargeRollDecided=false;
+    this.chargeScissorsDecided=false;this.chargeScissorsPlanned=false;
     const r=Math.random();
-    // 10%: never jumps and runs into the enemy; 12%: jumps too early; 10%: too late; otherwise a good timing
-    let jd=r<.10?-1:r<.22?rnd(350,440):r<.32?rnd(30,70):rnd(190,300);
+    // Most charges aim for a useful takeoff; occasional imperfect timing
+    // keeps exchanges varied without deliberately running into the opponent.
+    let jd=r<.1?rnd(300,340):r<.2?rnd(145,185):rnd(190,270);
     if(jd>0&&jd>dist-120)jd=Math.max(30,dist-120);
     this.jumpDist=jd;
   }
   update(dt,f,o,all){
     const c=f.ctrl;
     c.mx=0;c.jump=false;c.punch=false;c.run=false;c.laser=false;c.hop=false;c.noFace=false;c.crouch=false;
-    this.attackWait-=dt;this.hopCD-=dt;this.farCD-=dt;this.laserCD-=dt;this.lampCheck-=dt;this.spaceCD-=dt;this.bridgeTackleCD-=dt;this.duckPlanT-=dt;this.rollCheck-=dt;this.modeT+=dt;
+    this.attackWait-=dt;this.hopCD-=dt;this.farCD-=dt;this.laserCD-=dt;this.lampCheck-=dt;this.spaceCD-=dt;this.bridgeTackleCD-=dt;this.duckPlanT-=dt;this.rollCheck-=dt;this.wallCheck-=dt;this.modeT+=dt;
     this.pendingShoveT=Math.max(0,this.pendingShoveT-dt);
     if(f.hp<=0){this.mode='engage';this.openingTarget=null;this.lampTarget=null;return;}
     const st=f.state;
     if(['ragdoll','getup','stagger_fall','push_stagger','spawn','hit','run_hit_stop'].includes(st)){
       this.mode='engage';this.reactT=-1;this.reactAttacker=null;this.openingTarget=null;this.lampTarget=null;
-      this.pendingShove=null;this.vaultTarget=null;this.downTarget=null;this.downDecided=false;
+      this.pendingShove=null;this.vaultTarget=null;this.avoidBody=null;this.downTarget=null;this.downDecided=false;this.wallPlanTarget=null;
       if(!['ragdoll','stagger_fall','push_stagger'].includes(st))f.faceOpp(o);
       return;
     }
@@ -4166,14 +4421,23 @@ class AutoCombat{
       this.vaultTarget=null;this.downTarget=null;this.setMode('engage');
     }
     const living=Game.fighters.filter(e=>e.hp>0).length;
-    if(st==='run'&&(o?.state==='ragdoll'||(o?.state==='getup'&&o.st<1.35))){
-      // A runner does not abort a charge because its current target fell.
-      // Seek another standing enemy, or keep moving in the same direction.
+    if(st==='run'&&(o?.state==='ragdoll'||o?.state==='getup'||o?.state==='spawn')){
+      // Re-target a standing enemy if there is one. If the last opponent
+      // falls, brake instead of blindly sprinting into or through their body.
       const active=all.filter(e=>e!==f&&!areAllies(f,e)&&e.hp>0&&
         !['ragdoll','getup','spawn'].includes(e.state));
-      o=active.sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0]||null;
-      if(!o&&living>1){
-        c.noFace=true;c.mx=f.x<=f.minX+4?1:f.x>=f.maxX-4?-1:f.dir;c.run=true;return;
+      if(active.length)o=active.sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
+      else{this.setMode('engage');c.noFace=true;return;}
+    }
+    if(st==='run'&&o&&!['ragdoll','getup','spawn'].includes(o.state)&&Math.abs(f.vx)>220){
+      const obstacle=all.find(e=>e!==f&&e!==o&&!areAllies(f,e)&&e.hp>0&&
+        ['ragdoll','getup'].includes(e.state)&&Math.abs(e.gy-f.gy)<30&&
+        (e.x-f.x)*f.dir>=55&&(e.x-f.x)*f.dir<=175&&(o.x-e.x)*f.dir>0);
+      if(obstacle){
+        if(f.startBodyJump(obstacle)){
+          this.vaultTarget=obstacle;this.avoidBody=null;this.setMode('vault_air');c.noFace=true;return;
+        }
+        this.avoidBody=obstacle;this.setMode('avoid_down');c.noFace=true;return;
       }
     }
     if(st==='run'&&living===1&&Math.abs(f.vx)>=260){
@@ -4199,7 +4463,7 @@ class AutoCombat{
       this.duckPlanTarget=null;this.wander(dt,f,st);return;
     }
     const dx=o.x-f.x,dist=Math.abs(dx),toward=dx>=0?1:-1;
-    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick'].includes(st)){
+    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound'].includes(st)){
       c.noFace=true;return;
     }
     // Navigate between floors before ordinary 1-D combat. A pursuer can use
@@ -4268,7 +4532,9 @@ class AutoCombat{
         if(e.st>e.atk.hs-.02)continue;
         if(this.hopCD<=0&&this.reactT<0&&Math.random()<this.dodgeP*(f.hp<45?1.35:1)){
           this.reactT=rnd(.015,.06);this.reactAttacker=e;
-          this.reactAction=e.atk.fist&&!e.atk.bat&&Math.random()<.32?'duck':'hop';
+          const response=f.ambientRandom();
+          this.reactAction=e.atk.fist&&!e.atk.bat&&response<.07?'roll':
+            e.atk.fist&&!e.atk.bat&&response<.36?'duck':'hop';
         }
       }
       if(this.reactT>=0){
@@ -4283,6 +4549,7 @@ class AutoCombat{
             if(this.reactAction==='duck'){
               this.setMode('duck');this.spaceDuration=rnd(.48,.8);c.crouch=true;c.noFace=true;return;
             }
+            if(this.reactAction==='roll'&&f.startTacticalRoll(threat,false)){this.setMode('engage');return;}
             if(f.guardCD<=0&&Math.random()<.25&&f.startGuard(threat)){this.afterHop=0;return;}
             c.noFace=true;c.hop=true;this.afterHop=.5;return;
           }
@@ -4299,6 +4566,33 @@ class AutoCombat{
     }
 
     const oppDown=o.state==='ragdoll'||o.state==='getup'||o.state==='spawn';
+    if(this.mode==='avoid_down'){
+      const body=this.avoidBody;
+      if(!body||!all.includes(body)||body.hp<=0||!['ragdoll','getup'].includes(body.state)||
+         (o!==body&&!oppDown&&dist<135)){
+        this.avoidBody=null;this.setMode('engage');return;
+      }
+      const delta=body.x-f.x,range=Math.abs(delta),face=delta>=0?1:-1;
+      c.noFace=true;f.dir=face;
+      if(range<155)c.mx=-face;
+      else if(range>195&&safeToVault(body,.7)){c.mx=face;c.run=true;}
+      return;
+    }
+    if(this.mode==='wall_approach'){
+      const v=this.wallPlanTarget,side=this.wallPlanSide,wall=side<0?f.minX:f.maxX;
+      const distance=Math.abs(f.x-wall),approach=distance/(185*f.speedMul());
+      const danger=all.some(e=>e!==f&&e!==v&&!areAllies(f,e)&&e.hp>0&&
+        Math.abs(e.gy-f.gy)<40&&Math.abs(e.x-f.x)<130&&!['ragdoll','getup','spawn'].includes(e.state));
+      if(st!=='idle'||!v||v!==o||oppDown||danger||this.modeT>2.2||
+         (v.x-f.x)*(-side)<95||!wallInterception(f,v,side,approach)){
+        this.wallPlanTarget=null;this.setMode('engage');return;
+      }
+      c.noFace=true;f.dir=-side;
+      if(distance>12){c.mx=side;return;}
+      this.wallPlanTarget=null;this.setMode('engage');
+      if(f.startWallRebound(v,side))return;
+      return;
+    }
     if(this.mode==='duck'){
       if(st!=='idle'||oppDown||this.modeT>=this.spaceDuration){this.setMode('engage');return;}
       c.noFace=true;c.crouch=true;f.dir=toward;
@@ -4343,9 +4637,8 @@ class AutoCombat{
       const body=this.downTarget;
       const danger=all.some(e=>e!==f&&e!==body&&e.hp>0&&
         !['spawn','ragdoll','getup','stagger_fall','push_stagger'].includes(e.state)&&Math.abs(e.x-f.x)<180);
-      if(!body||!all.includes(body)||body.state!=='ragdoll'||danger||
-         (body.hp<=0&&this.modeT>=this.watchUntil)){
-        this.downTarget=null;this.setMode('engage');return;
+      if(!body||!all.includes(body)||body.state!=='ragdoll'||danger||this.modeT>=this.watchUntil){
+        this.downTarget=null;this.downDecided=false;this.setMode('engage');return;
       }
       if(st!=='idle')return;
       const d=body.x-f.x,range=Math.abs(d),face=d>=0?1:-1;
@@ -4366,12 +4659,24 @@ class AutoCombat{
           this.setMode('engage');return;
         }
       }
-      if(!this.chargeRollDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=200){
+      if(!this.chargeScissorsDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=260){
+        this.chargeScissorsDecided=true;
+        this.chargeScissorsPlanned=f.skin!=='hector'&&o.skin!=='hector'&&f.scissorsCD<=0&&
+          Math.abs(f.gy-o.gy)<30&&o.y<8&&f.ambientRandom()<.42;
+      }
+      if(this.chargeScissorsPlanned&&st==='run'&&dist<=225){
+        this.chargeScissorsPlanned=false;
+        if(f.startNeckScissors(o)){this.setMode('engage');return;}
+      }
+      if(!this.chargeScissorsPlanned&&!this.chargeRollDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=200){
         this.chargeRollDecided=true;
         if(f.ambientRandom()<.62&&f.startTacticalRoll(o,true))return;
       }
+      // If a target suddenly closes the gap before takeoff, plant the feet
+      // and fight rather than intentionally colliding at sprint speed.
+      if(st==='run'&&dist<82){this.setMode('engage');return;}
       c.mx=toward;c.run=true;
-      if(st==='run'&&this.jumpDist>0&&dist<=this.jumpDist&&Math.abs(f.vx)>=RUN_SPD*(dist>260?.88:.5)){
+      if(st==='run'&&!this.chargeScissorsPlanned&&this.jumpDist>0&&dist<=this.jumpDist&&Math.abs(f.vx)>=RUN_SPD*(dist>260?.88:.5)){
         c.jump=true;this.setMode('engage');
       }
       return;
@@ -4400,8 +4705,8 @@ class AutoCombat{
       if(this.downTarget!==o){this.downTarget=o;this.downDecided=false;}
       if(!this.downDecided){
         this.downDecided=true;
-        const W=Game.W;this.goalX=o.x<W/2?W-120:120;
-        // Preserve the original walk/run away followed by wait and charge.
+        const W=Game.W;this.goalX=f.x>=o.x?W-120:120;
+        // Retreat toward the open side, never through the downed opponent.
         if(o.hp>0&&Math.abs(f.x-this.goalX)>260&&Math.random()<this.retreatP){
           this.retRun=Math.random()<.55;this.setMode('retreat');return;
         }
@@ -4416,6 +4721,18 @@ class AutoCombat{
       return;
     }
     this.downDecided=false;this.downTarget=null;
+    // A wall trick is deliberately infrequent and only planned when the enemy
+    // is on the open side and their projected path intersects the short leap.
+    if(this.wallCheck<=0&&f.wallCD<=0){
+      this.wallCheck=f.ambientBetween(5,9);
+      const side=f.x<Game.W/2?-1:1,wall=side<0?f.minX:f.maxX,room=Math.abs(f.x-wall);
+      const towardWall=(o.vx||0)*side;
+      if(f.skin!=='hector'&&room<=210&&(o.x-f.x)*(-side)>145&&
+         (towardWall>25||dist<270)&&wallInterception(f,o,side,room/(185*f.speedMul()))&&
+         f.ambientRandom()<.24){
+        this.wallPlanTarget=o;this.wallPlanSide=side;this.setMode('wall_approach');return;
+      }
+    }
     // A planted fighter may roll too, but a planned running charge is the
     // more common entry. Decisions are occasional, not re-rolled per frame.
     if(this.rollCheck<=0&&dist>=75&&dist<=160&&f.rollCD<=0){
@@ -4490,7 +4807,7 @@ class AutoCombat{
     if(incoming){
       if(!this.rolled){this.rolled=true;this.intercept=Math.random()<.6;if(this.intercept)this.attackWait=Math.min(this.attackWait,rnd(0,.1));}
     }else this.rolled=false;
-    if(dist>380&&this.farCD<=0){
+    if(dist>310&&this.farCD<=0){
       this.farCD=rnd(1.5,3);
       if(f.skin==='homelander'&&this.laserCD<=0&&Math.random()<.5){c.laser=true;this.laserCD=rnd(5,9);return;}
       if(Math.random()<.5){this.startCharge(dist);return;}
@@ -4584,22 +4901,42 @@ function drawLamp(g,lamp){
   g.restore();
 }
 /* ============================ BACKGROUND ============================ */
+// Both halves use the same world-coordinate grid, including at y=0.
+function drawFence(g,W,y0,y1){
+  g.strokeStyle='rgba(180,190,210,.06)';g.lineWidth=1;
+  const extent=Math.max(Math.abs(y0),Math.abs(y1));
+  for(let k=-Math.ceil(extent/22)*22;k<W+extent;k+=22){
+    g.beginPath();g.moveTo(k+y0,y0);g.lineTo(k+y1,y1);g.stroke();
+    g.beginPath();g.moveTo(k-y0,y0);g.lineTo(k-y1,y1);g.stroke();
+  }
+}
 function makeBG(W,H,gy,S){
-  const c=document.createElement('canvas');const px=S/BODY_PIXEL;c.width=Math.ceil(W*px);c.height=Math.ceil(H*px);let x=c.getContext('2d');x.imageSmoothingEnabled=false;x.scale(px,px);
-  let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b0910');g.addColorStop(.6,'#221620');g.addColorStop(1,'#150f14');x.fillStyle=g;x.fillRect(0,0,W,H);
+  const c=document.createElement('canvas'),px=S/BODY_PIXEL,worldH=H-WORLD_TOP;
+  c.width=Math.ceil(W*px);c.height=Math.ceil(worldH*px);
+  let x=c.getContext('2d');x.imageSmoothingEnabled=false;x.scale(px,px);x.translate(0,-WORLD_TOP);
+  // One wall canvas spans both floors. Its gradient, brick courses, grime and
+  // sign glow therefore have no seam at the former top edge of the arena.
+  let g=x.createLinearGradient(0,WORLD_TOP,0,H);
+  g.addColorStop(0,'#050609');g.addColorStop(.35,'#0b0b11');g.addColorStop(2/3,'#0b0910');
+  g.addColorStop(.87,'#221620');g.addColorStop(1,'#150f14');x.fillStyle=g;x.fillRect(0,WORLD_TOP,W,worldH);
   x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1;
-  for(let y=0,r=0;y<gy-60;y+=22,r++){const off=(r%2)*30;for(let xx=-off;xx<W;xx+=60)x.strokeRect(xx,y,60,22);}
-  for(let i=0;i<300;i++){x.fillStyle=`rgba(${rnd(60,130)|0},${rnd(25,50)|0},${rnd(25,45)|0},${rnd(.03,.1)})`;x.fillRect(rnd(W),rnd(gy-60),rnd(10,60),rnd(6,22));}
+  for(let row=Math.floor(WORLD_TOP/22);row*22<gy-60;row++){
+    const y=row*22,off=((row%2+2)%2)*30;
+    for(let xx=-off;xx<W;xx+=60)x.strokeRect(xx,y,60,22);
+  }
+  for(let i=0;i<300;i++){x.fillStyle=`rgba(${rnd(60,130)|0},${rnd(25,50)|0},${rnd(25,45)|0},${rnd(.03,.1)})`;x.fillRect(rnd(W),rnd(WORLD_TOP,gy-60),rnd(10,60),rnd(6,22));}
+  const neon=x.createRadialGradient(W/2,65,10,W/2,65,230);
+  neon.addColorStop(0,'rgba(255,35,60,.09)');neon.addColorStop(.55,'rgba(255,35,60,.025)');neon.addColorStop(1,'rgba(255,35,60,0)');
+  x.fillStyle=neon;x.fillRect(W/2-230,-165,460,460);
   x.save();x.font="900 56px 'Russo One',Impact,sans-serif";x.textAlign='center';x.shadowColor='#ff2a44';x.shadowBlur=28;x.strokeStyle='#ff4a5e';x.lineWidth=3;x.strokeText('DUMMY FURY',W/2,110);x.fillStyle='rgba(255,120,130,.25)';x.fillText('DUMMY FURY',W/2,110);x.restore();
   // Keep the chain-link, railing and floor on a transparent foreground so
   // animated spectators remain behind the enclosure.
-  const front=document.createElement('canvas');front.width=c.width;front.height=c.height;
+  const front=document.createElement('canvas');front.width=c.width;front.height=Math.ceil(H*px);
   x=front.getContext('2d');x.imageSmoothingEnabled=false;x.scale(px,px);
-  x.strokeStyle='rgba(180,190,210,.06)';x.lineWidth=1;
-  for(let i=-H;i<W+H;i+=22){x.beginPath();x.moveTo(i,20);x.lineTo(i+H,20+H);x.stroke();x.beginPath();x.moveTo(i+H,20);x.lineTo(i,20+H);x.stroke();}
+  drawFence(x,W,0,H);
   x.fillStyle='#17151b';x.fillRect(0,gy-62,W,8);x.fillStyle='rgba(255,255,255,.12)';x.fillRect(0,gy-62,W,1.5);
   x.fillStyle='#0f0d12';for(let xx=20;xx<W;xx+=70)x.fillRect(xx,gy-54,5,30);
-  x.fillStyle='#14121a';x.fillRect(22,0,10,gy-24);x.fillRect(W-32,0,10,gy-24);
+  x.fillStyle='#101116';x.fillRect(22,0,10,gy-24);x.fillRect(W-32,0,10,gy-24);
   const ft=gy-24;g=x.createLinearGradient(0,ft,0,H);g.addColorStop(0,'#2d2b33');g.addColorStop(1,'#16151a');x.fillStyle=g;x.fillRect(0,ft,W,H-ft);
   x.fillStyle='rgba(0,0,0,.5)';x.fillRect(0,ft,W,3);
   x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1.2;
@@ -4613,18 +4950,9 @@ function makeUpperBG(W,S){
   const h=-WORLD_TOP,px=S/BODY_PIXEL,c=document.createElement('canvas');
   c.width=Math.ceil(W*px);c.height=Math.ceil(h*px);
   const g=c.getContext('2d');g.imageSmoothingEnabled=false;g.scale(px,px);g.translate(0,-WORLD_TOP);
-  const wall=g.createLinearGradient(0,WORLD_TOP,0,0);
-  wall.addColorStop(0,'#050609');wall.addColorStop(.38,'#0b0b11');wall.addColorStop(1,'#171018');
-  g.fillStyle=wall;g.fillRect(0,WORLD_TOP,W,h);
-  // Dark brick courses continue above the old scene without upper spectators.
-  g.strokeStyle='rgba(87,70,77,.12)';g.lineWidth=1;
-  for(let y=WORLD_TOP;y<0;y+=22){const off=(Math.floor((y-WORLD_TOP)/22)%2)*30;
-    for(let x=-off;x<W;x+=60)g.strokeRect(x,y,60,22);}
-  g.strokeStyle='rgba(170,180,198,.055)';g.lineWidth=1;
-  for(let x=-h;x<W+h;x+=22){
-    g.beginPath();g.moveTo(x,WORLD_TOP);g.lineTo(x+h,0);g.stroke();
-    g.beginPath();g.moveTo(x+h,WORLD_TOP);g.lineTo(x,0);g.stroke();
-  }
+  // Transparent upper-floor details sit over the very same wall as the lower
+  // arena. Fence diagonals continue at exactly the same phase across y=0.
+  drawFence(g,W,WORLD_TOP,0);
   // Actual ceiling and dark steel trusses, from which the lamp ropes hang.
   g.fillStyle='#090a0e';g.fillRect(0,WORLD_TOP,W,18);
   g.fillStyle='#202128';g.fillRect(0,WORLD_TOP+16,W,6);
@@ -4801,7 +5129,10 @@ const Game={
     const asp=iw/ih;this.W=clamp(asp*540,800,1300);
     // On narrow/portrait screens fit the whole canvas in the viewport instead.
     const displayH=Math.min(ih,iw*540/this.W);this.displayScale=displayH/540;
-    const ratio=Math.min(devicePixelRatio||1,1.5,810/displayH);this.S=ratio*this.displayScale;
+    // Keep the final buffer bounded on high-DPR phones: a 2x display buffer
+    // retains the fixed-resolution art without the 3x rasterization cost.
+    // Desktop output is also capped at the Retina reference scale.
+    this.S=Math.min(WORLD_RENDER_SCALE,this.displayScale*clamp(devicePixelRatio||1,1,2));
     this.cv.width=Math.round(this.W*this.S);this.cv.height=Math.round(540*this.S);
     this.cv.style.height=displayH+'px';this.cv.style.width=(this.W*displayH/540)+'px';
     this.cv.style.top=((ih-displayH)/2)+'px';
@@ -4861,11 +5192,11 @@ const Game={
     }
   },
   buildBG(){
-    this.bg=makeBG(this.W,540,this.gy,this.S);this.upperBG=makeUpperBG(this.W,this.S);this.vig=makeVignette(this.W,540,this.S);
+    this.bg=makeBG(this.W,540,this.gy,WORLD_RENDER_SCALE);this.upperBG=makeUpperBG(this.W,WORLD_RENDER_SCALE);this.vig=makeVignette(this.W,540,this.S);
     const keep=this.dc&&this.dc.width>0?this.dc:null;
     const old=document.createElement('canvas');
     if(keep){old.width=this.dc.width;old.height=this.dc.height;old.getContext('2d').drawImage(this.dc,0,0);}
-    const bodyScale=this.S/BODY_PIXEL, headScale=this.S/HEAD_PIXEL;
+    const bodyScale=WORLD_RENDER_SCALE/BODY_PIXEL, headScale=WORLD_RENDER_SCALE/HEAD_PIXEL;
     const makeLayer=(scale)=>{
       const c=document.createElement('canvas');
       c.width=Math.ceil(this.W*scale);c.height=Math.ceil(540*scale);
@@ -4884,8 +5215,7 @@ const Game={
     // and the beam itself retain their deliberately pixelated layers.
     this.laserLayer=makeLayer(this.S);
     this.markLayer=makeLayer(bodyScale);
-    this.bloodLayer=makeLayer(bodyScale);this.puddleMaskLayer=makeLayer(bodyScale);
-    this.reflectionLayer=makeLayer(bodyScale);this.bloodVersion=-1;
+    this.bloodLayer=makeLayer(bodyScale);this.bloodVersion=-1;
     this.dc.width=Math.ceil(this.W*bodyScale);this.dc.height=Math.ceil(540*bodyScale);
     this.dctx=this.dc.getContext('2d');this.dctx.imageSmoothingEnabled=false;
     if(keep){this.dctx.setTransform(1,0,0,1,0,0);this.dctx.drawImage(old,0,0,this.dc.width,this.dc.height);}
@@ -5099,13 +5429,13 @@ const Game={
   },
   clearBodies(){
     if(this.special?.owner?.hp<=0)this.cancelHectorSpecial();
-    for(const f of this.fighters)if(f.hp<=0){f.clearLamp();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters)if(f.hp<=0){f.clearLamp();f.breakScissors();f.breakChoke();f.breakAssist();}
     this.fighters=this.fighters.filter(f=>f.hp>0);
     this.fx.gibs=[];this.droppedBats=[];this.goreKey=null;
   },
   clearAll(){
     this.cancelHectorSpecial();
-    for(const f of this.fighters){f.clearLamp();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters){f.clearLamp();f.breakScissors();f.breakChoke();f.breakAssist();}
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.cars=[];this.pendingCalls=[];
     this.fx.clearBlood();
     for(const key of ['sm','sp','gibs','laserSparks','fl','rg'])this.fx[key]=[];
@@ -5183,7 +5513,7 @@ const Game={
     a=a||{};
     const delayed=!a.noStagger&&!a.preserveRagdoll&&!a.keepRag&&
       (a.launch||a.pw>=.4)&&v.canStagger(att)&&Math.random()<STAGGER_KO_CHANCE;
-    v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;
+    v.breakScissors();v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;
     if(isWeaponSkin(v.skin)&&!v.batLost){
       const R=v.rig;
       const bx=R&&R.bd?R.wN.x+R.bd.x*24:v.x+v.dir*26;
@@ -5221,8 +5551,10 @@ const Game={
       if(o===f||areAllies(f,o)||o.hp<=0||!canSeeFighter(f,o))continue;
       const dist=Math.abs(o.x-f.x);
       const vertical=f.rig&&o.rig?Math.abs(f.rig.pel.y-o.rig.pel.y):Math.abs((f.gy-f.y)-(o.gy-o.y));
-      const downPenalty=(o.state==='ragdoll'||o.state==='getup'||o.state==='spawn')?280:0;
-      const sc=dist+Math.min(600,vertical*.5)+downPenalty;
+      const downPenalty=(o.state==='ragdoll'||o.state==='getup'||o.state==='spawn')?460:0;
+      const threatening=vertical<120&&dist<240&&(f.x-o.x)*o.dir>0&&
+        (o.state==='attack'||o.dive||o.state==='run');
+      const sc=dist+Math.min(600,vertical*.6)+downPenalty-(threatening?75:0);
       if(sc<bestScore){bestScore=sc;best=o;}
     }
     return best;
@@ -5253,8 +5585,8 @@ const Game={
     }
     for(const lamp of this.lamps)lamp.update(dt,this);
     // Owners/throwers update before the restrained fighter, independent of
-    // spawn order, then the holder's hands are aligned to the current neck.
-    const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
+    // spawn order; the holder's hands or legs then follow the current neck.
+    const dependent=f=>['choked','counter_carried','scissors_held'].includes(f.state)||!!f.assistedBy;
     const order=[...this.fighters.filter(f=>!dependent(f)),...this.fighters.filter(dependent)];
     for(const f of order){
       const opp=f.hp>0?this.findBestOpponent(f):null;
@@ -5272,6 +5604,9 @@ const Game={
     }
     for(const f of this.fighters){
       if(f.state==='choke'&&f.chokeTarget&&f.chokeTarget.rig)f.buildRig(0);
+      if(f.state==='scissors_attack'&&f.scissorsLatched&&f.scissorsTarget?.scissorsBy===f){
+        f.scissorsTarget.buildRig(0);f.buildRig(0);
+      }
     }
     if(this.hectorSpecialEnabled&&!this.special){
       // Another Hector may be out of sight or unable to call; don't let him
@@ -5308,10 +5643,10 @@ const Game={
     }
     for(let i=0;i<alive.length;i++){
       const A=alive[i];
-      if(A.hp<=0||A.y>=60||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(A.state))continue;
+      if(A.hp<=0||A.y>=60||['ragdoll','spawn','run','counter_carried','tactical_roll','scissors_attack','scissors_held','wall_rebound','hector_crawl','hector_remount'].includes(A.state))continue;
       for(let j=i+1;j<alive.length;j++){
         const B=alive[j];
-        if(B.hp<=0||B.y>=60||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(B.state))continue;
+        if(B.hp<=0||B.y>=60||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','scissors_attack','scissors_held','wall_rebound','hector_crawl','hector_remount'].includes(B.state))continue;
         if(A.chokeTarget===B||B.chokeTarget===A||A.flankTarget===B||B.flankTarget===A||A.lampPullTarget===B||B.lampPullTarget===A||A.assistTarget===B||B.assistTarget===A)continue;
         const dx=B.x-A.x,m=54;
         if(Math.abs(dx)<m){
@@ -5346,8 +5681,8 @@ const Game={
     if(camera){ctx.translate(W/2,H/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);}
     const viewY=camera?clamp(camera.y-H/2,WORLD_TOP,0):0;
     for(const layer of [this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
+    ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
     ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
-    ctx.drawImage(this.bg.back,0,0,W,H);
     clearPixelLayer(this.audienceLayer);
     if(this.audience)this.audience.draw(this.audienceLayer.ctx);
     ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
@@ -5359,15 +5694,9 @@ const Game={
     const blood=this.fx.bloodField;
     if(this.bloodVersion!==blood.version){
       clearPixelLayer(this.bloodLayer);blood.drawBase(this.bloodLayer.ctx);
-      clearPixelLayer(this.puddleMaskLayer);blood.drawReflectionMask(this.puddleMaskLayer.ctx);
       this.bloodVersion=blood.version;
     }
     ctx.drawImage(this.bloodLayer.canvas,0,0,W,H);
-    if(blood.hasPuddles()){
-      clearPixelLayer(this.reflectionLayer);
-      blood.drawReflections(this.reflectionLayer.ctx,this.fighters,this.lamps,this.time,this.puddleMaskLayer.canvas,drawReflectedFighter);
-      ctx.drawImage(this.reflectionLayer.canvas,0,0,W,H);
-    }
     // fading laser scorch marks on the floor / walls
     if(this.fx.marks.length){
       clearPixelLayer(this.markLayer);
@@ -5412,7 +5741,7 @@ const Game={
       ctx.drawImage(this.goreLayer.canvas,0,viewY,W,H);
     }else this.goreKey=null;
 
-    const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
+    const dependent=f=>['choked','counter_carried','scissors_held'].includes(f.state)||!!f.assistedBy;
     const baseOrder=[...this.fighters.filter(f=>f.hp<=0),
       ...this.fighters.filter(f=>f.hp>0&&!dependent(f)),
       ...this.fighters.filter(f=>f.hp>0&&dependent(f))];
@@ -5471,6 +5800,9 @@ const Game={
       }else if(f.state==='counter_carried'&&f.chokeTarget&&f.chokeTarget.rig){
         const thrower=f.chokeTarget;
         paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,thrower),false);
+      }else if(f.state==='scissors_held'&&f.scissorsBy?.rig){
+        const holder=f.scissorsBy;
+        paintLayer(this.frontLayer,q=>drawPixelLeg(q,holder.rig,holder,false,SK_[holder.skin]||SK_.jane),false);
       }
       ctx.restore();
     }
