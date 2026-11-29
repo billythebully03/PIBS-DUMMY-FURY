@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { SkinKey } from "../Gameplay/HEROES/CHARACTERS/characters";
 import { drawPropPreview } from "../game/props";
 import type { PropKind } from "../game/props";
+import { BEHAVIORS } from "../game/social";
+import type { Behavior } from "../game/social";
 
 type Season = "original" | "breaking-good";
 type SectionKey = "all" | Season;
@@ -18,9 +21,9 @@ export const CHARACTER_LIST: { key: SkinKey; label: string; color: string; seaso
   { key: "hector", label: "Гектор", color: "#B5A47D", season: "breaking-good" },
 ];
 export const ENTITY_LIST: { key: PropKind; label: string; color: string }[] = [
-  { key: "crate", label: "Ящик", color: "#D2A06A" },
   { key: "table", label: "Стол", color: "#D2A06A" },
   { key: "chair", label: "Стул", color: "#D2A06A" },
+  { key: "radio", label: "Магнитофон", color: "#B8B4AA" },
 ];
 
 const SECTIONS: { key: SectionKey; label: string }[] = [
@@ -45,7 +48,7 @@ const ACTIONS: { key: MenuAction; label: string }[] = [
 
 type BustRenderer = (canvas: HTMLCanvasElement, skin: SkinKey) => (() => void) | void;
 interface Props {
-  onPick: (skin: SkinKey) => void;
+  onPick: (skin: SkinKey, behavior: Behavior) => void;
   onPickProp: (kind: PropKind) => void;
   onOpenChange: (open: boolean) => void;
   onAction: (action: MenuAction) => void;
@@ -82,11 +85,54 @@ function CollapsibleSection({ id, label, children }: { id: string; label: string
   );
 }
 
+function BehaviorButton({ character, behavior, onChange }: { character: string; behavior: Behavior; onChange: (value: Behavior) => void }) {
+  const id = useId(), ref = useRef<HTMLButtonElement>(null);
+  const hold = useRef<number | undefined>(undefined), hide = useRef<number | undefined>(undefined);
+  const longPress = useRef(false), pointer = useRef(""), [show, setShow] = useState(false);
+  const [position, setPosition] = useState({ left: 8, top: 8 });
+  const info = BEHAVIORS.find(item => item.key === behavior) || BEHAVIORS[0];
+  function openTip() {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box) return;
+    const width = Math.min(220, window.innerWidth - 16);
+    setPosition({ left: Math.max(8, Math.min(box.right + 8, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(box.top - 10, window.innerHeight - 100)) });
+    setShow(true);
+  }
+  useEffect(() => () => { window.clearTimeout(hold.current); window.clearTimeout(hide.current); }, []);
+  return <>
+    <button ref={ref} type="button" className="behaviorButton" aria-label={`Поведение ${character}: ${info.label}. Изменить`}
+      aria-describedby={show ? id : undefined}
+      onPointerEnter={e => { if (e.pointerType !== "touch") { pointer.current = e.pointerType; openTip(); } }}
+      onPointerLeave={e => { if (e.pointerType !== "touch") setShow(false); }}
+      onPointerDown={e => {
+        pointer.current = e.pointerType; longPress.current = false; window.clearTimeout(hide.current);
+        if (e.pointerType === "touch") hold.current = window.setTimeout(() => { longPress.current = true; openTip(); }, 450);
+      }}
+      onPointerUp={() => { window.clearTimeout(hold.current); if (longPress.current) hide.current = window.setTimeout(() => setShow(false), 2200); }}
+      onPointerCancel={() => { window.clearTimeout(hold.current); setShow(false); }}
+      onFocus={() => { if (pointer.current !== "touch") openTip(); }}
+      onBlur={() => { if (pointer.current !== "touch") setShow(false); }}
+      onClick={e => {
+        if (longPress.current) { e.preventDefault(); longPress.current = false; return; }
+        const index = BEHAVIORS.findIndex(item => item.key === behavior);
+        onChange(BEHAVIORS[(index + 1) % BEHAVIORS.length].key);
+      }}>
+      <img src={info.icon} alt="" />
+    </button>
+    {show && typeof document !== "undefined" && createPortal(
+      <div id={id} role="tooltip" className="behaviorTooltip" style={{ left: position.left, top: position.top }}>
+        <strong>{info.label}</strong>{info.description.map(line => <span key={line}>{line}</span>)}
+      </div>, document.body)}
+  </>;
+}
+
 type Selection = { kind: "character"; key: SkinKey } | { kind: "prop"; key: PropKind } | null;
 export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, renderBust }: Props) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Selection>(null);
   const [tab, setTab] = useState<TabKey>("characters");
+  const [behaviors, setBehaviors] = useState<Partial<Record<SkinKey, Behavior>>>({});
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const openedBefore = useRef(false);
@@ -149,15 +195,20 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
                     <CollapsibleSection key={section.key} id={`characters-${section.key}`} label={section.label}>
                       <div className="characterGrid">
                         {characters.map((character) => (
-                          <button key={character.key} type="button" className="characterCard"
-                            style={{ "--accent": character.color } as CSSProperties}
-                            aria-pressed={selected?.kind === "character" && selected.key === character.key}
-                            onClick={() => { setSelected({ kind: "character", key: character.key }); onPick(character.key); changeOpen(false); }}>
-                            <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
-                            <span className="characterName"><span className="characterNameText">{character.label}</span>
-                              <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
-                            </span>
-                          </button>
+                          <div key={character.key} className="characterCardWrap" style={{ "--accent": character.color } as CSSProperties}>
+                            <button type="button" className="characterCard"
+                              aria-pressed={selected?.kind === "character" && selected.key === character.key}
+                              onClick={() => { setSelected({ kind: "character", key: character.key }); onPick(character.key, behaviors[character.key] || "passive"); changeOpen(false); }}>
+                              <span className="characterPortrait"><CharacterBust skin={character.key} renderBust={renderBust} /></span>
+                              <span className="characterName"><span className="characterNameText">{character.label}</span>
+                                <img className="seasonChevron" src={`/icons/${character.season}.png`} alt="" />
+                              </span>
+                            </button>
+                            <BehaviorButton character={character.label} behavior={behaviors[character.key] || "passive"} onChange={behavior => {
+                              setBehaviors(old => ({ ...old, [character.key]: behavior }));
+                              if (selected?.kind === "character" && selected.key === character.key) onPick(character.key, behavior);
+                            }} />
+                          </div>
                         ))}
                       </div>
                     </CollapsibleSection>

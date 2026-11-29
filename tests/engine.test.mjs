@@ -60,12 +60,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, launchLiberty, updateLiberties, drawLiberty, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION, drawLibertyHead, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, launchLiberty, updateLiberties, drawLiberty, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION, drawLibertyHead, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -80,6 +80,7 @@ beforeEach(() => {
   warnings = [];
   console.warn = (...args) => warnings.push(args.join(' '));
   Game.init();
+  delete Game.audioFactory;
   Game.autoSpawn = false;
   Game.fighters = [];
 });
@@ -2855,9 +2856,9 @@ test('sandbox mouse and touch gestures separate placement from panning without a
     assert.equal(Game.fighters.length, 3, 'changing selection cancels an in-flight press');
     send('pointerdown', 100, 300); send('pointerup', 100, 300);
     assert.equal(Game.fighters.length, 4); assert.equal(Game.fighters.at(-1).skin, 'walt');
-    api.selectProp('crate');
+    api.selectProp('radio');
     send('pointerdown', 650, 450); send('pointerup', 650, 450);
-    assert.equal(Game.props.length, 1); assert.equal(Game.props[0].kind, 'crate');
+    assert.equal(Game.props.length, 1); assert.equal(Game.props[0].kind, 'radio');
     assert.equal(Game.fighters.length, 4, 'selecting an item replaces the character selection');
     api.setMenuOpen(true); send('pointerdown', 550, 450); send('pointerup', 550, 450);
     assert.equal(Game.props.length, 1, 'the open menu cannot place items'); api.setMenuOpen(false);
@@ -3634,7 +3635,7 @@ test('sandbox: pause freezes physics, visual clocks, sound and input; cleanup st
     resume() { this.calls.push('resume'); this.state = 'running'; return Promise.resolve(); } };
   let api;
   try {
-    api = startGame(); Snd.ac = audio; api.selectSkin('jane');
+    api = startGame(); Game.socialMode = false; Snd.ac = audio; api.selectSkin('jane');
     const f = fighter(400, 1, 'jane'); disableAI(f); f.ctrl.mx = 1;
     const base = performance.now(); frame(base + 20);
     api.setPaused(true);
@@ -4766,234 +4767,6 @@ test('a punch hits the nearer staggering fighter, not a more distant fighter in 
   }
 });
 
-test('Liberty: Saul autonomously tosses a damped ball, inflates it and starts cooldown only at full size', () => {
-  for (const dt of [1/30, 1/60, 1/120]) for (const dir of [1, -1]) for (const upper of [false, true]) {
-    Game.init({ sandbox: true });
-    const saul = fighter(dir === 1 ? 200 : 760, dir, 'saul');
-    const opponent = fighter(dir === 1 ? 700 : 260, -dir, 'walt');
-    if (upper) for (const f of [saul, opponent]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
-    disableAI(opponent);
-    saul.autopilot.libertyDecisionT = 0; saul.ambientRandom = () => 0;
-    Game.update(dt);
-    assert.equal(saul.state, 'liberty_throw', `autonomous choice at ${dt}, direction ${dir}, upper ${upper}`);
-    assert.equal(saul.libertyCD, 0); assert.equal(Game.liberties.length, 0);
-    disableAI(saul);
-    while (saul.st + dt < LIBERTY_RELEASE - 1e-7) {
-      Game.update(dt); assert.equal(Game.liberties.length, 0, 'the flag ball is held until release');
-    }
-    advanceUntil(() => Game.liberties.length === 1, Math.ceil(1/dt), dt);
-    const s = Game.liberties[0], release = { x: s.x, y: s.y, age: s.age };
-    assert.equal(s.owner, saul); assert.equal(s.phase, 'ball'); assert.equal(s.floor, upper ? BRIDGE_Y : Game.gy);
-    assert.equal(saul.libertyCD, 0);
-    let highestBounce = 0, lastY = s.y, liftedAfterImpact = false;
-    while (s.phase === 'ball' && s.age - release.age < 3) {
-      Game.update(dt);
-      if (s.bounces && s.y < lastY - .01) liftedAfterImpact = true;
-      if (s.bounces) highestBounce = Math.max(highestBounce, s.floor - 11 - s.y);
-      assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y));
-      assert.ok(s.y <= s.floor - 11 + .001, 'the ball cannot sink through its floor');
-      assert.equal(saul.libertyCD, 0, 'no cooldown during flight or rolling');
-      lastY = s.y;
-    }
-    assert.equal(s.phase, 'inflate', 'the rolling ball comes to rest promptly');
-    assert.ok(s.bounces >= 1 && s.bounces <= 4 && liftedAfterImpact && highestBounce > 1, 'a visible, damped bounce precedes inflation');
-    assert.ok(s.age - release.age < 2.6);
-    assert.equal(s.vx, 0); assert.equal(s.vy, 0); assert.equal(s.spin, 0);
-    const plantedX = s.x;
-    assert.ok(plantedX >= saul.minX + LIBERTY_RADIUS - 1 && plantedX <= saul.maxX - LIBERTY_RADIUS + 1, 'the throw leaves clear space at both walls');
-    while (s.phase === 'inflate') {
-      assert.equal(saul.libertyCD, 0, 'no cooldown during inflation');
-      Game.update(dt); assert.equal(s.x, plantedX, 'the base stays planted during inflation');
-    }
-    assert.equal(s.phase, 'active'); assert.equal(saul.libertyCD, 16);
-    assert.ok(s.duration >= 5 && s.duration <= 7);
-    const activeStart = s.age;
-    while (s.phase === 'active' && s.age - activeStart < 8) {
-      Game.update(dt); assert.equal(s.x, plantedX, 'wind cannot move the base');
-    }
-    assert.equal(s.phase, 'deflate');
-    assert.ok(s.age - activeStart >= s.duration - dt && s.age - activeStart <= s.duration + dt * 2);
-    assert.ok(saul.libertyCD < 16 && saul.libertyCD > 7, 'cooldown runs while the inflated statue is up');
-    const deflateStart = s.age;
-    advanceUntil(() => s.phase === 'vanish', Math.ceil(2/dt), dt);
-    assert.ok(s.age - deflateStart >= 1 && s.age - deflateStart < 1.3, 'collapse is smooth, not instantaneous');
-    const vanishStart = s.age;
-    advanceUntil(() => !Game.liberties.includes(s), Math.ceil(.6/dt), dt);
-    assert.ok(s.age - vanishStart < .4, 'the last traces disappear quickly');
-  }
-});
-
-test('Liberty: the radius pushes living NPCs without ragdoll, is solid to fast crossings and ignores all Sauls and the other floor', () => {
-  for (const dt of [1/30, 1/60, 1/120]) for (const dir of [1, -1]) for (const upper of [false, true]) {
-    Game.init({ sandbox: true });
-    const owner = fighter(220, 1, 'saul'), otherSaul = fighter(480, -1, 'saul');
-    const victim = fighter(480 - dir * (LIBERTY_RADIUS + 20), dir, 'walt');
-    const remote = fighter(480, 1, 'jane');
-    const floor = upper ? BRIDGE_Y : Game.gy, otherFloor = upper ? Game.gy : BRIDGE_Y;
-    for (const f of [owner, otherSaul, victim]) { f.gy = floor; f.onBridge = upper; f.cur = null; f.buildRig(0); }
-    remote.gy = otherFloor; remote.onBridge = !upper; remote.cur = null; remote.buildRig(0);
-    disableAI(owner, otherSaul, victim, remote);
-    const s = launchLiberty(Game, owner, { x: 480, y: floor - 80 });
-    Object.assign(s, { x: 480, y: floor - 11, floor, phase: 'active', phaseTime: 0, duration: 6, age: 0 });
-    const previous = new Map([[victim, { x: victim.x, floor }], [owner, { x: 300, floor }],
-      [otherSaul, { x: otherSaul.x, floor }], [remote, { x: remote.x, floor: otherFloor }]]);
-    victim.x = 480 + dir * (LIBERTY_RADIUS + 20); victim.state = 'run'; victim.vx = dir * 500; victim.buildRig(0);
-    owner.x = 620; owner.buildRig(0);
-    const saulHP = owner.hp, otherHP = otherSaul.hp, remoteHP = remote.hp, remoteX = remote.x;
-    updateLiberties(Game, dt, previous);
-    assert.equal(victim.x, 480 - dir * LIBERTY_RADIUS, 'a swept crossing is corrected to the entry side');
-    assert.equal(victim.hp, 98); assert.equal(victim.state, 'push_stagger'); assert.equal(victim.rag, null);
-    assert.ok(victim.vx * -dir > 0); assert.equal(victim.shoveWillFall, false);
-    assert.equal(owner.x, 620); assert.equal(owner.hp, saulHP);
-    assert.equal(otherSaul.x, 480); assert.equal(otherSaul.hp, otherHP);
-    assert.equal(remote.x, remoteX); assert.equal(remote.hp, remoteHP);
-    victim.x = 480 - dir * (LIBERTY_RADIUS - 1); victim.buildRig(0);
-    updateLiberties(Game, .3, new Map([[victim, { x: 480 - dir * (LIBERTY_RADIUS + 1), floor }]]));
-    assert.equal(victim.hp, 98, 'continuous contact cannot deal damage every frame');
-    victim.x = 480 - dir * (LIBERTY_RADIUS - 1); victim.buildRig(0);
-    updateLiberties(Game, 1.3, new Map([[victim, { x: 480 - dir * (LIBERTY_RADIUS + 1), floor }]]));
-    assert.equal(victim.hp, 96, 'another contact after the interval does modest damage');
-    assert.notEqual(victim.state, 'ragdoll');
-    tick(.7, dt); assert.notEqual(victim.state, 'ragdoll', 'the soft stagger recovers on its feet');
-  }
-});
-
-test('Liberty: low health, existing ragdolls, airborne fighters and Hector are handled without a new fall', () => {
-  Game.init({ sandbox: true });
-  const owner = fighter(150, 1, 'saul'), low = fighter(470, 1, 'jane');
-  disableAI(owner, low);
-  const s = launchLiberty(Game, owner, { x: 480, y: Game.gy - 80 });
-  Object.assign(s, { x: 480, phase: 'active', phaseTime: 0, duration: 7, age: 0 });
-  low.hp = 1.5;
-  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
-  assert.equal(low.hp, 1); assert.equal(low.state, 'push_stagger'); assert.equal(low.rag, null);
-  low.hp = .5; low.x = 470; s.hitAt.clear();
-  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
-  assert.equal(low.hp, .5, 'non-lethal contact does not accidentally heal fractional HP');
-  low.toRagdoll(0, 0, true); low.x = 470; low.rag.p.pel.x = 470; low.buildRig(0);
-  const rag = low.rag, oldHead = rag.p.head.x;
-  updateLiberties(Game, 1/60, new Map([[low, { x: 350, floor: Game.gy }]]));
-  assert.equal(low.rag, rag); assert.equal(low.state, 'ragdoll');
-  assert.ok(rag.p.head.x < oldHead - 10, 'an existing ragdoll moves as an intact body');
-  Game.fighters = [owner];
-  const airborne = fighter(460, 1, 'chester'); disableAI(airborne);
-  airborne.state = 'air'; airborne.y = 110; airborne.vy = -60; airborne.buildRig(0);
-  updateLiberties(Game, 1/60, new Map([[airborne, { x: 350, floor: Game.gy }]]));
-  assert.equal(airborne.state, 'air'); assert.equal(airborne.y, 110); assert.equal(airborne.vy, -60);
-  assert.equal(airborne.rag, null);
-  airborne.x = 460; airborne.y = 300; airborne.buildRig(0); const hp = airborne.hp;
-  updateLiberties(Game, 1/60, new Map([[airborne, { x: 350, floor: Game.gy }]]));
-  assert.equal(airborne.x, 460); assert.equal(airborne.hp, hp, 'someone entirely above the inflatable can pass over it');
-  Game.fighters = [owner];
-  const hector = fighter(460, 1, 'hector'); disableAI(hector);
-  updateLiberties(Game, 1/60, new Map([[hector, { x: 350, floor: Game.gy }]]));
-  assert.equal(hector.state, 'wheel_bump'); assert.equal(hector.rag, null);
-  assert.ok(hector.chair.attached); assert.equal(hector.chair.x, hector.x);
-});
-
-test('Liberty: Saul can actually run through and in front of his statue, and cleanup and pause handle it', () => {
-  for (const upper of [false, true]) {
-    Game.init({ sandbox: true });
-    const owner = fighter(220, 1, 'saul'), target = fighter(850, -1, 'jane');
-    if (upper) for (const f of [owner, target]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
-    disableAI(owner, target);
-    const s = launchLiberty(Game, owner, { x: 480, y: owner.gy - 80 });
-    Object.assign(s, { x: 480, phase: 'active', phaseTime: 0, duration: 7, age: 0 });
-    owner.state = 'run'; owner.dir = 1; owner.vx = 520; owner.ctrl.mx = 1; owner.ctrl.run = true;
-    const hp = owner.hp;
-    advanceUntil(() => owner.x > s.x + LIBERTY_RADIUS + 15, 120);
-    assert.equal(owner.hp, hp); assert.equal(owner.state, 'run');
-    Game.render();
-    const age = s.age; Game.paused = true; tick(.5); assert.equal(s.age, age);
-    Game.paused = false; Game.clearBlood(); assert.ok(Game.liberties.includes(s));
-    Game.clearBodies(); assert.ok(Game.liberties.includes(s));
-    Game.clearAll(); assert.equal(Game.liberties.length, 0);
-    Game.init({ sandbox: true }); assert.equal(Game.liberties.length, 0);
-  }
-});
-
-test('Liberty: a single silhouette grows in both dimensions, while the planted base and attached head share a soft bending frame', () => {
-  const sample = (phase, phaseTime, bend, age) => {
-    const g = makeCanvas().getContext('2d'); g.globalAlpha = 1;
-    const vertices = [], baseRects = [], transforms = [], scales = []; let filled = false, bending = false, arcs = 0;
-    g.moveTo = (x,y) => { if (!filled) vertices.push([x,y]); };
-    g.quadraticCurveTo = (...args) => { if (!filled) vertices.push([args[0],args[1]],[args[2],args[3]]); };
-    g.fill = () => { filled = true; };
-    g.arc = () => { arcs++; };
-    g.transform = (...args) => { bending = true; transforms.push(args); };
-    g.scale = (x,y) => scales.push([x,y]);
-    g.fillRect = (...args) => { if (!bending && phase === 'active') baseRects.push([g.fillStyle,...args]); };
-    drawLiberty(g,{phase,phaseTime,x:480,floor:Game.gy,age,bend,compression:0,angle:0});
-    const xs=vertices.map(p=>p[0]),ys=vertices.map(p=>p[1]);
-    return {width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys),bottom:Math.max(...ys),baseRects,transforms,scales,arcs};
-  };
-  const ball=sample('inflate',0,0,0),mid=sample('inflate',.4,.04,.4),full=sample('active',0,.08,.8);
-  assert.ok(ball.width>20 && ball.width<25 && ball.height>20 && ball.height<25 && Math.abs(ball.bottom)<.01,
-    'the initial outline matches the entire resting ball, including its contact with the floor');
-  assert.ok(mid.width>ball.width && mid.width<full.width && mid.height>ball.height && mid.height<full.height,
-    'width and height develop together from the same contour');
-  assert.equal(mid.arcs,0,'inflation does not draw a second ball on top of the statue');
-  assert.equal(mid.scales[0][0],mid.scales[0][1], 'body details grow uniformly in both axes');
-  const other=sample('active',0,.1,.9);
-  assert.deepEqual(full.baseRects,other.baseRects,'the striped base is outside the moving transform');
-  assert.ok(full.baseRects.length>15);
-  assert.notDeepEqual(full.transforms[0],other.transforms[0],'the torso and attached portrait bend together');
-  assert.ok(Math.abs(full.transforms[0][2]-other.transforms[0][2])<.03,'bending is continuous');
-  Game.render();
-});
-
-test('Liberty: interrupted wind-up has no cooldown and a blocked wall throw chooses open floor', () => {
-  Game.init({ sandbox: true });
-  const saul = fighter(780, 1, 'saul'), target = fighter(900, -1, 'walt');
-  disableAI(saul, target); target.x = 930; target.buildRig(0);
-  assert.equal(saul.startLibertyThrow(target), true);
-  assert.equal(saul.dir, -1, 'tosses toward the open side when the opponent is at the wall');
-  tick(.12); saul.takeHit(target, punch); tick(1);
-  assert.equal(Game.liberties.length, 0, 'a hit before release cancels the ball');
-  assert.equal(saul.libertyCD, 0, 'an interrupted wind-up does not consume cooldown');
-});
-
-test('Liberty: throws from across narrow and wide arenas leave a passable margin on each side', () => {
-  const width = innerWidth, height = innerHeight;
-  try {
-    innerHeight = 540;
-    for (const viewportWidth of [800, 1920]) for (const dt of [1/30, 1/60, 1/120]) {
-      innerWidth = viewportWidth;
-      Game.init({ sandbox: true }); const arenaWidth = Game.W;
-      for (let x = 80; x < arenaWidth - 80; x += 40) for (const dir of [-1, 1]) {
-        const targetX = x + dir * 200;
-        if (targetX < 70 || targetX > arenaWidth - 70) continue;
-        Game.init({ sandbox: true });
-        const saul = fighter(x, dir, 'saul'), target = fighter(targetX, -dir, 'walt'); disableAI(saul, target);
-        assert.ok(saul.startLibertyThrow(target));
-        advanceUntil(() => Game.liberties[0]?.phase === 'inflate', Math.ceil(3/dt), dt);
-        const s = Game.liberties[0];
-        assert.ok(s.x >= saul.minX + LIBERTY_RADIUS - 1 && s.x <= saul.maxX - LIBERTY_RADIUS + 1,
-          `floor ${arenaWidth}, x ${x}, target side ${dir}, landing ${s.x}`);
-      }
-    }
-  } finally { innerWidth = width; innerHeight = height; }
-});
-
-test('Liberty: seeded unattended fights actually use Saul’s ability on both floors at common frame rates', () => {
-  for (const dt of [1/30, 1/60, 1/120]) for (const upper of [false, true]) {
-    let throws = 0;
-    for (const seed of [1,2,3,4,5,6,7,8,9,10,11,12]) {
-      seedRandom(seed); Game.init({ sandbox: true });
-      const saul = fighter(150, 1, 'saul'), victim = fighter(550, -1, 'walt');
-      if (upper) for (const f of [saul, victim]) { f.gy = BRIDGE_Y; f.onBridge = true; f.cur = null; f.buildRig(0); }
-      for (let i = 0; i < Math.ceil(25/dt); i++) {
-        Game.update(dt);
-        if (Game.liberties.some(s => s.owner === saul)) { throws++; break; }
-        if (saul.hp <= 0 || victim.hp <= 0) break;
-      }
-    }
-    assert.ok(throws >= 4, `${throws}/12 autonomous throws at ${1/dt} FPS, upper=${upper}`);
-  }
-});
-
-// Wooden furniture and the deformable inflatable are exercised through the
-// real game loop at different frame rates and on both world floors.
 function propOnFloor(kind, x, floor, randomValue = .35) {
   const random = Math.random;
   try { Math.random = () => randomValue; return Game.spawnPropAt(x, floor - 20, kind); }
@@ -5004,153 +4777,68 @@ function putOnFloor(f, upper) {
   return f;
 }
 
-test('Liberty: overlapping inflatables bend apart on fixed bases and jointly repel enemies without trapping them', () => {
-  for (const dt of [1/30, 1/60, 1/120]) for (const upper of [false,true]) {
-    Game.init({sandbox:true});
-    const left=putOnFloor(fighter(160,1,'saul'),upper), right=putOnFloor(fighter(800,-1,'saul'),upper);
-    disableAI(left,right);const floor=upper?BRIDGE_Y:Game.gy;
-    const a=launchLiberty(Game,left,{x:390,y:floor-11}),b=launchLiberty(Game,right,{x:530,y:floor-11});
-    for(const s of [a,b])Object.assign(s,{phase:'active',phaseTime:0,age:0,duration:20,floor});
-    const aloneA={...a,hitAt:new Map()},aloneB={...b,hitAt:new Map()};
-    const leftWind={liberties:[aloneA],fighters:[]},rightWind={liberties:[aloneB],fighters:[]};
-    for(let i=0;i<Math.ceil(1/dt);i++){
-      updateLiberties(Game,dt,null);updateLiberties(leftWind,dt,null);updateLiberties(rightWind,dt,null);
-    }
-    assert.equal(a.x,390);assert.equal(b.x,530,'both bases stay planted');
-    assert.ok(a.bend<aloneA.bend-.015 && b.bend>aloneB.bend+.015,
-      'contact bends both upper bodies away compared with the same breeze in isolation');
-    assert.ok(a.compression>.025 && b.compression>.025,'both inflatable bodies compress');
-    const victim=putOnFloor(fighter(300,1,'walt'),upper);disableAI(victim);
-    victim.x=460;victim.buildRig(0);
-    updateLiberties(Game,dt,new Map([[victim,{x:250,floor}]]));
-    assert.ok(victim.x<=a.x-LIBERTY_RADIUS+.01,'the merged obstacle ejects to its outer edge');
-    assert.ok(victim.hp>=98 && victim.hp<100);assert.notEqual(victim.state,'ragdoll');
-    Game.liberties=[a];
-    for(let i=0;i<Math.ceil(2/dt);i++)updateLiberties(Game,dt,null);
-    assert.ok(a.compression<.01 && Math.abs(a.bend)<.08,'released pressure relaxes gradually');
-  }
-});
-
-test('wooden crates have varied waist-high dimensions and stable, physical stacks on either floor', () => {
-  for (const dt of [1/30,1/60,1/120]) for (const upper of [false,true]) {
+test('furniture uses stable physical contacts, and an unsupported overhang tips instead of floating', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const offset of [0,90]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const boxes=[.1,.5,.9].map(r=>propOnFloor('crate',480,floor,r));
-    for(let i=0;i<Math.ceil(3/dt);i++)Game.update(dt);
-    assert.equal(Game.props.length,3);assert.equal(Game.propDebris.length,0);
-    assert.ok(boxes.every(b=>b.h>=70&&b.h<=100&&b.kind==='crate'));
-    assert.ok(new Set(boxes.map(b=>b.w.toFixed(1))).size===3 && new Set(boxes.map(b=>b.palette[1])).size===3,
-      'each placement can vary in both size and wood shade');
-    assert.ok(Math.abs(propBounds(boxes[0]).bottom-floor)<.1);
-    for(let i=1;i<boxes.length;i++){
-      assert.ok(Math.abs(propBounds(boxes[i]).bottom-propBounds(boxes[i-1]).top)<.3,'boxes rest on each other');
-      assert.ok(Math.abs(boxes[i].vx)<1 && Math.abs(boxes[i].vy)<1,'the stack settles');
+    assert.equal(Game.spawnPropAt(400,floor-30,'crate'),null,'removed crate is not spawnable');
+    const table=propOnFloor('table',450,floor,.5);
+    for(let i=0;i<Math.ceil(2/dt);i++)Game.update(dt);
+    const chair=Game.spawnPropAt(table.x+offset,propBounds(table).top-70,'chair');assert.ok(chair);
+    for(let i=0;i<Math.ceil(4/dt);i++)Game.update(dt);
+    if(offset===0){
+      assert.ok(Math.abs(chair.angle)<.1);assert.ok(propBounds(chair).bottom<floor-55,'centred chair rests on the table');
+    }else{
+      assert.ok(propBounds(chair).bottom>floor-10,'a chair balanced mostly past the edge falls under gravity');
+      assert.ok(Math.abs(chair.angle)>.5,'the off-centre contact generates real rotation');
     }
+    assert.ok([table.x,table.y,chair.x,chair.y,chair.angle].every(Number.isFinite));
   }
 });
 
-test('fighters push crates, stand and jump from their tops, and can step down on either floor', () => {
+test('fighters push a table, stand on its top and jump from it on either floor', () => {
   for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
-    Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy,box=propOnFloor('crate',480,floor,.25);
-    const f=putOnFloor(fighter(480-dir*(box.w/2+42),dir,'jane'),upper);disableAI(f);
+    Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy,table=propOnFloor('table',480,floor,.25);
+    const f=putOnFloor(fighter(480-dir*(table.w/2+42),dir,'jane'),upper);disableAI(f);
     f.ambientRandom=()=>.99;f.ctrl.mx=dir;
-    const start=box.x;for(let i=0;i<Math.ceil(1.2/dt);i++)Game.update(dt);
-    assert.ok((box.x-start)*dir>25,`the ${upper?'upper':'lower'} crate is pushed at ${1/dt} Hz`);
-    assert.ok((f.x-box.x)*dir<0,'the walking fighter stays on the approaching side');
-    f.ctrl.mx=0;f.x=box.x;f.y=box.h+60;f.vy=-10;f.state='air';f.bodyJump=false;f.buildRig(0);
+    const start=table.x;for(let i=0;i<Math.ceil(1.2/dt);i++)Game.update(dt);
+    assert.ok((table.x-start)*dir>10,`the table is pushed at ${1/dt} Hz`);
+    assert.ok((f.x-table.x)*dir<0,'the walker stays on the approaching side');
+    f.ctrl.mx=0;f.x=table.x;f.y=table.h+60;f.vy=-10;f.state='air';f.bodyJump=false;f.buildRig(0);
     for(let i=0;i<Math.ceil(1/dt);i++)Game.update(dt);
-    assert.equal(f.propSupport,box);assert.ok(Math.abs(f.y-(floor-propBounds(box).top))<1);
+    assert.equal(f.propSupport,table);assert.ok(Math.abs(f.y-(floor-propBounds(table).top))<3);
     const height=f.y;f.startJump();for(let i=0;i<Math.ceil(.12/dt);i++)Game.update(dt);
-    assert.ok(f.y>height+30,'a jump starts at the top instead of teleporting to the floor');
+    assert.ok(f.y>height+30,'the jump begins from the tabletop');
   }
 });
 
-test('low obstacles trigger a jump; a stacked high obstacle triggers a continuous hands-on pull-up', () => {
-  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
-    const floor=upper?BRIDGE_Y:468;
-    Game.init({sandbox:true});let low=propOnFloor('crate',480,floor,.2);
-    let f=putOnFloor(fighter(480-dir*(low.w/2+55),dir,'jane'),upper);disableAI(f);
+test('the NPC navigates a chair and a table with a real jump, not the removed pull-up', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1])for(const kind of ['chair','table']){
+    Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy,prop=propOnFloor(kind,480,floor,.2);
+    const f=putOnFloor(fighter(480-dir*(prop.w/2+50),dir,'jane'),upper);disableAI(f);
     f.ambientRandom=()=>0;f.ctrl.mx=dir;Game.update(dt);
-    assert.equal(f.state,'air');assert.equal(f.bodyJump,true);assert.ok(f.vy>0,'low box is jumped');
-
-    Game.init({sandbox:true});const bottom=propOnFloor('crate',480,floor,.4),top=propOnFloor('crate',480,floor,.4);
-    f=putOnFloor(fighter(480-dir*(bottom.w/2+55),dir,'walt'),upper);disableAI(f);
-    f.ambientRandom=()=>0;f.ctrl.mx=dir;Game.update(dt);
-    assert.equal(f.state,'prop_climb');assert.equal(f.propClimb.prop,top,'the top of a stack determines obstacle height');
-    assert.equal(f.vy,0,'the high obstacle is pulled up without jumping');
-    f.ctrl.mx=0;let previous=f.y;
-    while(f.state==='prop_climb'){
-      Game.update(dt);assert.ok(f.y>=previous-.01,'pull-up rises continuously');previous=f.y;
-    }
-    assert.equal(f.state,'idle');assert.equal(f.propSupport,top);
-    assert.ok(Math.abs(f.y-(floor-propBounds(top).top))<1);
+    assert.equal(f.state,'air',`${kind}/${dir}/${dt}`);assert.equal(f.bodyJump,true);assert.ok(f.vy>0);
+    assert.equal(typeof f.startPropClimb,'undefined');
   }
 });
 
-test('strong blows and falls release the original crate boards; the stronger table can split into two assemblies', () => {
-  for(const upper of [false,true]){
+test('a strong strike releases sprite-matched pieces at the contact, preserving rotation and momentum', () => {
+  for(const upper of [false,true])for(const kind of ['table','chair']){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const f=putOnFloor(fighter(370,1,'jane'),upper);disableAI(f);
-    const box=propOnFloor('crate',450,floor,.4), original=box.parts.map(p=>({...p}));
-    box.angle=.37;box.y=floor-propBounds(box).ey;
-    const attack={reach:140,y:[0,210],dmg:32,pw:1,bat:true};
-    assert.equal(strikeProp(Game,f,attack),true);assert.equal(box.broken,true);
-    assert.equal(Game.propDebris.length,original.length,'every visible crate board is released');
-    for(let i=0;i<original.length;i++){
-      const part=original[i],piece=Game.propDebris[i];
-      assert.equal(piece.sourceId,box.id);assert.equal(piece.parts.length,1);
-      assert.equal(piece.parts[0].w,part.w);assert.equal(piece.parts[0].h,part.h);assert.equal(piece.parts[0].angle,part.angle);
-      assert.equal(piece.angle,box.angle,'a rotated box keeps each board’s world orientation');
-      const x=box.x+part.x*Math.cos(box.angle)-part.y*Math.sin(box.angle);
-      const y=box.y+part.x*Math.sin(box.angle)+part.y*Math.cos(box.angle);
-      assert.ok(Math.abs(piece.x-x)<1e-7 && Math.abs(piece.y-y)<1e-7,
-        'each detached board begins at its exact previous rotated world position');
+    const f=putOnFloor(fighter(330,1,'jane'),upper);disableAI(f);
+    const object=propOnFloor(kind,450,floor,.4);object.angle=.37;object.y=floor-propBounds(object).ey;
+    object.hp=1;object.vx=30;object.spin=.5;
+    const attack={reach:160,y:[0,210],dmg:32,pw:1,bat:true};assert.ok(strikeProp(Game,f,attack));
+    assert.equal(object.broken,true);assert.equal(Game.propDebris.length,kind==='table'?4:3);
+    for(const piece of Game.propDebris){
+      assert.equal(piece.sourceId,object.id);assert.equal(piece.sourceKind,kind);assert.equal(piece.angle,object.angle);
+      const ox=(piece.clip.x+piece.clip.w/2-.5)*object.w,oy=(piece.clip.y+piece.clip.h/2-.5)*object.h;
+      assert.ok(Math.abs(piece.x-(object.x+ox*Math.cos(object.angle)-oy*Math.sin(object.angle)))<1e-6);
+      assert.ok(Math.abs(piece.y-(object.y+ox*Math.sin(object.angle)+oy*Math.cos(object.angle)))<1e-6);
+      assert.ok(Math.abs(piece.vx)<600&&Math.abs(piece.vy)<600,'no scripted explosion');
     }
-    for(let i=0;i<120;i++)Game.update(1/60);
-    assert.ok(Game.propDebris.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
-    assert.ok(Game.propDebris.filter(p=>propBounds(p).bottom<=floor+.1 && propBounds(p).top>=floor-25).length>=6,
-      'loose boards tumble down and settle on their broad sides');
-
-    Game.init({sandbox:true});const table=propOnFloor('table',450,floor,.4);
-    const hitter=putOnFloor(fighter(340,1,'walt'),upper);disableAI(hitter);
-    assert.ok(strikeProp(Game,hitter,attack));assert.equal(table.broken,false,'the table withstands a blow that breaks a crate');
-    assert.ok(strikeProp(Game,hitter,attack));assert.equal(table.broken,true);
-    assert.equal(Game.propDebris.length,2,'tabletop and legs remain two coherent halves');
-    assert.ok(Game.propDebris.every(p=>p.sourceId===table.id && p.parts.length===2));
+    for(let i=0;i<180;i++)Game.update(1/60);
+    assert.ok(Game.propDebris.every(piece=>Number.isFinite(piece.x)&&Number.isFinite(piece.angle)));
   }
-});
-
-test('a hard landing breaks a crate and cushions an otherwise dangerous ragdoll fall', () => {
-  for(const dt of [1/30,1/60,1/120]){
-    const run=cushion=>{
-      seedRandom(825);Game.init({sandbox:true});const box=cushion?propOnFloor('crate',480,Game.gy,.4):null;
-      const f=fighter(480,1,'jane');disableAI(f);
-      f.state='air';f.y=600;f.vy=-200;f.fallPeak=600;f.buildRig(0);
-      for(let i=0;i<Math.ceil(1.1/dt);i++)Game.update(dt);
-      return {hp:f.hp,broken:box?.broken,pieces:Game.propDebris.length};
-    };
-    const hard=run(false),soft=run(true);
-    assert.ok(hard.hp<70);assert.ok(soft.hp>hard.hp+20,'the crate absorbs much of the fall');
-    assert.equal(soft.broken,true);assert.equal(soft.pieces,8);
-  }
-});
-
-test('loose boards are passable unless supporting an unconscious body, and clear-bodies releases them', () => {
-  Game.init({sandbox:true});const box=Game.spawnPropAt(480,Game.gy-400,'crate');
-  for(let i=0;i<150;i++)Game.update(1/60);
-  assert.ok(box.broken);const board=Game.propDebris.find(p=>p.parts[0].w>p.parts[0].h && !p.parts[0].angle);
-  assert.ok(board);Game.propDebris=[board];
-  Object.assign(board,{x:480,y:Game.gy-board.h/2,angle:0,vx:0,vy:0,spin:0,pinnedBy:null});
-  const free=fighter(370,1,'jane');disableAI(free);free.ctrl.mx=1;
-  for(let i=0;i<120;i++)Game.update(1/60);
-  assert.ok(free.x>540,'a loose board is not a wall');Game.fighters=[];
-  const body=fighter(480,1,'walt');disableAI(body);body.y=70;body.buildRig(0);body.toRagdoll(0,0,true);body.hp=0;
-  for(let i=0;i<150;i++)Game.update(1/60);
-  assert.equal(board.pinnedBy,body,'the ragdoll physically rests on the board');
-  const walker=fighter(370,1,'jane');disableAI(walker);walker.ctrl.mx=1;
-  for(let i=0;i<120;i++)Game.update(1/60);
-  assert.ok(walker.x<=propBounds(board).left-17,'a board under a body cannot be walked through');
-  Game.clearBodies();for(let i=0;i<120;i++)Game.update(1/60);
-  assert.equal(board.pinnedBy,null);assert.ok(walker.x>540,'the same board becomes passable after removing the body');
 });
 
 test('an NPC grips the chair at its top, winds it overhead, then throws it for damage and a knockdown', () => {
@@ -5213,7 +4901,7 @@ test('dodges and running leaps begin on a raised surface, and walkers step off w
 test('Hector and his wheelchair remain attached at the height of a furniture surface', () => {
   for(const upper of [false,true]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const platform=propOnFloor('crate',480,floor,.25),h=putOnFloor(fighter(480,1,'hector'),upper);disableAI(h);
+    const platform=propOnFloor('table',480,floor,.25),h=putOnFloor(fighter(480,1,'hector'),upper);disableAI(h);
     h.y=platform.h+40;h.vy=-100;h.state='air';h.buildRig(0);h.updateWheelchair(0);
     for(let i=0;i<60;i++)Game.update(1/60);
     assert.equal(h.propSupport,platform);assert.ok(Math.abs(h.chair.y-(h.gy-h.y))<.01,'chair follows the resolved body height');
@@ -5224,7 +4912,7 @@ test('Hector and his wheelchair remain attached at the height of a furniture sur
 test('new fighters land on furniture on either floor without passing through it', () => {
   for(const dt of [1/30,1/60,1/120]) for(const upper of [false,true]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const box=propOnFloor('crate',480,floor,.4),f=Game.spawnAt(480,floor-115,'jane');
+    const box=propOnFloor('table',480,floor,.4),f=Game.spawnAt(480,floor-115,'jane');
     assert.ok(f);f.autopilot.update=()=>{};
     advanceUntil(()=>f.state==='idle',Math.ceil(5/dt),dt);
     assert.equal(f.propSupport,box);assert.ok(Math.abs((f.gy-f.y)-propBounds(box).top)<.1);
@@ -5247,49 +4935,27 @@ test('fighters standing together on furniture collide and trade normal punches a
   }
 });
 
-test('the supplied Liberty portrait is rendered on the head layer with exactly the body’s morph and bending transforms', () => {
-  const image=createdImages.find(img=>img.src==='/faces/statue.png');assert.ok(image,'loads the supplied local portrait');
-  const old=[image.complete,image.naturalWidth];image.complete=true;image.naturalWidth=1299;
-  try{
-    for(const [phase,phaseTime] of [['inflate',.34],['active',0],['deflate',.38]]){
-      const s={phase,phaseTime,x:480,floor:Game.gy,age:2,bend:.12,compression:.08,angle:.3};
-      function capture(draw){
-        const g=makeCanvas().getContext('2d'),ops=[],images=[];g.globalAlpha=1;
-        for(const op of ['translate','scale','transform'])g[op]=(...args)=>ops.push([op,...args]);
-        g.drawImage=(...args)=>images.push(args);draw(g);return {ops,images};
-      }
-      const body=capture(g=>drawLiberty(g,s,false)),head=capture(g=>drawLibertyHead(g,s));
-      assert.equal(body.images.length,0,'body does not paint a second, low-resolution portrait');
-      assert.equal(head.images.length,1);assert.equal(head.images[0][0],image);
-      let i=0;for(const operation of body.ops)if(JSON.stringify(operation)===JSON.stringify(head.ops[i]))i++;
-      assert.equal(i,head.ops.length,`${phase}: head receives exactly the same placement, growth and bend`);
-    }
-    const g=makeCanvas().getContext('2d');g.globalAlpha=1;drawLibertyHead(g,{phase:'ball'});drawLibertyHead(g,{phase:'vanish',phaseTime:.2});
-    assert.equal(g.stats.drawImage,0,'the portrait disappears completely as the outline returns to a ball');
-  }finally{[image.complete,image.naturalWidth]=old;}
-});
-
 test('real attacks strike furniture in front of the target, but never a prop behind a nearer opponent', () => {
   for(const upper of [false,true])for(const dir of [-1,1]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
     const a=putOnFloor(fighter(480-dir*55,dir,'walt'),upper),v=putOnFloor(fighter(480+dir*55,-dir,'jane'),upper);disableAI(a,v);
-    const crate=propOnFloor('crate',480,floor,.4);
+    const crate=propOnFloor('chair',480,floor,.4);crate.hp=1;
     assert.ok(a.startAttack(3));assert.ok(a.tryHit(a.atk,[v]));
     assert.ok(crate.broken,'the strong swing hits and breaks the nearer crate');assert.equal(v.hp,100,'the strike does not pass through the obstacle');
     assert.ok(a.startAttack(0));assert.ok(a.tryHit(a.atk,[v]));assert.ok(v.hp<100,'the opponent can be hit after it breaks');
 
     Game.init({sandbox:true});
     const b=putOnFloor(fighter(480-dir*55,dir,'walt'),upper),near=putOnFloor(fighter(480+dir*55,-dir,'jane'),upper);disableAI(b,near);
-    const behind=propOnFloor('crate',480+dir*110,floor,.4),hp=behind.hp;
+    const behind=propOnFloor('chair',480+dir*110,floor,.4),hp=behind.hp;
     assert.ok(b.startAttack(0));assert.ok(b.tryHit(b.atk,[near]));
     assert.equal(behind.hp,hp,'a more distant crate does not steal a hit');assert.ok(near.hp<100);
   }
 });
 
-test('a spawned fighter keeps falling if their landing destroys a crate', () => {
+test('a spawned fighter keeps falling if their landing destroys a table', () => {
   for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const box=propOnFloor('crate',480,floor,.4),f=Game.spawnAt(480,floor-190,'jane');f.autopilot.update=()=>{};
+    const box=propOnFloor('table',480,floor,.4);box.hp=1;const f=Game.spawnAt(480,floor-400,'jane');f.autopilot.update=()=>{};
     advanceUntil(()=>box.broken,Math.ceil(3/dt),dt);
     const height=f.y;assert.equal(f.state,'spawn');assert.equal(f.sp,1,'the landing animation must not begin in midair');
     for(let i=0;i<Math.ceil(.15/dt);i++)Game.update(dt);
@@ -5297,4 +4963,301 @@ test('a spawned fighter keeps falling if their landing destroys a crate', () => 
     advanceUntil(()=>f.state==='idle',Math.ceil(4/dt),dt);
     assert.ok(f.y<2);assert.equal(f.propSupport,null);
   }
+});
+
+test('Saul has no inflatable special in the game or the autonomous controller', async () => {
+  assert.doesNotMatch(source, /liberty|liberties/i);
+  const f=fighter(300,1,'saul');
+  assert.equal(typeof f.startLibertyThrow,'undefined');
+  assert.equal('liberties' in Game,false);
+  assert.equal('libertyDecisionT' in f.autopilot,false);
+});
+
+function socialFighter(x,dir,skin='jane',behavior='passive',upper=false){
+  const f=Game.spawnFighter(x,dir,0,skin,{behavior,onBridge:upper});
+  f.reset(x,dir);f.onBridge=upper;f.gy=upper?BRIDGE_Y:Game.gy;f.buildRig(0);
+  f.socialDecision=100;return f;
+}
+
+test('passive NPCs can run through one another peacefully on both floors at common frame rates', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});
+    const a=socialFighter(300,1,'walt','passive',upper),b=socialFighter(660,-1,'jane','good',upper);
+    for(const f of [a,b])f.autopilot.update=()=>{f.ctrl.mx=f.dir;f.ctrl.run=true;f.ctrl.noFace=true;};
+    let crossed=false;
+    for(let i=0;i<Math.ceil(1.5/dt);i++){
+      Game.update(dt);crossed ||= a.x>b.x;
+      assert.equal(a.hp,100);assert.equal(b.hp,100);
+      assert.equal(a.combatTarget,null);assert.equal(b.combatTarget,null);
+      assert.notEqual(a.state,'ragdoll');assert.notEqual(b.state,'ragdoll');
+    }
+    assert.ok(crossed,`peaceful bodies pass through at ${dt}, upper=${upper}`);
+  }
+});
+
+test('evil starts combat quickly but a passive victim only retaliates after being hit', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});
+    const a=socialFighter(370,1,'walt','evil',upper),v=socialFighter(500,-1,'jane','passive',upper);
+    a.socialDecision=.05;a.autopilot.attackWait=0;v.autopilot.wanderT=100;
+    let chose=false,hit=false;
+    for(let i=0;i<Math.ceil(4/dt);i++){
+      Game.update(dt);chose ||= a.combatTarget===v;
+      if(v.hp===100)assert.equal(v.combatTarget,null,'merely seeing an enemy does not start a passive attack');
+      else {hit=true;assert.equal(v.combatTarget,a,'the victim can defend themself');break;}
+    }
+    assert.ok(chose&&hit,`evil enters the existing combat AI at ${dt}`);
+  }
+});
+
+test('nearby observers leave conversations and either intervene or flee when a fight starts', () => {
+  Game.init({sandbox:true,social:true});
+  const aggressor=socialFighter(300,1,'walt','evil'),victim=socialFighter(400,-1,'jane','passive');
+  const helper=socialFighter(500,-1,'saul','good'),bystander=socialFighter(600,-1,'chester','passive');
+  helper.ambientRandom=()=>0;bystander.ambientRandom=()=>.9;
+  helper.state='social_chat';helper.socialPartner=bystander;bystander.state='social_chat';bystander.socialPartner=helper;
+  noticeSocialHit(Game,victim,aggressor);
+  assert.equal(victim.combatTarget,aggressor);assert.equal(helper.combatTarget,aggressor);
+  assert.equal(helper.socialPartner,null);assert.equal(bystander.socialPartner,null);
+  assert.equal(bystander.socialGoal.kind,'flee');
+});
+
+test('a social chair visit has a continuous sit, relaxed pose, and stand-up that release the chair', () => {
+  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
+    const chair=propOnFloor('chair',480,floor,.4);
+    for(let i=0;i<Math.ceil(1/dt);i++)Game.update(dt);
+    const f=socialFighter(340,1,'saul','passive',upper);
+    f.ambientRandom=()=>.3;f.socialDecision=0;let enter=false,lastPel=null,maxStep=0;
+    for(let i=0;i<Math.ceil(5/dt);i++){
+      Game.update(dt);if(f.state==='sit_enter'){enter=true;if(lastPel!==null)maxStep=Math.max(maxStep,Math.abs(f.rig.pel.y-lastPel));lastPel=f.rig.pel.y;}
+      if(f.state==='social_sit')break;
+    }
+    assert.ok(enter);assert.equal(f.state,'social_sit');assert.equal(chair.occupiedBy,f);assert.ok(maxStep<20,'the descent is animated rather than a teleport');
+    assert.ok(Math.abs(f.rig.pel.y-(chair.y+chair.h*.02))<10,'hips actually meet the seat');
+    assert.equal(f.seatRelaxed,true);
+    for(let i=0;i<Math.ceil(3/dt);i++)Game.update(dt);
+    assert.ok(f.rig.neck.x<f.rig.pel.x-8,'the torso visibly leans back after sitting down');
+    assert.ok(distance(f.rig.wN,f.rig.head)<20&&distance(f.rig.wF,f.rig.head)<20,'both hands relax behind the head');
+    f.socialTimer=.05;
+    advanceUntil(()=>f.state==='idle',Math.ceil(3/dt),dt);
+    assert.equal(chair.occupiedBy,null);assert.equal(f.seatProp,null);
+  }
+});
+
+test('a commanded conversation is mutual, gesticulates, emits Blah and is interrupted by real combat', () => {
+  for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});const a=socialFighter(280,1,'walt','passive',upper),b=socialFighter(600,-1,'jane','good',upper);
+    a.autopilot.wander=()=>{};b.autopilot.wander=()=>{};
+    assert.ok(commandSocial(Game,a,b,'chat'));
+    advanceUntil(()=>a.state==='social_chat'&&b.state==='social_chat',300);
+    assert.equal(a.socialPartner,b);assert.equal(b.socialPartner,a);
+    const first={...a.rig.wN};for(let i=0;i<65;i++)Game.update(1/60);
+    assert.ok(distance(first,a.rig.wN)>2,'the arm actually moves while talking');
+    assert.ok(Game.socialSpeech.length>0);Game.render();assert.ok(Game.fxLayer.ctx.stats.texts.some(t=>t.text==='Blah'));
+    assert.ok(commandSocial(Game,a,b,'attack'));assert.equal(a.socialPartner,null);assert.equal(b.socialPartner,null);
+    assert.equal(a.combatTarget,b);assert.equal(b.combatTarget,null,'a forced attack does not make the passive target strike first');
+  }
+});
+
+test('music attracts multiple dancers; aggressive NPC can switch it off and listeners can restore it', async () => {
+  Game.init({sandbox:true,social:true});const p=propOnFloor('radio',480,Game.gy,.4);
+  for(let i=0;i<60;i++)Game.update(1/60);
+  let paused=0;p.playing=true;p.audio={pause(){paused++;},play(){return Promise.resolve()},currentTime:0};
+  const a=socialFighter(250,1,'saul','passive'),b=socialFighter(710,-1,'jane','good');
+  for(const f of [a,b]){f.ambientRandom=()=>.3;f.socialDecision=0;}
+  advanceUntil(()=>a.state==='social_dance'&&b.state==='social_dance',600);
+  assert.equal(a.radioTarget,p);assert.equal(b.radioTarget,p);
+  const trouble=socialFighter(350,1,'walt','aggressive');trouble.ambientRandom=()=>.4;trouble.socialDecision=0;
+  advanceUntil(()=>!p.playing,600);
+  assert.ok(paused>0);assert.ok(p.lastListeners>=2,'interest remembers the number enjoying the music');
+  const listener=socialFighter(620,-1,'chester','passive');listener.ambientRandom=()=>.4;listener.socialDecision=0;
+  Game.audioFactory=()=>({play(){return Promise.resolve()},pause(){},currentTime:0});
+  advanceUntil(()=>p.pending,600);await Promise.resolve();
+  assert.equal(p.playing,true,'a listener goes to the radio and starts it again');
+});
+
+test('radio randomly picks a named track only on activation, stops on the next click, and respects pause', async () => {
+  Game.init({sandbox:true,social:true});const p=propOnFloor('radio',480,Game.gy,.4),audios=[];
+  Game.audioFactory=()=>{const audio={plays:0,pauses:0,currentTime:0,play(){this.plays++;return Promise.resolve()},pause(){this.pauses++}};audios.push(audio);return audio;};
+  const old=Math.random;
+  try{
+    Math.random=()=>.1;assert.ok(toggleRadio(Game,p));await Promise.resolve();assert.equal(p.playing,true);
+    assert.equal(p.track,'/sounds/radio-1.mp3');assert.equal(audios.length,1);
+    for(let i=0;i<60;i++)updateRadioNotes(Game,1/60);
+    assert.ok(Game.radioNotes.length>0);assert.ok(Game.radioNotes.every(n=>n.age<n.life));
+    pauseRadios(Game,true);assert.equal(p.pausedByGame,true);assert.ok(audios[0].pauses>0);
+    pauseRadios(Game,false);await Promise.resolve();assert.equal(audios[0].plays,2);
+    assert.ok(toggleRadio(Game,p));assert.equal(p.playing,false);assert.equal(audios.length,1,'off does not select another song');
+    Math.random=()=>.9;assert.ok(toggleRadio(Game,p));await Promise.resolve();assert.equal(p.track,'/sounds/radio-2.mp3');
+    assert.equal(audios.length,1,'the unlocked media element is reused for a later NPC activation');
+    Game.clearAll();assert.ok(audios[0].pauses>0);assert.equal(Game.radioNotes.length,0);
+  }finally{Math.random=old;}
+});
+
+test('a missing or blocked track never shows a playing radio or musical notes', async () => {
+  Game.init({sandbox:true,social:true});const p=propOnFloor('radio',480,Game.gy,.4);
+  Game.audioFactory=()=>({play(){return Promise.reject(new Error('unavailable'))},pause(){},currentTime:0});
+  assert.ok(setRadio(Game,p,true));await Promise.resolve();await Promise.resolve();
+  assert.equal(p.playing,false);assert.equal(p.pending,false);assert.equal(p.audioError,true);
+  for(let i=0;i<180;i++)updateRadioNotes(Game,1/60);
+  assert.equal(Game.radioNotes.length,0);
+});
+
+test('the chosen behavior appears over the newly spawned NPC for five seconds', () => {
+  for(const behavior of ['passive','good','aggressive','evil']){
+    Game.init({sandbox:true,social:true});const f=socialFighter(400,1,'jane',behavior);f.socialDecision=100;
+    assert.equal(f.behavior,behavior);assert.equal(f.behaviorIconTime,5);
+    for(let i=0;i<240;i++)Game.update(1/60);assert.ok(f.behaviorIconTime>.9&&f.behaviorIconTime<1.1);
+    for(let i=0;i<75;i++)Game.update(1/60);assert.equal(f.behaviorIconTime,0);
+  }
+});
+
+test('a radio can be unlocked silently during a user gesture and reused for the delayed NPC action', async () => {
+  Game.init({sandbox:true,social:true});const p=propOnFloor('radio',480,Game.gy,.4),calls=[];
+  Game.audioFactory=()=>({src:'',currentTime:0,play(){calls.push(['play',this.src]);return Promise.resolve()},pause(){calls.push(['pause',this.src])}});
+  primeRadio(Game,p);await Promise.resolve();
+  assert.match(calls[0][1],/^data:audio\/wav;base64,/);assert.equal(calls[1][0],'pause');
+  assert.equal(p.playing,false);assert.equal(p.pending,false);
+  assert.ok(setRadio(Game,p,true));await Promise.resolve();assert.equal(p.playing,true);
+  assert.match(calls.at(-1)[1],/^\/sounds\/radio-[12]\.mp3$/);
+  assert.equal(calls.filter(c=>c[0]==='play').length,2);
+});
+
+test('pausing a loading radio and rapid off/on ignore obsolete play promises', async () => {
+  Game.init({sandbox:true,social:true});const p=propOnFloor('radio',480,Game.gy,.4),plays=[];
+  const audio={pauses:0,currentTime:0,play(){return new Promise((resolve,reject)=>plays.push({resolve,reject}))},pause(){this.pauses++}};
+  Game.audioFactory=()=>audio;
+  assert.ok(setRadio(Game,p,true));assert.equal(p.pending,true);
+  Game.paused=true;pauseRadios(Game,true);plays[0].reject(new Error('play interrupted by pause'));
+  await Promise.resolve();await Promise.resolve();assert.equal(p.audioError,false);assert.equal(p.pending,true);
+  Game.paused=false;pauseRadios(Game,false);plays[1].resolve();await Promise.resolve();assert.equal(p.playing,true);
+  setRadio(Game,p,false);setRadio(Game,p,true);const old=plays[2];setRadio(Game,p,false);setRadio(Game,p,true);
+  const pauses=audio.pauses;old.resolve();await Promise.resolve();
+  assert.equal(audio.pauses,pauses,'an obsolete request cannot stop the newer track');assert.equal(p.pending,true);
+  plays[3].resolve();await Promise.resolve();assert.equal(p.playing,true);assert.equal(p.audioError,false);
+});
+
+test('held mouse and touch links validate targets, slow the world, issue commands and cancel safely', () => {
+  const listeners=new Map(),saved={add:gameCanvas.addEventListener,remove:gameCanvas.removeEventListener,
+    rect:gameCanvas.getBoundingClientRect,capture:gameCanvas.setPointerCapture,classes:gameCanvas.classList,
+    timeout:globalThis.setTimeout,clear:globalThis.clearTimeout,cancel:globalThis.cancelAnimationFrame,
+    removeWindow:globalThis.removeEventListener};
+  let scheduled=null,sequence=0,menu=null,api;
+  gameCanvas.addEventListener=(type,fn)=>listeners.set(type,fn);
+  gameCanvas.removeEventListener=(type,fn)=>{if(listeners.get(type)===fn)listeners.delete(type)};
+  gameCanvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540});
+  gameCanvas.setPointerCapture=()=>{};gameCanvas.classList={add(){},remove(){}};
+  globalThis.cancelAnimationFrame=()=>{};globalThis.removeEventListener=()=>{};
+  globalThis.setTimeout=(fn,ms)=>{assert.equal(ms,350);scheduled={id:++sequence,fn};return sequence};
+  globalThis.clearTimeout=id=>{if(scheduled?.id===id)scheduled=null};
+  const hold=()=>{assert.ok(scheduled,'a hold timer is scheduled');const timer=scheduled;scheduled=null;timer.fn()};
+  const point=(x,y)=>({x:((x-Game.camera.x)*Game.camera.zoom+Game.W/2)/Game.W*960,
+                       y:((y-Game.camera.y)*Game.camera.zoom+270)});
+  const send=(type,where,pointerType='mouse',id=1)=>listeners.get(type)?.({button:0,pointerType,pointerId:id,
+    clientX:where.x,clientY:where.y,preventDefault(){}});
+  try{
+    api=startGame(value=>{menu=value});
+    Game.audioFactory=()=>({play(){return Promise.resolve()},pause(){},currentTime:0});
+    for(const pointerType of ['mouse','touch'])for(const upper of [false,true]){
+      api.clearAll();Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
+      const floor=upper?BRIDGE_Y:Game.gy,actor=socialFighter(300,1,'saul','passive',upper);
+      const target=socialFighter(620,-1,'jane','passive',upper),radio=propOnFloor('radio',500,floor,.4);
+      const from=point(actor.rig.sh.x,actor.rig.sh.y),to=point(radio.x,radio.y);
+      send('pointerdown',from,pointerType);hold();send('pointermove',to,pointerType);
+      assert.equal(Game.socialLink.actor,actor);assert.equal(Game.socialLink.target,radio);assert.equal(Game.socialLink.valid,true);
+      send('pointerup',to,pointerType);assert.equal(menu.kind,'radio');assert.equal(menu.radioOn,false);
+      assert.equal(Game.socialLink.menuOpen,true);
+      const before=Game.time;Game.update(.1);assert.ok(Game.time-before>.014&&Game.time-before<.016);
+      assert.ok(api.socialCommand('on'));assert.equal(menu,null);assert.equal(actor.socialGoal.kind,'radio');assert.equal(actor.socialGoal.on,true);
+      const a=point(actor.rig.sh.x,actor.rig.sh.y),b=point(target.rig.sh.x,target.rig.sh.y);
+      send('pointerdown',a,pointerType);hold();send('pointermove',b,pointerType);send('pointerup',b,pointerType);
+      assert.equal(menu.kind,'fighter');assert.ok(api.socialCommand('chat'));
+      assert.equal(actor.socialGoal.kind,'chat');assert.equal(actor.socialGoal.target,target);
+      // A pointer captured outside the canvas must not keep the last green target.
+      send('pointerdown',a,pointerType);hold();send('pointermove',b,pointerType);
+      send('pointermove',{x:1200,y:100},pointerType);send('pointerup',{x:1200,y:100},pointerType);
+      assert.equal(menu,null);assert.equal(Game.socialLink,null);
+      // Extra fingers cancel a held link instead of opening a command by accident.
+      if(pointerType==='touch'){
+        send('pointerdown',a,'touch',1);hold();send('pointerdown',b,'touch',2);
+        send('pointerup',b,'touch',2);send('pointerup',b,'touch',1);
+        assert.equal(Game.socialLink,null);assert.equal(menu,null);
+      }
+    }
+  }finally{
+    api?.destroy();gameCanvas.addEventListener=saved.add;gameCanvas.removeEventListener=saved.remove;
+    gameCanvas.getBoundingClientRect=saved.rect;gameCanvas.setPointerCapture=saved.capture;gameCanvas.classList=saved.classes;
+    globalThis.setTimeout=saved.timeout;globalThis.clearTimeout=saved.clear;globalThis.cancelAnimationFrame=saved.cancel;
+    globalThis.removeEventListener=saved.removeWindow;
+  }
+});
+
+test('a passive laser victim and nearby good NPC react to the actual attack on both floors', () => {
+  for(const upper of [false,true])for(const first of [true,false]){
+    Game.init({sandbox:true,social:true});
+    const a=socialFighter(250,1,'homelander','evil',upper),v=socialFighter(420,-1,'jane','passive',upper);
+    const witness=socialFighter(550,-1,'walt','good',upper);witness.ambientRandom=()=>0;
+    const p={x:v.rig.sh.x,y:v.rig.sh.y};assert.equal(v.combatTarget,null);
+    v.takeLaser(a,p,first);
+    assert.ok(v.hp<100);assert.equal(v.combatTarget,a);assert.equal(a.combatTarget,v);
+    assert.equal(witness.combatTarget,a,'the witness can intervene against a laser attack');
+  }
+});
+
+test('shoves, rear kicks and grapples also provoke passive self-defense', () => {
+  for(const kind of ['shove','kick','choke'])for(const upper of [false,true]){
+    Game.init({sandbox:true,social:true});
+    const a=socialFighter(350,1,'walt','evil',upper),v=socialFighter(400,1,'jane','passive',upper);
+    const watcher=socialFighter(520,-1,'saul','good',upper);watcher.ambientRandom=()=>0;
+    if(kind==='shove')assert.ok(v.receiveShove(a));
+    else if(kind==='kick')assert.ok(v.receiveStandingDropkick(a));
+    else{
+      a.state='tactical_roll';a.rollTarget=v;a.rollDirection=-1;a.chokeCD=0;
+      assert.ok(a.startChoke(v));assert.equal(v.state,'choked');
+    }
+    assert.equal(v.combatTarget,a,`${kind}: the victim can retaliate`);
+    assert.equal(watcher.combatTarget,a,`${kind}: witnesses can intervene`);
+  }
+});
+
+test('a relaxed seated fighter draws raised hands behind the face, including the reflection', () => {
+  Game.init({sandbox:true,social:true});const f=socialFighter(400,1,'saul','passive');
+  f.state='social_sit';f.seatRelaxed=true;f.st=3;f.buildRig(1);
+  const ctx=gameCanvas.getContext('2d'),original=ctx.drawImage,draws=[];
+  try{
+    ctx.drawImage=(image,...args)=>{draws.push(image);return original.call(ctx,image,...args)};
+    Game.render();
+    assert.ok(draws.indexOf(Game.frontLayer.canvas)<draws.indexOf(Game.headLayer.canvas),'head covers the raised arm');
+    draws.length=0;f.seatRelaxed=false;Game.render();
+    assert.ok(draws.indexOf(Game.headLayer.canvas)<draws.indexOf(Game.frontLayer.canvas),'ordinary arms remain in front');
+  }finally{ctx.drawImage=original;}
+});
+
+test('the chance of restoring previously played music increases with its listener count', () => {
+  for(const listeners of [0,2]){
+    Game.init({sandbox:true,social:true});const radio=propOnFloor('radio',500,Game.gy,.4);
+    radio.hasPlayed=true;radio.lastListeners=listeners;
+    const f=socialFighter(300,1,'saul','passive');f.ambientRandom=()=>.3;f.socialDecision=0;
+    Game.update(1/60);
+    assert.equal(f.socialGoal?.kind,listeners?'radio':undefined);
+    if(listeners)assert.equal(f.socialGoal.on,true);
+  }
+  Game.init({sandbox:true,social:true});const radio=propOnFloor('radio',500,Game.gy,.4);
+  radio.hasPlayed=true;radio.lastListeners=0;
+  const f=socialFighter(300,1,'saul','passive');f.ambientRandom=()=>.1;f.socialDecision=0;
+  Game.update(1/60);assert.equal(f.socialGoal.kind,'radio','there remains a small chance even with no dancers');
+});
+
+test('music notes rise smoothly and dissolve in sharp, individually seeded checkerboard pixels', () => {
+  const areas=[],g={globalAlpha:1,fillStyle:'',fillRect(x,y,w,h){areas.push({x,y,w,h,alpha:this.globalAlpha})}};
+  const note={x:10,y:20,age:.4,life:1,speed:35,color:'#e7a0a0',shape:0,sway:0,seed:123};
+  const game={props:[],radioNotes:[note]};updateRadioNotes(game,.1);
+  assert.ok(Math.abs(note.y-16.5)<1e-6);assert.ok(Math.abs(note.age-.5)<1e-6);
+  drawRadioNotes(g,game);const original=areas.reduce((sum,p)=>sum+p.w*p.h,0);assert.equal(areas.length,3);
+  areas.length=0;note.age=.9;drawRadioNotes(g,game);
+  const remaining=areas.reduce((sum,p)=>sum+p.w*p.h,0);
+  assert.ok(remaining>0&&remaining<original,'only some pixels remain at the end of a note');
+  assert.ok(areas.every(p=>p.w<=2&&p.h<=2&&p.alpha===1),'pixels disappear abruptly without alpha fading');
+  updateRadioNotes(game,.2);assert.deepEqual(game.radioNotes,[]);
 });

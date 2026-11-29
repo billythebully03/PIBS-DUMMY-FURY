@@ -59,7 +59,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.deepEqual(ENTITY_LIST.map(item => [item.key, item.label]), [['crate','Ящик'],['table','Стол'],['chair','Стул']]);
+  assert.deepEqual(ENTITY_LIST.map(item => [item.key, item.label]), [['table','Стол'],['chair','Стул'],['radio','Магнитофон']]);
   const entitySection = sections[3];
   assert.match(entitySection, /aria-labelledby="section-entities-all"/);
   assert.match(entitySection, /aria-expanded="true"[^>]*><span>Все<\/span>/);
@@ -124,10 +124,11 @@ test('the simple borderless drawer, responsive controls and real game busts use 
     const png = await readFile(new URL(`../public/icons/${icon}.png`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${icon} is a real local PNG`);
   }
-  for (const portrait of ['trooper.png', 'hector.png', 'salamanca.png', 'statue.png']) {
+  for (const portrait of ['trooper.png', 'hector.png', 'salamanca.png']) {
     const png = await readFile(new URL(`../public/faces/${portrait}`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${portrait} is preserved locally`);
   }
+  await assert.rejects(readFile(new URL('../public/faces/statue.png', import.meta.url)), { code: 'ENOENT' });
   assert.match(await readFile(new URL('../index.html', import.meta.url), 'utf8'), /<html lang="ru">[\s\S]*<title>Dummy Fury — песочница<\/title>/);
   assert.ok((await readFile(new URL('../public/fonts/PressStart2P-Regular.ttf', import.meta.url))).length > 50000);
   assert.match(await readFile(new URL('../public/fonts/OFL-PressStart2P.txt', import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE/i);
@@ -136,4 +137,26 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(index, /\/fonts\/RussoOne-Regular\.ttf/);
   assert.doesNotMatch(index, /fonts\.googleapis\.com/);
+});
+
+test('every character has a default behavior control and concise informal descriptions', async () => {
+  const html=renderToStaticMarkup(createElement(SpawnMenu,{onPick(){},onPickProp(){},onOpenChange(){},onAction(){},renderBust(){}}));
+  assert.equal((html.match(/class="behaviorButton"/g)||[]).length,16,'every card in every section has the control');
+  for(const {label} of CHARACTER_LIST){
+    assert.ok(html.includes(`Поведение ${label}: Пассивный. Изменить`));
+  }
+  assert.equal((html.match(/src="\/icons\/passive\.png"/g)||[]).length,16);
+  const socialFile=fileURLToPath(new URL('../src/game/social.ts',import.meta.url));
+  const {outputFiles}=await build({entryPoints:[socialFile],bundle:true,write:false,platform:'node',format:'cjs',logLevel:'silent'});
+  const socialModule={exports:{}};
+  new Function('require','module','exports',outputFiles[0].text)(createRequire(import.meta.url),socialModule,socialModule.exports);
+  const behaviors=socialModule.exports.BEHAVIORS;
+  assert.deepEqual(behaviors.map(b=>b.key),['passive','good','aggressive','evil']);
+  for(const b of behaviors){
+    assert.equal(b.description.length,3,'heading and text together occupy four intentional lines');
+    assert.match(b.description.join(' '),/(жди|ты|тебя|тебе|будь)/i,'address the player informally');
+    assert.doesNotMatch(b.description.at(-1),/[.!?]$/,'the last line has no terminal punctuation');
+    const icon=await readFile(new URL(`../public/icons/${b.key}.png`,import.meta.url));
+    assert.equal(icon.subarray(1,4).toString(),'PNG','replaceable placeholder icons are bundled');
+  }
 });

@@ -171,3 +171,34 @@ button { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .menuDrawer, .pickerOpen, .sectionContent, .sectionToggle, .sectionArrow { transition-duration: 0s; transition-delay: 0s; }
 }
+
+/* Behavior controls live over each bust without changing the card's hit area. */
+.characterCardWrap { position: relative; min-width: 0; }
+.characterCardWrap > .characterCard { width: 100%; }
+.behaviorButton {
+  position: absolute; top: 0; right: 0; z-index: 1; width: 25px; height: 25px;
+  padding: 4px; border: 0; background: transparent; cursor: pointer; touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.behaviorButton img { display: block; width: 17px; height: 17px; object-fit: contain; image-rendering: pixelated; -webkit-user-drag: none; }
+.behaviorButton:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.behaviorTooltip {
+  position: fixed; z-index: 40; width: min(220px, calc(100vw - 16px)); padding: 11px 13px;
+  color: #e8e3e5; background: rgba(28, 27, 33, .98); font-family: "Russo One", sans-serif;
+  font-size: 12px; line-height: 1.42; font-weight: 400; pointer-events: none;
+}
+.behaviorTooltip strong { display: block; color: #fff; margin-bottom: 3px; }
+.behaviorTooltip span { display: block; }
+.commandLayer { position: fixed; inset: 0; z-index: 9; }
+.commandMenu {
+  position: fixed; width: 180px; display: grid; gap: 6px; padding: 8px;
+  border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
+  font-family: "Russo One", sans-serif;
+}
+.commandMenu button {
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0;
+  background: #303037; color: #f5f2f4; font-size: 12px; cursor: pointer;
+}
+.commandMenu button:hover { background: #3c3a42; }
+.commandMenu button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+@media (max-width: 200px) { .commandMenu { width: calc(100vw - 16px); } }
