@@ -14,7 +14,7 @@ const { outputFiles } = await build({ entryPoints: [entry], bundle: true, write:
   platform: 'node', format: 'cjs', external: ['react'], logLevel: 'silent' });
 const module = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { default: SpawnMenu, CHARACTER_LIST } = module.exports;
+const { default: SpawnMenu, CHARACTER_LIST, ENTITY_LIST } = module.exports;
 
 test('the Russian drawer has three vertically ordered sections, season chevrons by the names and four actions', () => {
   assert.deepEqual(CHARACTER_LIST.map(c => [c.key, c.label]), [
@@ -24,12 +24,12 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.ok(CHARACTER_LIST.every(c => /^#[0-9a-f]{6}$/i.test(c.color)));
   assert.deepEqual(CHARACTER_LIST.filter(c => c.season === 'breaking-good').map(c => c.key), ['walt', 'saul', 'hector']);
   assert.deepEqual(CHARACTER_LIST.filter(c => c.season === 'original').map(c => c.key), ['homelander', 'tubtrooper', 'negan', 'jane', 'chester']);
-  const html = renderToStaticMarkup(createElement(SpawnMenu, { onPick() {}, onOpenChange() {}, onAction() {}, renderBust() {} }));
+  const html = renderToStaticMarkup(createElement(SpawnMenu, { onPick() {}, onPickProp() {}, onOpenChange() {}, onAction() {}, renderBust() {} }));
   assert.match(html, /aria-label="Открыть меню"/); assert.match(html, /aria-label="Закрыть меню"/);
   assert.match(html, /aria-expanded="false"/); assert.match(html, /\/icons\/menu\.png/);
   assert.match(html, /class="menuDrawer"[^>]*aria-hidden="true"[^>]*inert=""/);
   const sections = html.match(/<section class="characterSection"[\s\S]*?<\/section>/g) || [];
-  assert.equal(sections.length, 3);
+  assert.equal(sections.length, 4, 'three character sections and one item section');
   const expected = [
     ['all', 'Все', CHARACTER_LIST],
     ['original', 'Ориджиналс', CHARACTER_LIST.filter(c => c.season === 'original')],
@@ -37,8 +37,9 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   ];
   for (const [i, [key, label, characters]] of expected.entries()) {
     const section = sections[i];
-    assert.match(section, new RegExp(`aria-labelledby="section-${key}"`));
-    assert.match(section, new RegExp(`<h2 class="characterSectionTitle" id="section-${key}">${label}</h2>`));
+    assert.match(section, new RegExp(`aria-labelledby="section-characters-${key}"`));
+    assert.match(section, new RegExp(`<button id="section-characters-${key}"[^>]*aria-expanded="true"[^>]*><span>${label}</span>`));
+    assert.match(section, new RegExp(`id="section-content-characters-${key}" class="sectionContent"`));
     const cards = section.match(/<button[^>]*class="characterCard"[\s\S]*?<\/button>/g) || [];
     assert.equal(cards.length, characters.length);
     assert.equal((section.match(/class="characterBust"/g) || []).length, characters.length);
@@ -58,7 +59,14 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.match(html, /id="panel-entities"[^>]*hidden=""[^>]*><\/div>/);
+  assert.deepEqual(ENTITY_LIST.map(item => [item.key, item.label]), [['crate','Ящик'],['table','Стол'],['chair','Стул']]);
+  const entitySection = sections[3];
+  assert.match(entitySection, /aria-labelledby="section-entities-all"/);
+  assert.match(entitySection, /aria-expanded="true"[^>]*><span>Все<\/span>/);
+  for (const { label } of ENTITY_LIST) assert.ok(entitySection.includes(`>${label}</span>`));
+  assert.equal((entitySection.match(/class="characterCard entityCard"/g) || []).length, 3);
+  assert.equal((entitySection.match(/class="characterBust entityBust"/g) || []).length, 3);
+  assert.match(html, /id="panel-entities"[^>]*hidden=""/);
   assert.match(html, /id="panel-settings"[^>]*hidden=""[^>]*><\/div>/);
   const social = html.match(/<div class="socialIcons"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
   assert.match(social, /aria-hidden="true"/);
@@ -89,6 +97,11 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   assert.match(css, /\.characterName\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center/s);
   assert.match(css, /\.seasonChevron\s*\{[^}]*background:\s*transparent/s);
   assert.match(css, /\.characterSectionTitle\s*\{[^}]*text-align:\s*left/s);
+  assert.match(css, /\.sectionContent\s*\{[^}]*grid-template-rows:\s*1fr[^}]*transition:/s);
+  assert.match(css, /\.sectionContent\.is-collapsed\s*\{[^}]*grid-template-rows:\s*0fr/s);
+  assert.match(css, /\.sectionToggle\[aria-expanded="false"\]\s*\{[^}]*opacity:/s);
+  assert.match(menu, /aria-hidden=\{!expanded\} inert=\{!expanded\}/);
+  assert.match(app, /onPickProp=\{\(kind\) => api\.current\?\.selectProp\(kind\)\}/);
   assert.doesNotMatch(css, /\.characterMenu::before|\.menuActions::before|categoryFilter/);
   for (const selector of ['menuTab', 'characterCard', 'menuAction']) {
     assert.match(css, new RegExp(`\\.${selector}\\s*\\{[^}]*border:\\s*0`, 's'), `${selector} has no visible frame`);
@@ -111,7 +124,7 @@ test('the simple borderless drawer, responsive controls and real game busts use 
     const png = await readFile(new URL(`../public/icons/${icon}.png`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${icon} is a real local PNG`);
   }
-  for (const portrait of ['trooper.png', 'hector.png', 'salamanca.png']) {
+  for (const portrait of ['trooper.png', 'hector.png', 'salamanca.png', 'statue.png']) {
     const png = await readFile(new URL(`../public/faces/${portrait}`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${portrait} is preserved locally`);
   }

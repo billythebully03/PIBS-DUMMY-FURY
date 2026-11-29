@@ -2,7 +2,8 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
-import { drawLiberty, drawLibertyBall, launchLiberty, updateLiberties, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION } from './liberty';
+import { drawLiberty, drawLibertyHead, drawLibertyBall, launchLiberty, updateLiberties, LIBERTY_RADIUS, LIBERTY_RELEASE, LIBERTY_THROW_DURATION } from './liberty';
+import { spawnProp, drawProp, drawProps, updateProps, resolveFighterProps, strikeProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
 import { laserCutGeometry, splitArticulated, updateArticulated } from './severed';
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
@@ -912,7 +913,7 @@ function drawBat(g,f){
 }
 function stowsBat(f){
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift'].includes(f.state);
+  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','prop_climb','chair_throw'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -2146,7 +2147,10 @@ class Ragdoll{
     this.sleeping=false;
   }
   wake(){this.sleeping=false;this.frozen=false;this.settle=0;}
-  grounded(){return RK.filter(k=>this.p[k].y>=this.f.gy-this.p[k].r-1).length>=2;}
+  grounded(){
+    if(!Game.props.length&&!Game.propDebris.length)return RK.filter(k=>this.p[k].y>=this.f.gy-this.p[k].r-1).length>=2;
+    return RK.filter(k=>{const p=this.p[k],floor=ragdollFloor(Game,this.f,p).top;return p.y>=floor-p.r-1;}).length>=2;
+  }
   update(dt){
     if(this.frozen)return;
     this.t+=dt;this.imp-=dt;
@@ -2162,7 +2166,8 @@ class Ragdoll{
       let motion=0;for(let i=0;i<RK.length;i++){
         const p=this.p[RK[i]];motion+=Math.hypot(p.x-before[i].x,p.y-before[i].y);
       }
-      const resting=this.grounded()&&this.p.neck.y>this.f.gy-105&&motion/RK.length/Math.max(dt,1e-5)<16;
+      const restFloor=(Game.props.length||Game.propDebris.length)?Math.min(...RK.map(k=>ragdollFloor(Game,this.f,this.p[k]).top)):this.f.gy;
+      const resting=this.grounded()&&this.p.neck.y>restFloor-105&&motion/RK.length/Math.max(dt,1e-5)<16;
       if(resting)this.settle+=dt;else this.settle=0;
       if(this.t>.5&&this.settle>.45){
         this.sleeping=true;this.acc=0;
@@ -2204,9 +2209,12 @@ class Ragdoll{
         const A=P[a],B=P[b],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1e-4;
         if(d<m){const df=(d-m)/d*.5;this.movePoint(A,dx*df,dy*df);this.movePoint(B,-dx*df,-dy*df);}
       }
-      for(const k of RK){const p=P[k],lim=gy-p.r;
+      for(const k of RK){const p=P[k];
+        const surface=ragdollSurface(Game,f,p,p.py+p.r),floor=surface?Math.min(gy,surface.top):gy,lim=floor-p.r;
         if(p.y>lim){
-          const vy=p.y-p.py;if(vy>2.4&&this.imp<=0)this.impact(p,vy);
+          const vy=p.y-p.py;
+          if(surface)ragdollPropImpact(Game,f,surface.prop,Math.max(0,vy/HSTEP));
+          if(vy>2.4&&this.imp<=0)this.impact(p,vy);
           p.y=lim;p.py=p.y+(vy>0?vy*.06:-vy);contacts.add(p);
         }
         if(p.x<f.minX-30){p.x=f.minX-30;p.px=p.x;}
@@ -2312,6 +2320,7 @@ class Fighter{
       lampGoal:null,lampRef:null,lampAction:'pullup',lampStamina:0,lampClimb:0,
       onBridge:false,fallPeak:0,fallReactT:0,bridgeTarget:null,tackleCheck:0,
       duckCD:1.2,duckTarget:null,duckReleased:false,libertyCD:0,libertyReleased:false,
+      propSupport:null,propDecisionT:0,propClimb:null,heldProp:null,chairThrowTarget:null,
       lampGrabGap:52,lampGrabSide:0,lampBreakAt:Infinity,lampDiveAt:Infinity,lampHangStamp:0,lampPullTarget:null,lampPullDone:false,
       bloodStains:[],footBlood:{N:0,F:0},jointBlood:{kN:0,kF:0,eN:0,eF:0},bloodFootfall:null,footSplashCooldown:0,
       headDestroyed:false,laserSlice:null,gorePieces:null,
@@ -2324,7 +2333,7 @@ class Fighter{
   }
   spawn(delay){this.state='spawn';this.sp=0;this.spT=delay||.05;this.visible=false;this.y=this.spawnY;this.vy=0;this.vx=0;this.st=0;this.cur=null;this.hoverY=0;}
   canBeHit(){return this.hp>0&&!['hector_crawl','hector_remount'].includes(this.state)&&this.state!=='ragdoll'&&this.state!=='getup'&&this.state!=='spawn'&&this.state!=='win'&&this.invT<=0;}
-  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;if(o&&this.y<2&&Math.abs(o.x-this.x)>10)this.dir=o.x>this.x?1:-1;}
+  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;if(o&&(this.y<2||this.propSupport)&&Math.abs(o.x-this.x)>10)this.dir=o.x>this.x?1:-1;}
   // Solo wandering has its own deterministic stream and cannot perturb combat RNG.
   ambientRandom(){this.ambientSeed=(Math.imul(this.ambientSeed,1664525)+1013904223)>>>0;return this.ambientSeed/4294967296;}
   ambientBetween(a,b){return a+this.ambientRandom()*(b-a);}
@@ -2366,6 +2375,43 @@ class Fighter{
     this.dir=dir;this.state='liberty_throw';this.st=0;this.vx=0;
     this.libertyReleased=false;this.comboT=9;
     return true;
+  }
+  startPropJump(prop,dir,height){
+    if(this.skin==='hector'||this.hp<=0||!['idle','run'].includes(this.state)||!Game.props.includes(prop)||prop.broken||prop.holder)return false;
+    // A normal jump, not a dash or a flying kick. Its takeoff starts from the
+    // current surface, so a fighter can also jump from a stack.
+    this.dir=dir;this.state='air';this.st=0;this.y=Math.max(.5,this.y+.5);
+    this.vy=clamp(Math.sqrt(4400*(height+32)),650,820);this.vx=dir*300;
+    this.bodyJump=true;this.dive=false;this.propSupport=null;this.hlBrake=0;
+    Snd.hop();return true;
+  }
+  startPropClimb(prop,dir){
+    if(this.skin==='hector'||this.hp<=0||!['idle','run'].includes(this.state)||!Game.props.includes(prop)||prop.broken||prop.holder)return false;
+    const box=propBounds(prop),height=this.gy-this.y-box.top;
+    if(height<=18||height>215||Math.abs(prop.floor-this.gy)>30)return false;
+    this.dir=dir;this.propClimb={prop,fromX:this.x,fromY:this.y,dir};
+    this.state='prop_climb';this.st=0;this.vx=0;this.vy=0;this.propSupport=null;this.hoverY=0;return true;
+  }
+  startChairThrow(prop,target){
+    if(this.skin==='hector'||this.state!=='idle'||this.hp<=0||!prop||prop.kind!=='chair'||prop.broken||prop.holder||
+       !Game.props.includes(prop)||Math.abs(prop.floor-this.gy)>30||Math.abs(prop.x-this.x)>75||
+       Math.abs((this.gy-this.y)-propBounds(prop).bottom)>55||!target||target.hp<=0||target===this||
+       areAllies(this,target)||!Game.fighters.includes(target)||Math.abs(target.gy-this.gy)>30||
+       Math.abs(target.x-this.x)<120||Math.abs(target.x-this.x)>800)return false;
+    this.dir=target.x>=this.x?1:-1;this.state='chair_throw';this.st=0;this.vx=0;this.chairThrowTarget=target;
+    grabChair(this,prop);Snd.whoosh();return true;
+  }
+  takeChairHit(prop,dir,speed){
+    if(this.hp<=0||areAllies(this,prop?.thrownBy))return;
+    const damage=clamp(12+speed*.012,14,22),wasRag=this.state==='ragdoll'&&this.rag;
+    this.hp=Math.max(0,this.hp-damage);injure(this,'torso',.55);
+    const pos=this.rig?.pel||{x:this.x,y:this.gy-this.y-90};
+    if(this.fx)this.fx.puff(pos.x,pos.y,5,.7);
+    Game.shakeAt(3,pos.x,pos.y);Snd.thud();
+    const source=prop.thrownBy||{dir,x:prop.x-dir*30};
+    if(this.hp<=0){Game.ko(this,source,{pw:.55,noStagger:true,preserveRagdoll:!!wasRag,lvx:230,lvy:230});return;}
+    if(wasRag){this.rag.wake();for(const k of RK)this.rag.p[k].px-=dir*clamp(speed*.25,90,220)*HSTEP;}
+    else this.toRagdoll(dir*clamp(speed*.35,160,300),220);
   }
   startBoxing(){
     if(this.state!=='idle'||this.hp<=0||this.y>5||this.boxCD>0)return false;
@@ -2734,7 +2780,7 @@ class Fighter{
     if(this.fx)this.fx.puff(this.rig.sh.x,this.rig.sh.y,4,.8);
     Snd.whoosh();
   }
-  startJump(){if(this.skin==='hector'){this.startWheelDodge(this.dir);return;}this.vy=770;this.y=.5;this.state='air';this.st=0;this.hlBrake=0;this.fx&&this.fx.landing(this.x,this.gy,.5);}
+  startJump(){if(this.skin==='hector'){this.startWheelDodge(this.dir);return;}this.vy=770;this.y=Math.max(.5,this.y+.5);this.propSupport=null;this.state='air';this.st=0;this.hlBrake=0;this.fx&&this.fx.landing(this.x,this.gy-this.y,.5);}
   startBodyJump(body=null){
     if(this.skin==='hector'||this.state!=='run'||this.hp<=0||this.y>5||Math.abs(this.vx)<260)return false;
     if(body){
@@ -2759,19 +2805,20 @@ class Fighter{
       const dx=(this.x-e.x)*e.dir;
       if(dx>=-10&&dx<=e.atk.reach+100)e.dodgedBy=this;
     }
+    const takeoff=this.propSupport?this.y:0, floor=this.gy-takeoff;
     if(this.skin==='homelander'){
-      this.state='hop';this.st=0;this.y=0;this.vy=0;this.hopDur=.38;
+      this.state='hop';this.st=0;this.y=takeoff;this.vy=0;this.hopDur=.38;
       this.vx=-this.dir*780;this.invT=.38;this.dashCD=.6;this.hlBrake=0;
       Snd.whoosh();
-      if(this.fx){this.fx.dash(this.x,this.gy-22,-this.dir);this.fx.puff(this.x+this.dir*10,this.gy-76,3,.9);}
+      if(this.fx){this.fx.dash(this.x,floor-22,-this.dir);this.fx.puff(this.x+this.dir*10,floor-76,3,.9);}
       return;
     }
-    this.state='hop';this.st=0;this.vy=450;this.y=.5;this.vx=-this.dir*500;this.invT=.38;this.dashCD=.6;
-    Snd.hop();if(this.fx){this.fx.landing(this.x,this.gy,.5);this.fx.dash(this.x,this.gy,-this.dir);}
+    this.state='hop';this.st=0;this.vy=450;this.y=takeoff+.5;this.propSupport=null;this.vx=-this.dir*500;this.invT=.38;this.dashCD=.6;
+    Snd.hop();if(this.fx){this.fx.landing(this.x,floor,.5);this.fx.dash(this.x,floor,-this.dir);}
   }
   startWheelDodge(direction){
     if(!this.chair?.attached)return false;
-    this.state='wheel_dodge';this.st=0;this.y=0;this.vy=0;
+    this.state='wheel_dodge';this.st=0;this.y=this.propSupport?this.y:0;this.vy=0;
     this.vx=direction*260;this.invT=.2;this.dashCD=.8;Snd.whoosh();return true;
   }
   detachWheelchair(vx=0){
@@ -2796,12 +2843,13 @@ class Fighter{
   // Running leap: flying kick (or Superman hands-first flying tackle for Homelander, same logic).
   startDive(){
     if(this.skin==='hector'){this.startWheelDodge(this.dir);return;}
+    const takeoff=this.propSupport?this.y:0, floor=this.gy-takeoff;
     this.state='air';this.dive=true;this.diveT=0;this.diveHit=false;this.kickExt=0;this.st=0;this.hlBrake=0;
-    this.vy=560;this.y=.5;this.vx=this.dir*Math.max(Math.abs(this.vx),430);
+    this.vy=560;this.y=takeoff+.5;this.propSupport=null;this.vx=this.dir*Math.max(Math.abs(this.vx),430);
     Snd.whoosh();
     if(this.fx){
-      if(this.skin==='homelander')this.fx.dash(this.x,this.gy-24,this.dir);
-      else this.fx.landing(this.x,this.gy,.7);
+      if(this.skin==='homelander')this.fx.dash(this.x,floor-24,this.dir);
+      else this.fx.landing(this.x,floor,.7);
     }
   }
   kickHit(o){
@@ -2906,6 +2954,14 @@ class Fighter{
     // connect with someone farther behind them instead.
     const candidates=opponents.filter(o=>o&&o!==this&&!areAllies(this,o)&&o.canBeHit())
       .sort((left,right)=>Math.abs(left.x-this.x)-Math.abs(right.x-this.x));
+    if(Game.props.length){
+      const nearest=candidates.find(o=>{
+        const dx=(o.x-this.x)*this.dir;if(dx<-20||dx>a.reach+14)return false;
+        const height=this.y+(Game.gy-this.gy),other=o.y+(Game.gy-o.gy);
+        return Math.min(height+a.y[1],other+200)-Math.max(height+a.y[0],other+55)>=20;
+      });
+      if(strikeProp(Game,this,a,nearest?Math.max(0,(nearest.x-this.x)*this.dir-22):Infinity))return true;
+    }
     for(const o of candidates){
       const dx=(o.x-this.x)*this.dir;if(dx<-20||dx>a.reach+14)continue;
       const height=this.y+(Game.gy-this.gy),otherHeight=o.y+(Game.gy-o.gy);
@@ -2937,7 +2993,7 @@ class Fighter{
       return;
     }
     const mayStagger=this.canStagger(att),lampImpact=this.state==='lamp_jump'||this.state==='lamp_hang';
-    const wasAirborne=this.y>5||this.dive||this.bodyJump||this.state==='air'||this.state==='hop'||
+    const wasAirborne=(this.y>5&&!this.propSupport)||this.dive||this.bodyJump||this.state==='air'||this.state==='hop'||
       (this.state==='attack'&&this.atk&&this.atk.air);
     const wasRunning=this.state==='run'&&!wasAirborne;
     const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
@@ -2965,7 +3021,7 @@ class Fighter{
       // steps, even on a launching hit. Airborne runners still fall normally.
       this.runStopFrom=this.runPose();this.state='run_hit_stop';this.st=0;
       this.stunT=Math.max(.35,a.stun||.35);this.hitZone=a.zone==='head'?'head':'body';
-      this.vx=clamp(this.vx,-RUN_SPD,RUN_SPD);this.vy=0;this.y=0;this.invT=0;
+      this.vx=clamp(this.vx,-RUN_SPD,RUN_SPD);this.vy=0;this.y=this.propSupport?this.y:0;this.invT=0;
       return;
     }
     // A follow-up hit during a backward stumble always knocks them down.
@@ -3043,6 +3099,7 @@ class Fighter{
   }
   toRagdoll(vx,vy,gentle=false){
     this.prepareHighFall();
+    if(this.heldProp)releaseChair(this,false);this.propSupport=null;this.propClimb=null;
     this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
     this.breakChoke();this.breakAssist();this.boxing=false;
     if(!this.rig)return;
@@ -3074,6 +3131,8 @@ class Fighter{
   }
   startGetup(){
     const R=this.rag.toRig(this);this.blendFrom=R;
+    const support=RK.map(k=>ragdollFloor(Game,this,this.rag.p[k])).filter(s=>s.prop).sort((a,b)=>a.top-b.top)[0];
+    this.y=support?Math.max(0,this.gy-support.top):0;this.propSupport=support?.prop||null;
     this.x=clamp(this.rag.p.pel.x,this.minX,this.maxX);this.rag=null;
     this.state=this.skin==='hector'&&this.chair&&!this.chair.attached?'hector_crawl':'getup';
     this.crawlHands=null;this.st=0;this.blend=.3;this.cur=null;
@@ -3280,7 +3339,7 @@ class Fighter{
     if(this.burns.length){for(const b of this.burns)b.life-=dt;this.burns=this.burns.filter(b=>b.life>0);}
     for(const b of this.bloodStains)b.age+=dt;
     if(this.lz&&!(this.state==='attack'&&this.atk&&this.atk.laser))this.lz=null;
-    if(!['ragdoll','spawn','lamp_hang'].includes(this.state)&&(this.y>0||this.vy>0)){
+    if(!['ragdoll','spawn','lamp_hang','prop_climb'].includes(this.state)&&(this.y>0||this.vy>0)){
       if(this.gy===Game.gy)this.fallPeak=Math.max(this.fallPeak,this.y);
       this.vy-=2200*dt;this.y+=this.vy*dt;
       if(this.y<=0){const im=-this.vy;this.y=0;this.vy=0;this.onLand(im);}
@@ -3462,6 +3521,23 @@ class Fighter{
       const k=1-this.st/this.dashT*.5;this.vx=this.dashW*(this.dashF?840:620)*k;
       this.dashDust-=dt;if(this.dashDust<=0&&this.fx){this.dashDust=.035;this.fx.dash(this.x,isHL?this.gy-22:this.gy,this.dashW);}
       if(this.st>=this.dashT){this.state='idle';this.st=0;this.vx*=.3;}
+      break;}
+     case 'prop_climb':{
+      const plan=this.propClimb,p=plan?.prop;
+      if(!p||!Game.props.includes(p)||p.broken||p.holder||Math.abs(p.floor-this.gy)>30){
+        this.propClimb=null;this.state='air';this.st=0;this.vy=0;break;
+      }
+      const b=propBounds(p),rise=ease(clamp((this.st-.18)/.82,0,1)),step=ease(clamp((this.st-.15)/.95,0,1));
+      const destination=plan.dir>0?b.left+23:b.right-23;
+      this.y=lerp(plan.fromY,Math.max(0,this.gy-b.top),rise);
+      this.x=clamp(lerp(plan.fromX,destination,step),this.minX,this.maxX);this.vx=0;this.vy=0;
+      if(this.st>=1.1){this.propSupport=p;this.propClimb=null;this.state='idle';this.st=0;this.y=Math.max(0,this.gy-b.top);}
+      break;}
+     case 'chair_throw':{
+      this.vx*=Math.exp(-dt*12);
+      if(this.heldProp)positionHeldChair(this);
+      if(this.heldProp&&this.st>=CHAIR_RELEASE){releaseChair(this,true);Snd.whoosh();}
+      if(this.st>=CHAIR_THROW_DURATION){this.state='idle';this.st=0;this.chairThrowTarget=null;this.comboT=9;}
       break;}
      case 'duck_throw':{
       this.vx*=Math.exp(-dt*12);
@@ -3759,6 +3835,7 @@ class Fighter{
     if(this.dizzyAlpha>0)this.dizzyPh+=dt*4.4;
     if(this.chair)this.updateWheelchair(dt);
     this.buildRig(dt);
+    if(this.heldProp&&this.state==='chair_throw')positionHeldChair(this);
     if(this.laserSlice&&!this.gorePieces){
       this.laserSlice.progress=Math.min(1,this.laserSlice.progress+dt/this.laserSlice.duration);
       if(this.laserSlice.progress>=1){
@@ -3930,6 +4007,14 @@ class Fighter{
       }
       const k=clamp(this.vy/450,-1,1);return P({H:82,tl:lerp(2,-20,(k+1)/2),hd:-6,px:-5,a1:50,e1:100,a2:30,e2:112,f1x:30,f1h:36,f2x:12,f2h:28,mo:.3,gx:50,gy:18,bt:158});}
      case 'run':return this.runPose();
+     case 'prop_climb':{
+      const rise=ease(clamp((this.st-.18)/.82,0,1));
+      return P({H:lerp(73,67,rise),tl:lerp(22,34,rise),hd:12,px:6,a1:145,e1:30,c1:0,a2:135,e2:35,c2:0,
+        f1x:lerp(24,35,rise),f1h:15*Math.sin(Math.PI*rise),f2x:-20,f2h:7*Math.sin(Math.PI*rise),bg:0});}
+     case 'chair_throw':{
+      const lift=ease(clamp((this.st-.18)/.55,0,1)),swing=ease(clamp((this.st-.9)/.22,0,1));
+      return P({H:lerp(66,84,lift),tl:lerp(42,-15,lift)+swing*35,hd:lerp(18,-7,lift)+swing*15,
+        a1:150,e1:35,c1:0,a2:145,e2:40,c2:0,f1x:26,f2x:-23,bg:0});}
      case 'duck_throw':return sampleKF(DUCK_AIM_KF,this.st);
      case 'liberty_throw':return sampleKF(LIBERTY_THROW_KF,this.st);
      case 'dash':{
@@ -4019,7 +4104,7 @@ class Fighter{
       this.x=clamp(this.rig.pel.x,this.minX,this.maxX);return;
     }
     const tp=this.targetPose();
-    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone'].includes(this.state);
+    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone','prop_climb','chair_throw'].includes(this.state);
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const hasBat=isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this);
@@ -4049,6 +4134,15 @@ class Fighter{
     if(guarding)poseGuardArms(R,this);
     if(this.state==='lamp_jump'||this.state==='lamp_hang')poseLampArms(R,this);
     if(this.state==='lamp_pull')poseLampPullArms(R,this.lampPullTarget);
+    if(this.state==='prop_climb'&&this.propClimb?.prop){
+      const b=propBounds(this.propClimb.prop),edge=this.propClimb.dir>0?b.left+5:b.right-5;
+      aimArmWorld(R,'N',edge,b.top-3,true);aimArmWorld(R,'F',edge+this.dir*7,b.top-3,true);
+      R.cN=R.cF=0;
+    }
+    if(this.state==='chair_throw'&&this.heldProp){
+      const grip=chairGrip(this);
+      if(grip){aimArmWorld(R,'N',grip.x,grip.y,true);aimArmWorld(R,'F',grip.x+this.dir*7,grip.y+2,true);R.cN=R.cF=0;}
+    }
     if(this.state==='choke')poseNeckHold(R,this.chokeTarget);
     if(this.state==='choked')poseStruggleArms(R,this.st);
     if(this.state==='counter_throw')poseCounterGrip(R,this);
@@ -4254,6 +4348,7 @@ class AutoCombat{
     if(st==='lamp_hang'){
       c.noFace=true;this.reconsiderRope(dt,f);return;
     }
+    if(st==='prop_climb'||st==='chair_throw'){c.noFace=true;return;}
     if(['hector_crawl','hector_remount','wheel_bump','wheel_dodge','assist_lift','hector_phone','car_exit'].includes(st)){c.noFace=true;return;}
     if((st!=='run'&&this.helpFamily(f,o))||this.rallyToHector(f,o))return;
     if(f.rollBlindT>0&&f.rollBlindBy&&['tactical_roll','standing_dropkick'].includes(f.rollBlindBy.state)&&
@@ -4303,6 +4398,7 @@ class AutoCombat{
     }
     if(f.onBridge&&!o&&['idle','run'].includes(st)&&this.noticeApproachingClimber(dt,f))return;
     if(f.skin!=='hector'&&f.onBridge&&!o&&['idle','run'].includes(st)&&this.descendFromBridge(dt,f))return;
+    if(planChairUse(Game,this,f,o,dt))return;
     // Corpses are not combat targets or things to inspect/avoid.
     if(!o){
       this.mode='engage';this.openingTarget=null;this.lampTarget=null;this.downTarget=null;this.downDecided=false;
@@ -4915,7 +5011,7 @@ const Game={
   W:960,H:540,gy:468,S:1,cv:null,
   shake:0,shakeSources:[],hs:0,ts:1,tsT:0,time:0,paused:false,
   fighters:[],lamps:[],detachedLamps:0,
-  droppedBats:[],ducks:[],liberties:[],cars:[],pendingCalls:[],special:null,camera:null,audience:null,
+  droppedBats:[],ducks:[],liberties:[],props:[],propDebris:[],cars:[],pendingCalls:[],special:null,camera:null,audience:null,
   autoSpawn:true,shiftCrouch:false,
   // Saved for future development; never enabled in the public game.
   hectorSpecialEnabled:false,
@@ -4926,7 +5022,7 @@ const Game={
     this.cv=document.querySelector('#gameCv');
     this.ctx=this.cv.getContext('2d');
     this.ctx.imageSmoothingEnabled=false;
-    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
+    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.props=[];this.propDebris=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
     this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
     this.hectorSpecialEnabled=false;
     this.camera={x:this.W/2,y:270,targetY:270,zoom:1,vignette:0};this.audience=null;
@@ -4968,6 +5064,10 @@ const Game={
     for(const s of this.liberties){
       const margin=s.phase==='ball'?11:LIBERTY_RADIUS;
       s.x=clamp(s.x,70+margin,this.W-70-margin);
+    }
+    for(const p of [...this.props,...this.propDebris]){
+      if(p.holder)continue;
+      const b=propBounds(p);p.x=clamp(p.x,70+b.ex,this.W-70-b.ex);
     }
     // A phone cutaway freezes normal physics, so the usual next-frame boundary
     // correction cannot keep its subject on screen after rotating a device.
@@ -5228,6 +5328,8 @@ const Game={
     }
     return this.spawnFighter(px,dir,0,skin,{onBridge,spawnY:height});
   },
+  spawnPropAt(x,y,kind){return spawnProp(this,kind,x,y,BRIDGE_Y,WORLD_TOP);},
+  propSound(x,y,power){Snd.bat(power);this.shakeAt(power*2,x,y);},
   spawnPair(){
     this.spawnFighter(this.W*.32,1,.08);
     this.spawnFighter(this.W*.68,-1,.32);
@@ -5274,14 +5376,15 @@ const Game={
   },
   clearBodies(){
     if(this.special?.owner?.hp<=0)this.cancelHectorSpecial();
-    for(const f of this.fighters)if(f.hp<=0){f.clearLamp();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters)if(f.hp<=0){if(f.heldProp)releaseChair(f,false);f.clearLamp();f.breakChoke();f.breakAssist();}
     this.fighters=this.fighters.filter(f=>f.hp>0);
     this.fx.gibs=[];this.droppedBats=[];this.goreKey=null;
   },
   clearAll(){
     this.cancelHectorSpecial();
     for(const f of this.fighters){f.clearLamp();f.breakChoke();f.breakAssist();}
-    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.cars=[];this.pendingCalls=[];
+    for(const f of this.fighters)if(f.heldProp)releaseChair(f,false);
+    this.fighters=[];this.droppedBats=[];this.ducks=[];this.liberties=[];this.props=[];this.propDebris=[];this.cars=[];this.pendingCalls=[];
     this.fx.clearBlood();
     for(const key of ['sm','sp','gibs','laserSparks','fl','rg'])this.fx[key]=[];
     this.goreKey=null;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;
@@ -5433,6 +5536,7 @@ const Game={
     // Swept horizontal contact prevents a fast runner from tunnelling through
     // an inflatable between frames, even if its entire radius is crossed.
     const libertyPrevious=this.liberties.length?new Map(this.fighters.map(f=>[f,{x:f.x,floor:f.gy}])):null;
+    const propPrevious=(this.props.length||this.propDebris.length)?new Map(this.fighters.map(f=>[f,{x:f.x,y:f.y,vy:f.vy,floor:f.gy}])):null;
     // Owners/throwers update before the restrained fighter, independent of
     // spawn order; the holder's hands then follow the current neck.
     const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
@@ -5449,6 +5553,7 @@ const Game={
       }else{
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=false;
       }
+      if(propPrevious)navigateProps(this,f,dt);
       f.update(dt,opp,this.fighters);
     }
     for(const f of this.fighters){
@@ -5489,10 +5594,10 @@ const Game={
     }
     for(let i=0;i<alive.length;i++){
       const A=alive[i];
-      if(A.hp<=0||A.y>=60||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(A.state))continue;
+      if(A.hp<=0||(A.y>=60&&!A.propSupport)||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(A.state))continue;
       for(let j=i+1;j<alive.length;j++){
         const B=alive[j];
-        if(B.hp<=0||B.y>=60||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(B.state))continue;
+        if(B.hp<=0||(B.y>=60&&!B.propSupport)||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(B.state))continue;
         if(A.chokeTarget===B||B.chokeTarget===A||A.flankTarget===B||B.flankTarget===A||A.lampPullTarget===B||B.lampPullTarget===A||A.assistTarget===B||B.assistTarget===A)continue;
         const dx=B.x-A.x,m=54;
         if(Math.abs(dx)<m){
@@ -5509,6 +5614,7 @@ const Game={
     }
     // Resolve the solid obstacle after fighter/fighter separation as well as
     // movement, so another combatant cannot shove someone through it.
+    if(propPrevious){updateProps(this,dt);resolveFighterProps(this,dt,propPrevious);}
     updateLiberties(this,dt,libertyPrevious);
     this.fx.update(dt);
     if(this.audience)this.audience.update(worldReal);
@@ -5566,7 +5672,16 @@ const Game={
     // naturally in front of them. Their coordinates are world/floor based.
     if(this.liberties.length){
       clearPixelLayer(this.bodyLayer);
-      for(const s of this.liberties)drawLiberty(this.bodyLayer.ctx,s);
+      for(const s of this.liberties)drawLiberty(this.bodyLayer.ctx,s,false);
+      ctx.drawImage(this.bodyLayer.canvas,0,viewY,W,H);
+      clearPixelLayer(this.headLayer);
+      for(const s of this.liberties)drawLibertyHead(this.headLayer.ctx,s);
+      ctx.drawImage(this.headLayer.canvas,0,viewY,W,H);
+    }
+    // Real wooden props and released planks use world coordinates on either
+    // floor. Held chairs are drawn with their fighter later in the stack.
+    if(this.props.length||this.propDebris.length){
+      clearPixelLayer(this.bodyLayer);drawProps(this.bodyLayer.ctx,this);
       ctx.drawImage(this.bodyLayer.canvas,0,viewY,W,H);
     }
     // dropped Lucille bats from K.O.'d Negans
@@ -5660,6 +5775,7 @@ const Game={
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd){
         paintLayer(this.batLayer,q=>drawBat(q,f));
       }
+      if(f.heldProp&&f.state==='chair_throw')paintLayer(this.batLayer,q=>drawProp(q,f.heldProp),false);
       paintLayer(this.frontLayer,q=>{drawFighterFrontArm(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // The near arm wraps in front of the opponent's neck rather than being
       // hidden behind the opponent's sprite.
@@ -5723,7 +5839,7 @@ export function startGame(){
   // available to the engine's autonomous combat simulations.
   Game.init({sandbox:true});
   const cv=Game.cv;
-  let gesture=null,selectedSkin=null,menuOpen=false;
+  let gesture=null,selectedSkin=null,selectedProp=null,menuOpen=false;
   const touches=new Set();
   const capture=e=>{if(cv.setPointerCapture)try{cv.setPointerCapture(e.pointerId);}catch{}};
   const cancelGesture=()=>{gesture=null;cv.classList?.remove('panning');};
@@ -5764,13 +5880,14 @@ export function startGame(){
     const g=gesture;
     const moved=g.dragged||Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>8;
     cancelGesture();
-    if(g.kind==='pan'||moved||g.suppressSpawn||menuOpen||!selectedSkin)return;
+    if(g.kind==='pan'||moved||g.suppressSpawn||menuOpen||(!selectedSkin&&!selectedProp))return;
     const rect=cv.getBoundingClientRect();
     if(!rect.width||!rect.height||e.clientX<rect.left||e.clientX>rect.left+rect.width||
        e.clientY<rect.top||e.clientY>rect.top+rect.height)return;
     const screenX=(e.clientX-rect.left)/rect.width*Game.W;
     const screenY=(e.clientY-rect.top)/rect.height*VIEW_H;
-    Game.spawnAt(Game.screenToWorldX(screenX),Game.screenToWorldY(screenY),selectedSkin);
+    const x=Game.screenToWorldX(screenX),y=Game.screenToWorldY(screenY);
+    if(selectedProp)Game.spawnPropAt(x,y,selectedProp);else Game.spawnAt(x,y,selectedSkin);
   };
   const onCancel=e=>{
     if(e.pointerType==='touch')touches.delete(e.pointerId);
@@ -5833,7 +5950,8 @@ export function startGame(){
     clearBodies(){Game.clearBodies();redrawPaused();},
     clearBlood(){Game.clearBlood();redrawPaused();},
     restoreMap(){Game.restoreMap();redrawPaused();},
-    selectSkin(skin){selectedSkin=SKIN_META[skin]?skin:null;cancelGesture();},
+    selectSkin(skin){selectedSkin=SKIN_META[skin]?skin:null;selectedProp=null;cancelGesture();},
+    selectProp(kind){selectedProp=['crate','table','chair'].includes(kind)?kind:null;selectedSkin=null;cancelGesture();},
     setMenuOpen(open){menuOpen=!!open;cancelGesture();},
     destroy(){
       running=false;cancelAnimationFrame(raf);touches.clear();cancelGesture();

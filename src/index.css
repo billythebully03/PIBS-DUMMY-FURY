@@ -48,7 +48,7 @@ button { font: inherit; }
 .pauseToggle { z-index: 11; right: max(12px, env(safe-area-inset-right)); }
 .pickerToggle img, .pauseToggle img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .pickerToggle:focus-visible, .pauseToggle:focus-visible, .menuTab:focus-visible,
-.characterCard:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.characterCard:focus-visible, .sectionToggle:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .menuDrawer {
   position: absolute; top: 0; bottom: 0; left: 0; width: var(--drawer-width);
   transform: translateX(-100%); visibility: hidden; pointer-events: none;
@@ -83,6 +83,23 @@ button { font: inherit; }
   margin: 0 0 12px; color: #ccc8ce; font-family: "Russo One", sans-serif;
   font-size: 12px; line-height: 1.25; font-weight: 400; text-align: left;
 }
+.sectionToggle {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 0; border: 0; background: transparent; color: inherit; text-align: left;
+  cursor: pointer; transition: opacity 220ms ease;
+}
+.sectionToggle[aria-expanded="false"] { opacity: .42; }
+.sectionArrow {
+  width: 7px; height: 7px; margin-right: 3px; border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor; transform: rotate(45deg) translateY(-2px);
+  transition: transform 240ms ease;
+}
+.sectionToggle[aria-expanded="false"] .sectionArrow { transform: rotate(-45deg); }
+/* Grid tracks can animate to their intrinsic height. The inner overflow is
+   clipped upward and its controls become inert as soon as the section closes. */
+.sectionContent { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 260ms ease, opacity 220ms ease; }
+.sectionContent.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
+.sectionContentInner { min-height: 0; overflow: hidden; }
 .characterGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; }
 .characterCard {
   min-width: 0; padding: 0 1px 5px; border: 0; border-radius: 0;
@@ -152,5 +169,5 @@ button { font: inherit; }
   .menuActions { flex: 0 1 auto; max-height: 40dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .menuDrawer, .pickerOpen { transition-duration: 0s; transition-delay: 0s; }
+  .menuDrawer, .pickerOpen, .sectionContent, .sectionToggle, .sectionArrow { transition-duration: 0s; transition-delay: 0s; }
 }

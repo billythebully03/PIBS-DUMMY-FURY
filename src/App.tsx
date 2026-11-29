@@ -26,6 +26,7 @@ export default function App() {
       <SpawnMenu
         renderBust={drawMenuBust}
         onPick={(skin) => api.current?.selectSkin(skin)}
+        onPickProp={(kind) => api.current?.selectProp(kind)}
         onOpenChange={(open) => api.current?.setMenuOpen(open)}
         onAction={(action) => api.current?.[action]()}
       />
