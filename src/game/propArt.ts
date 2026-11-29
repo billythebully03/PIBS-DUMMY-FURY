@@ -10,12 +10,13 @@ function pixelLine(g,x0,y0,x1,y1,color,width=1){
   const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))||1;
   for(let i=0;i<=n;i++)px(g,Math.round(x0+(x1-x0)*i/n),Math.round(y0+(y1-y0)*i/n),width,width,color);
 }
-function drawLeaf(g,x,y,dir,length,rise,tone){
+function drawLeaf(g,x,y,dir,length,rise,tone,wind=0){
   const colors=[['#203627','#38633c','#6c9858'],['#1b3024','#31583a','#83a968'],['#243a28','#47734a','#9ab97b']][tone%3];
   for(let i=0;i<length;i++){
     const u=i/(length-1),cy=y+Math.round(rise*u);
     const radius=Math.max(0,Math.round(Math.sin(Math.PI*u)*2.7));
-    const xx=x+dir*i;
+    // The tip moves a little more than the anchored end of each leaf.
+    const xx=x+dir*i+wind*u;
     px(g,xx,cy-radius,1,radius*2+1,colors[0]);
     if(radius>0)px(g,xx,cy-radius+1,1,radius*2-1,colors[1]);
     if(radius>1&&i<length*.75)px(g,xx,cy-radius+1,1,1,colors[2]);
@@ -24,8 +25,10 @@ function drawLeaf(g,x,y,dir,length,rise,tone){
 }
 function drawPlant(g,p){
   g.save();g.scale(p.w/41,p.h/56);g.translate(-20.5,-28);
-  // A branching plant, with individually shaped leaves rather than a solid
-  // green box. Their silhouettes remain the same throughout the prop's life.
+  // Less than a world pixel of slow movement at the stems, slightly more at
+  // the tips. The pot and physical body remain completely stationary.
+  const t=p.windTime||0,wind=Math.sin(t*1.15+(p.id||0)*.61)*.5+Math.sin(t*.57)*.15;
+  g.save();g.translate(wind*.35,0);
   const stem='#263b2b',shine='#5d8050';
   pixelLine(g,20,40,20,9,stem,2);pixelLine(g,20,35,9,29,stem,2);
   pixelLine(g,21,32,32,24,stem,2);pixelLine(g,20,26,8,19,stem,2);
@@ -38,19 +41,20 @@ function drawPlant(g,p){
     [15,31,-1,13,1,1],[25,31,1,13,1,2],
     [20,20,-1,10,-9,0],[22,22,1,11,-9,2],
     [20,29,-1,10,-4,1],[21,29,1,11,-4,0]
-  ])drawLeaf(g,x,y,d,l,r,c);
+  ])drawLeaf(g,x,y,d,l,r,c,wind*(.65+c*.18));
+  if(p.flowers){
+    for(const [x,y] of [[10,19],[30,17],[19,10],[31,28],[11,28]]){
+      px(g,x-2+wind*.5,y,5,1,'#e9bbab');px(g,x-1+wind*.5,y-2,3,5,'#efb3b1');
+      px(g,x-2+wind*.5,y-1,5,2,'#f5d3c5');px(g,x+wind*.5,y,1,1,'#dab45d');
+    }
+  }
+  g.restore();
   // Thick rolled lip, soil and a tapered, warm terracotta pot.
   px(g,7,37,27,5,'#30231f');px(g,8,38,25,2,'#ac704b');px(g,10,39,21,2,'#594334');
   px(g,9,42,23,3,'#3b2723');px(g,10,43,21,8,'#80482f');px(g,11,51,19,3,'#493027');
   px(g,12,43,15,8,'#b36942');px(g,13,43,4,8,'#d38b58');px(g,27,43,3,8,'#633a2a');
   px(g,13,51,15,2,'#a65e3a');px(g,13,54,15,1,'#262125');
   px(g,11,39,3,1,'#d19a68');px(g,17,38,9,1,'#c78b5a');
-  if(p.flowers){
-    for(const [x,y] of [[10,19],[30,17],[19,10],[31,28],[11,28]]){
-      px(g,x-2,y,5,1,'#e9bbab');px(g,x-1,y-2,3,5,'#efb3b1');
-      px(g,x-2,y-1,5,2,'#f5d3c5');px(g,x,y,1,1,'#dab45d');
-    }
-  }
   g.restore();
 }
 function drawTableLamp(g,p){
@@ -101,9 +105,43 @@ function drawBathBack(g,p){
 }
 
 
+function drawMicrophone(g,p){
+  g.save();g.scale(p.w/34,p.h/100);g.translate(-17,-50);
+  // Heavy foot, an adjustable chrome shaft and a recognisable grille. The
+  // dark outlines and 2-pixel highlights match the rest of the furniture.
+  px(g,5,96,24,3,'#17191c');px(g,8,94,18,3,'#30343a');
+  px(g,9,94,15,1,'#899197');px(g,5,99,24,1,'#101214');
+  px(g,15,13,4,82,'#17191c');px(g,16,14,2,79,'#848b89');
+  px(g,16,15,1,76,'#d2d1c1');px(g,15,51,4,5,'#303438');
+  px(g,16,51,2,1,'#c3c7bd');px(g,13,11,8,4,'#24272b');
+  px(g,10,3,14,1,'#1c1d21');px(g,8,4,18,8,'#191b1f');
+  px(g,9,5,16,6,'#737b7b');px(g,10,5,13,1,'#c5c8bc');
+  px(g,9,10,16,1,'#454d50');px(g,11,12,12,1,'#101315');
+  for(let x=11;x<24;x+=3){px(g,x,6,1,4,'#333b3d');px(g,x+1,7,1,2,'#abb0a7');}
+  g.restore();
+}
+function drawPan(g,p){
+  g.save();g.scale(p.w/100,p.h/35);g.translate(-50,-17.5);
+  // A long, riveted grip and the stepped oval lip, interior and thick bottom
+  // of a cast-iron pan; it reads as a skillet even at the small menu scale.
+  px(g,2,15,52,7,'#17181b');px(g,5,14,43,8,'#25262a');
+  px(g,6,15,40,2,'#77736d');px(g,6,18,40,3,'#444441');
+  px(g,7,20,39,1,'#292a2c');px(g,9,16,4,2,'#151719');
+  px(g,43,15,11,6,'#8e918c');px(g,46,16,7,2,'#c2c2b5');
+  px(g,51,10,42,2,'#1b1d20');px(g,48,12,48,3,'#1b1d20');
+  px(g,47,15,50,9,'#1b1d20');px(g,49,24,46,3,'#1b1d20');px(g,53,27,38,2,'#1b1d20');
+  px(g,51,13,42,2,'#a6aaa4');px(g,49,15,46,7,'#676e6d');
+  px(g,51,16,42,5,'#3a4143');px(g,54,16,35,2,'#555c5b');
+  px(g,56,17,24,1,'#858d88');px(g,50,22,44,3,'#4c5353');
+  px(g,53,25,38,2,'#303638');px(g,54,26,31,1,'#737b76');
+  px(g,52,19,2,2,'#c4c6b9');px(g,56,19,2,2,'#a8ada3');
+  g.restore();
+}
 export function drawProceduralProp(g,p){
   if(p.kind==='lamp')return drawTableLamp(g,p);
   if(p.kind==='plant')return drawPlant(g,p);
+  if(p.kind==='microphone')return drawMicrophone(g,p);
+  if(p.kind==='pan')return drawPan(g,p);
   if(p.kind==='bath')return drawBathBack(g,p);
   const w=p.w,h=p.h;
   g.save();g.scale(w/100,h/100);g.translate(-50,-50);
@@ -114,11 +152,6 @@ export function drawProceduralProp(g,p){
     px(g,25,68,50,13,'#a65c66');px(g,29,79,42,12,'#76404c');px(g,34,90,32,6,'#30232a');
     px(g,28,49,44,4,'#e2a49c');px(g,35,54,4,4,'#f2c5ab');px(g,43,55,4,4,'#e8b5a9');px(g,51,54,4,4,'#f2c5ab');px(g,59,55,4,4,'#d79a91');
     px(g,32,5,36,4,'#dca0a0');px(g,39,6,20,3,'#52313a');
-  }else if(p.kind==='pan'){
-    px(g,4,39,48,17,'#201e22');px(g,8,42,44,8,'#5b5a5d');px(g,14,43,34,3,'#a3a1a0');
-    px(g,47,32,9,30,'#202126');px(g,53,22,39,50,'#1d2026');px(g,58,17,28,59,'#20232a');
-    px(g,59,23,26,48,'#53565c');px(g,64,26,17,37,'#6d7074');px(g,68,28,11,5,'#9d9c98');
-    px(g,58,67,28,7,'#33353b');px(g,47,35,7,5,'#b0aaa2');
   }else if(p.kind==='extinguisher'){
     px(g,28,20,45,72,'#281f22');px(g,33,17,35,76,'#6f2025');px(g,33,24,31,61,'#b93432');
     px(g,37,25,9,57,'#df5b49');px(g,60,25,7,55,'#8b2527');px(g,34,48,31,19,'#eee1c5');

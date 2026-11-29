@@ -28,6 +28,16 @@ export default function App() {
   function choose(action: string) {
     api.current?.socialCommand(action);
   }
+  function commandPosition(menu: CommandMenu) {
+    const compact = window.innerWidth <= 600 || window.innerHeight <= 480;
+    const width = Math.min(compact ? 156 : 180, window.innerWidth - 16);
+    // Allow a little extra for a two-line Russian label. The menu itself can
+    // scroll on very short screens instead of clipping its last action.
+    const height = Math.min(window.innerHeight - 16,
+      menu.actions.length * (compact ? 44 : 52) + Math.max(0, menu.actions.length - 1) * (compact ? 4 : 6) + (compact ? 12 : 16));
+    return { left: Math.max(8, Math.min(menu.x + 10, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(menu.y - 28, window.innerHeight - height - 8)) };
+  }
 
   return (
     <section id="game" aria-label="Песочница Dummy Fury">
@@ -41,8 +51,7 @@ export default function App() {
       />
       {command && <div className="commandLayer" onPointerDown={() => api.current?.dismissSocialCommand()}>
         <div className="commandMenu" role="dialog" aria-label="Выбор действия"
-          style={{ left: Math.max(8, Math.min(command.x + 10, window.innerWidth - 188)),
-            top: Math.max(8, Math.min(command.y - 28, window.innerHeight - Math.min(window.innerHeight - 16, command.actions.length * 50 + 16))) }}
+          style={commandPosition(command)}
           onPointerDown={event => { commandPointer.current = true; event.stopPropagation(); }}>
           {command.actions.map(action => <button key={action.key} type="button" onClick={event => {
             // A touch held on the canvas can release over the newly opened

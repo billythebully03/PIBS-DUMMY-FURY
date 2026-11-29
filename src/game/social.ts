@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CARRY_KINDS, WEAPON_KINDS, propBounds, grabCarried, dropCarried } from './props';
+import { CARRY_KINDS, WEAPON_KINDS, MICROPHONE_RADIUS, propBounds, grabCarried, dropCarried } from './props';
 import { setRadio } from './radio';
 
 export type Behavior = 'good' | 'passive' | 'aggressive' | 'evil';
@@ -28,12 +28,26 @@ const friends=(a,b)=>!!a?.friends?.has(b)&&!!b?.friends?.has(a);
 const between=(f,a,b)=>f.ambientBetween?f.ambientBetween(a,b):a+Math.random()*(b-a);
 const random=f=>f.ambientRandom?f.ambientRandom():Math.random();
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+export const DANCE_RATE=1.18, DANCE_DURATION=2.8;
+// Root motion follows the same steps as the keyed foot choreography. It
+// returns to its anchor at each phrase boundary, so it cannot drift into a wall.
+export function danceStepOffset(time){
+  const t=(Math.max(0,time)*DANCE_RATE)%DANCE_DURATION;
+  const steps=[[0,0],[.20,-2],[.46,5],[.72,12],[1.02,9],[1.34,-4],
+    [1.64,-10],[1.95,4],[2.27,8],[2.56,2],[DANCE_DURATION,0]];
+  for(let i=1;i<steps.length;i++)if(t<=steps[i][0]){
+    const [at,x]=steps[i-1],[bt,y]=steps[i];return x+(y-x)*smooth((t-at)/(bt-at));
+  }
+  return 0;
+}
 function clearControls(f){const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.laser=false;c.hop=false;c.noFace=true;c.crouch=false;}
 
 export function initSocial(f,behavior='passive'){
   f.behavior=isBehavior(behavior)?behavior:'passive';f.behaviorIconTime=5;
   f.socialDecision=between(f,.8,2.5);f.socialGoal=null;f.combatTarget=null;f.combatTimeout=0;
   f.socialPartner=null;f.socialTimer=0;f.seatProp=null;f.bathProp=null;f.radioTarget=null;f.socialSpeechTimer=0;
+  f.micTarget=null;f.listeningMic=null;f.listenBlend=0;
   f.friends=new Set();f.enemies=new Set();f.socialTruce=new Map();f.socialMemory=new Map();
   // Stagger perception across NPCs without consuming the combat RNG stream.
   f.activityCooldown=Object.create(null);f.calmUntil=0;f.threatCheck=.1+(f.ambientSeed>>>0)/4294967296*.2;f.memoryCheck=2;
@@ -41,10 +55,12 @@ export function initSocial(f,behavior='passive'){
   f.angerTime=0;f.highlightTime=0;f.wetTime=0;f.carriedProp=null;f.pickupProp=null;
   f.foamSlow=0;f.foamCoat=0;f.sprayCooldown=0;f.weaponDecision=0;
 }
-function isSocialState(state){return ['social_chat','social_dance','dance_exit','sit_enter','social_sit','sit_exit','radio_use','prop_pickup','bath_enter','social_bath','bath_exit'].includes(state);}
+function isSocialState(state){return ['social_chat','social_dance','dance_exit','social_broadcast','social_listen','sit_enter','social_sit','sit_exit','radio_use','prop_pickup','bath_enter','social_bath','bath_exit'].includes(state);}
 export function endSocial(f,withPartner=true){
   if(!f)return;
   const partner=f.socialPartner;f.socialPartner=null;f.chatSession=null;
+  if(f.micTarget?.speaker===f)f.micTarget.speaker=null;
+  f.micTarget=null;f.listeningMic=null;f.listenBlend=0;
   if(f.seatProp?.occupiedBy===f)f.seatProp.occupiedBy=null;
   if(f.bathProp?.occupiedBy===f){
     f.bathProp.occupiedBy=null;
@@ -304,6 +320,50 @@ export function socialOpponent(game,f,dt){
 }
 function reserveGoal(f,kind,target,extra={}){f.socialGoal={kind,target,remaining:14,...extra};}
 function radioActive(game,p){return p&&p.kind==='radio'&&game.props.includes(p)&&!p.broken&&(!p.holder||usable(p.holder));}
+function microphoneReady(game,p){
+  return p&&p.kind==='microphone'&&game.props.includes(p)&&!p.broken&&!p.holder&&
+    Math.abs(p.vx)<35&&Math.abs(p.vy)<45&&Math.abs(Math.sin(p.angle))<.12&&Math.abs(propBounds(p).bottom-p.floor)<12;
+}
+function activeSpeaker(game,p){
+  const f=p?.speaker;
+  if(!microphoneReady(game,p)||!usable(f)||!game.fighters.includes(f)||
+     f.state!=='social_broadcast'||f.micTarget!==p||!sameFloor(f,p))return null;
+  return f;
+}
+function openMicrophone(game,p,f){
+  if(!microphoneReady(game,p)||activeSpeaker(game,p))return false;
+  // Two people cannot reserve the very same stand on the same decision tick.
+  return !game.fighters.some(o=>o!==f&&usable(o)&&o.socialGoal?.kind==='broadcast'&&o.socialGoal.target===p);
+}
+const SOCIAL_SPACE=118;
+function spotFree(game,f,x,space=SOCIAL_SPACE,except=null){
+  return !game.fighters.some(o=>{
+    if(o===f||o===except||!usable(o)||!sameFloor(f,o)||['spawn','ragdoll','getup'].includes(o.state))return false;
+    if(Math.abs(o.x-x)<space)return true;
+    const goal=o.socialGoal;
+    return ['dance','listen','broadcast'].includes(goal?.kind)&&Number.isFinite(goal.spot)&&Math.abs(goal.spot-x)<space;
+  });
+}
+function freeSpot(game,f,preferred,space=SOCIAL_SPACE,lo=f.minX+10,hi=f.maxX-10,except=null){
+  lo=Math.max(f.minX+10,lo);hi=Math.min(f.maxX-10,hi);if(lo>hi)return null;
+  const base=clamp(preferred,lo,hi),candidates=[clamp(f.x,lo,hi),base,lo,hi];
+  for(const d of [space,space*2,space*3])candidates.push(clamp(base-d,lo,hi),clamp(base+d,lo,hi));
+  for(const o of game.fighters)if(o!==f&&o!==except&&usable(o)&&sameFloor(f,o)){
+    for(const at of [o.x,o.socialGoal?.spot])if(Number.isFinite(at))
+      candidates.push(clamp(at-space-1,lo,hi),clamp(at+space+1,lo,hi));
+  }
+  const legal=candidates.filter(x=>spotFree(game,f,x,space,except));
+  legal.sort((a,b)=>(Math.abs(a-f.x)+Math.abs(a-base)*.12)-(Math.abs(b-f.x)+Math.abs(b-base)*.12));
+  return legal[0]??null;
+}
+function chatSpot(game,f,o){
+  const side=f.x<o.x?-1:f.x>o.x?1:(o.x-f.minX>f.maxX-o.x?-1:1);
+  const candidates=[];
+  if(Math.abs(f.x-o.x)>=110&&Math.abs(f.x-o.x)<=160)candidates.push(f.x);
+  for(const s of [side,-side])for(const distance of [128,145,112,158])candidates.push(o.x+s*distance);
+  return candidates.filter(x=>x>=f.minX+10&&x<=f.maxX-10&&spotFree(game,f,x,100,o))
+    .sort((a,b)=>Math.abs(a-f.x)-Math.abs(b-f.x))[0]??null;
+}
 function availableChair(game,p,f){
   return p&&p.kind==='chair'&&game.props.includes(p)&&!p.broken&&!p.holder&&!p.occupiedBy&&sameFloor(f,p)&&
     Math.abs(p.vx)<35&&Math.abs(p.vy)<45&&Math.abs(Math.sin(p.angle))<.12&&Math.abs(propBounds(p).bottom-p.floor)<8;
@@ -313,7 +373,9 @@ function availableBath(game,p,f){
     Math.abs(p.vx)<35&&Math.abs(p.vy)<45&&Math.abs(Math.sin(p.angle))<.12&&Math.abs(propBounds(p).bottom-p.floor)<10;
 }
 function startChat(game,f,o,forced=false){
-  if(!ready(f)||!ready(o)||!canChat(game,f,o,forced)||Math.abs(f.x-o.x)>165)return false;
+  const distance=Math.abs(f.x-o.x);
+  if(!ready(f)||!ready(o)||!canChat(game,f,o,forced)||distance<108||distance>165||
+     !spotFree(game,f,f.x,94,o)||!spotFree(game,o,o.x,94,f))return false;
   endSocial(f);endSocial(o);
   const familiarity=Math.max(0,memory(f,o).affinity);
   const length=between(f,5.5,9),badChance=((f.behavior==='aggressive'||o.behavior==='aggressive') ? .3 : .1)*(1-familiarity*.65);
@@ -342,11 +404,29 @@ function tryBath(game,f,p){
   f.dir=p.facing||1;f.state='bath_enter';f.st=0;f.vx=f.vy=f.y=0;f.socialGoal=null;return true;
 }
 function startDance(game,f,p){
-  if(!ready(f)||f.skin==='hector'||!p.playing)return false;
+  if(!ready(f)||f.skin==='hector'||!radioActive(game,p)||!p.playing||!spotFree(game,f,f.x,104))return false;
   f.activityCooldown.dance=game.time+18;
-  f.socialGoal=null;f.radioTarget=p;f.danceStartPose=f.cur?{...f.cur}:null;
+  f.socialGoal=null;f.radioTarget=p;f.danceStartPose=f.cur?{...f.cur}:null;f.danceAnchor=f.x;
   f.state='social_dance';f.st=0;f.vx=0;f.socialTimer=between(f,8,15);
   f.danceStyle=Math.floor(random(f)*4);f.dancePhase=random(f)*6.28;return true;
+}
+function startBroadcast(game,f,p){
+  if(!ready(f)||f.skin==='hector'||!openMicrophone(game,p,f)||Math.abs(f.x-p.x)>54||!spotFree(game,f,f.x,96))return false;
+  f.socialGoal=null;f.micTarget=p;p.speaker=f;f.dir=p.x>=f.x?1:-1;
+  f.state='social_broadcast';f.st=0;f.vx=0;f.socialTimer=between(f,10,17);
+  f.nextBroadcastSpeech=game.time+.3;f.activityCooldown.broadcast=game.time+30;return true;
+}
+function startListening(game,f,p){
+  if(!ready(f)||!activeSpeaker(game,p)||p.speaker===f||!sameFloor(f,p)||
+     Math.abs(f.x-p.x)<100||Math.abs(f.x-p.x)>MICROPHONE_RADIUS||!spotFree(game,f,f.x,96))return false;
+  f.socialGoal=null;f.micTarget=p;f.dir=p.x>=f.x?1:-1;f.vx=0;
+  f.state='social_listen';f.st=0;f.socialTimer=between(f,8,15);
+  f.activityCooldown.listen=game.time+20;return true;
+}
+function seatedMicrophone(game,f,p){
+  return game.props.filter(m=>m.kind==='microphone'&&activeSpeaker(game,m)&&sameFloor(f,m)&&
+    Math.abs(m.x-p.x)<=MICROPHONE_RADIUS&&Math.sign(m.x-p.x)===(p.facing||1))
+    .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
 }
 function startRadioUse(game,f,p,on){
   if(!ready(f)||!p||p.broken)return false;
@@ -396,8 +476,17 @@ function spontaneous(game,f){
   const listeners=quiet?.lastListeners||0;
   if(quiet&&open('radio')&&(quiet.hasPlayed||listeners>0)&&random(f)<Math.min(.8,.16+listeners*.16))
     add('radio',quiet,.48+Math.min(.36,listeners*.16),{on:true});
+  const microphones=game.props.filter(p=>p.kind==='microphone'&&sameFloor(f,p)&&microphoneReady(game,p)&&Math.abs(p.x-f.x)<650)
+    .sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x));
+  const speaking=microphones.find(p=>activeSpeaker(game,p)&&p.speaker!==f);
+  const vacant=microphones.find(p=>openMicrophone(game,p,f));
+  if(speaking&&open('listen')&&random(f)<.72)add('listen',speaking,.76);
+  if(vacant&&f.skin!=='hector'&&open('broadcast')&&random(f)<.36)add('broadcast',vacant,.61);
   const chairs=game.props.filter(p=>availableChair(game,p,f)&&Math.abs(p.x-f.x)<470)
     .sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x));
+  const audienceChair=speaking&&chairs.find(p=>Math.abs(p.x-speaking.x)<=MICROPHONE_RADIUS&&
+    Math.sign(speaking.x-p.x)===(p.facing||1));
+  if(audienceChair&&f.skin!=='hector'&&open('seat')&&random(f)<.65)add('seat',audienceChair,.91);
   const friendSitting=friend?.state==='social_sit'&&sameFloor(f,friend);
   if(chairs.length&&f.skin!=='hector'&&open('seat')&&random(f)<(friendSitting ? .7 : f.hp<55 ? .55 : .32)){
     if(friendSitting)chairs.sort((a,b)=>Math.abs(a.x-friend.x)-Math.abs(b.x-friend.x));
@@ -484,9 +573,26 @@ export function updateSocialAI(game,f,dt){
     return true;
   }
   if(f.state==='dance_exit')return true;
+  if(f.state==='social_broadcast'){
+    const p=f.micTarget;
+    if(activeSpeaker(game,p)!==f||Math.abs(f.x-p.x)>70){endSocial(f);return true;}
+    f.socialTimer-=dt;f.dir=p.x>=f.x?1:-1;
+    if(f.socialTimer<=0){endSocial(f);return true;}
+    if(game.time>=f.nextBroadcastSpeech){emitBlah(game,f);f.nextBroadcastSpeech=game.time+between(f,.7,1.25);}
+    return true;
+  }
+  if(f.state==='social_listen'){
+    const p=f.micTarget;
+    if(!activeSpeaker(game,p)||!sameFloor(f,p)||Math.abs(f.x-p.x)>MICROPHONE_RADIUS){endSocial(f);return true;}
+    f.socialTimer-=dt;f.dir=p.x>=f.x?1:-1;
+    if(f.socialTimer<=0)endSocial(f);
+    return true;
+  }
   if(['sit_enter','social_sit','sit_exit'].includes(f.state)){
     const p=f.seatProp;
     if(!p||!game.props.includes(p)||p.broken||p.holder||p.occupiedBy!==f||Math.abs(Math.sin(p.angle))>.23){endSocial(f);return true;}
+    f.listeningMic=f.state==='social_sit'?seatedMicrophone(game,f,p):null;
+    f.listenBlend=(f.listenBlend||0)+((f.listeningMic?1:0)-(f.listenBlend||0))*(1-Math.exp(-dt*5));
     if(f.state==='social_sit'){
       f.socialTimer-=dt;
       if(f.socialTimer<=0){
@@ -505,7 +611,8 @@ export function updateSocialAI(game,f,dt){
   if(f.state==='prop_pickup'){
     if(!f.pickupProp||!game.props.includes(f.pickupProp)||f.pickupProp.broken){endSocial(f);return true;}
     if(f.st>=.4&&!f.carriedProp){if(!grabCarried(game,f,f.pickupProp)){endSocial(f);return true;}}
-    if(f.st>=.8){f.state='idle';f.st=0;f.pickupProp=null;}
+    const duration=f.pickupProp.kind==='radio'?1.3:.8;
+    if(f.st>=duration){f.state='idle';f.st=0;f.pickupProp=null;}
     return true;
   }
   if(f.state==='radio_use'){
@@ -571,15 +678,29 @@ export function updateSocialAI(game,f,dt){
         goal.kind==='pickup'?p&&game.props.includes(p)&&!p.broken&&!p.holder&&!f.carriedProp:
         goal.kind==='break'?p&&p.kind==='vase'&&game.props.includes(p)&&!p.broken&&!p.holder:
         goal.kind==='water'?p&&p.kind==='bath'&&game.props.includes(p):
+        goal.kind==='broadcast'?openMicrophone(game,p,f):goal.kind==='listen'?!!activeSpeaker(game,p):
         goal.kind==='lamp'?p&&p.kind==='lamp'&&game.props.includes(p)&&!p.broken&&(!p.holder||usable(p.holder)):radioActive(game,p);
       if(!valid||!sameFloor(f,p)){f.socialGoal=null;return true;}
       if(goal.kind==='dance'&&!p.playing){f.socialGoal=null;return true;}
-      let desired=p.x,range=goal.kind==='chat'?130:goal.kind==='seat'?p.w/2+22:goal.kind==='pickup'?70:p.w/2+45;
-      if(goal.kind==='dance'){
-        if(p.holder===f){startDance(game,f,p);return true;}
-        const side=goal.side||Math.sign(f.x-p.x)||1;
-        desired=clamp(p.x+side*(130+((f.id*37)%100)),f.minX+10,f.maxX-10);range=35;
+      let desired=p.x,range=goal.kind==='seat'?p.w/2+22:goal.kind==='pickup'?70:p.w/2+45;
+      if(goal.kind==='chat'){
+        // Do not stop just short of the minimum hand-gesture distance.
+        desired=chatSpot(game,f,p);range=2;
+      }else if(goal.kind==='dance'){
+        // Reserve room before starting, including a small margin for the
+        // subsequent real footwork. The radio carrier must make room too.
+        const lo=p.holder===f?f.minX+10:p.x-340,hi=p.holder===f?f.maxX-10:p.x+340;
+        desired=freeSpot(game,f,f.x,SOCIAL_SPACE,lo,hi);goal.spot=desired;range=8;
+      }else if(goal.kind==='broadcast'){
+        const choices=[p.x-38,p.x+38].filter(x=>x>=f.minX+10&&x<=f.maxX-10&&spotFree(game,f,x,100));
+        choices.sort((a,b)=>Math.abs(a-f.x)-Math.abs(b-f.x));desired=choices[0]??null;goal.spot=desired;range=7;
+      }else if(goal.kind==='listen'){
+        const side=Math.sign(f.x-p.x)||1;
+        const choose=s=>freeSpot(game,f,f.x,SOCIAL_SPACE,
+          s<0?p.x-MICROPHONE_RADIUS+10:p.x+112,s<0?p.x-112:p.x+MICROPHONE_RADIUS-10);
+        desired=choose(side)??choose(-side);goal.spot=desired;range=8;
       }
+      if(desired===null){f.ctrl.mx=0;f.ctrl.run=false;f.vx*=Math.exp(-dt*10);return true;}
       const delta=desired-f.x;
       if(Math.abs(delta)>range){
         f.dir=delta>0?1:-1;f.ctrl.mx=f.dir;f.ctrl.run=Math.abs(delta)>420&&random(f)<.1;return true;
@@ -589,8 +710,10 @@ export function updateSocialAI(game,f,dt){
       if(goal.kind==='seat'){if(!trySeat(game,f,p))f.socialGoal=null;}
       else if(goal.kind==='bath'){if(!tryBath(game,f,p))f.socialGoal=null;}
       else if(goal.kind==='pickup'){if(!startPickup(game,f,p))f.socialGoal=null;}
-      else if(goal.kind==='chat'){if(!startChat(game,f,p,!!goal.forced))f.socialGoal=null;}
-      else if(goal.kind==='dance'){if(!startDance(game,f,p))f.socialGoal=null;}
+      else if(goal.kind==='chat')startChat(game,f,p,!!goal.forced);
+      else if(goal.kind==='dance')startDance(game,f,p);
+      else if(goal.kind==='broadcast')startBroadcast(game,f,p);
+      else if(goal.kind==='listen')startListening(game,f,p);
       else if(goal.kind==='break'){
         f.dir=p.x>=f.x?1:-1;f.socialGoal=null;f.startAttack(2,true);
       }
@@ -610,6 +733,24 @@ export function updateSocialAI(game,f,dt){
   // The old wandering brain already reverses at walls. Friends can also help
   // a grounded friend using the same physical assist as the family team.
   f.autopilot.update(dt,f,null,[f]);return true;
+}
+// Give ongoing dances, conversations and microphone activities personal space.
+// This is voluntary steering, not collision separation: stationary people
+// are never pushed and ordinary peaceful walkers can still cross each other.
+export function avoidSocialCrowd(game,f,dt){
+  if(!usable(f)||!['idle','run'].includes(f.state))return;
+  const direction=Math.sign(f.ctrl.mx||f.vx);if(!direction)return;
+  for(const other of game.fighters){
+    if(other===f||!usable(other)||!sameFloor(f,other)||
+       !['social_dance','social_chat','social_broadcast','social_listen'].includes(other.state))continue;
+    const ahead=(other.x-f.x)*direction;
+    // Someone placed directly on top of an activity may walk outward.
+    if(ahead<1||ahead>100+Math.max(0,f.vx*direction)*dt+4)continue;
+    f.vx=0;f.ctrl.run=false;
+    if(f.socialGoal)f.ctrl.mx=0;
+    else {f.dir=-direction;f.ctrl.mx=-direction;}
+    return;
+  }
 }
 // A fighter who is already in a fight can make one bounded trip to a nearby
 // weapon, rather than trying again every frame or pursuing it into a wall.
@@ -647,6 +788,10 @@ export function commandSocial(game,actor,target,action){
     return beginAggression(game,actor,target,true);
   }
   if(action==='drop')return actor.carriedProp===target&&!!dropCarried(actor);
+  if(action==='stopBroadcast'){
+    if(actor.micTarget!==target||actor.state!=='social_broadcast')return false;
+    endSocial(actor);return true;
+  }
   if(action==='chat'){
     if(!canChat(game,actor,target,true))return false;
     endSocial(actor);if(isSocialState(target.state))endSocial(target);
@@ -662,6 +807,17 @@ export function commandSocial(game,actor,target,action){
     return false;
   }
   if(directedThreat(game,actor))return false;
+  if(action==='broadcast'){
+    if(actor.skin==='hector'||!openMicrophone(game,target,actor))return false;
+    endSocial(actor);reserveGoal(actor,'broadcast',target,{forced:true});return true;
+  }
+  if(action==='listen'){
+    if(!activeSpeaker(game,target)||target.speaker===actor)return false;
+    if(actor.state==='social_sit'&&actor.seatProp&&seatedMicrophone(game,actor,actor.seatProp)===target){
+      actor.listeningMic=target;actor.socialTimer=Math.max(actor.socialTimer,6);return true;
+    }
+    endSocial(actor);reserveGoal(actor,'listen',target,{forced:true});return true;
+  }
   if(action==='seat'||action==='bath'||action==='pickup'||action==='water'||action==='break'){
     const ok=action==='seat'?availableChair(game,target,actor):action==='bath'?availableBath(game,target,actor):
       action==='pickup'?CARRY_KINDS.includes(target.kind)&&game.props.includes(target)&&!target.holder&&!actor.carriedProp:
@@ -685,8 +841,11 @@ export function updateSocialEffects(game,dt){
   game.socialSpeech=game.socialSpeech.filter(p=>p.age<p.life);
 }
 function drawMood(g,x,y,angry=false){
-  // Pixel faces stay legible even when a device has no emoji font installed.
+  // Use the player's own good-behaviour icon for all happy/relaxed moods.
+  // The tiny fallback is only used while the local image is unavailable.
   x=Math.round(x/2)*2;y=Math.round(y/2)*2;
+  const image=!angry&&iconFor('good');
+  if(image?.complete&&image.naturalWidth){g.drawImage(image,x-11,y-19,22,22);return;}
   g.fillStyle=angry?'#e16b66':'#efd274';g.fillRect(x-9,y-17,18,16);
   g.fillStyle=angry?'#ffb0a0':'#ffe8a0';g.fillRect(x-7,y-16,14,3);
   g.fillStyle='#453234';g.fillRect(x-5,y-12,3,3);g.fillRect(x+2,y-12,3,3);
@@ -694,6 +853,18 @@ function drawMood(g,x,y,angry=false){
   else {g.fillRect(x-5,y-6,2,2);g.fillRect(x+3,y-6,2,2);g.fillRect(x-3,y-4,6,2);}
 }
 export function drawSocialEffects(g,game){
+  for(const mic of game.props)if(mic.kind==='microphone'&&activeSpeaker(game,mic)){
+    // Small animated pixel sound marks make a live microphone legible without
+    // introducing synthetic spoken audio over the user's music.
+    const pulse=.6+.4*Math.sin(game.time*6),y=mic.y-mic.h*.43;
+    g.save();g.globalAlpha=.45+.35*pulse;g.fillStyle='#cbd4c9';
+    for(const side of [-1,1]){
+      g.fillRect(Math.round(mic.x+side*22),Math.round(y-4),3,3);
+      g.fillRect(Math.round(mic.x+side*27),Math.round(y-9),2,3);
+      g.fillRect(Math.round(mic.x+side*27),Math.round(y+2),2,3);
+    }
+    g.restore();
+  }
   for(const p of game.socialSpeech||[]){
     g.fillStyle=p.text==='@3#$@$'?'#e17775':'#eee6d9';g.font="bold 12px 'Press Start 2P', monospace";g.textAlign='center';
     g.fillText(p.text||'Blah',Math.round(p.x),Math.round(p.y));
@@ -702,7 +873,9 @@ export function drawSocialEffects(g,game){
   for(const f of game.fighters){
     if(!usable(f)||!f.rig)continue;
     const x=f.rig.head.x,y=f.rig.head.y-48;
-    if(f.state==='social_bath'){g.save();drawMood(g,x,y-3);g.restore();continue;}
+    if(f.state==='social_bath'||(f.state==='social_sit'&&f.seatRelaxed&&!f.listeningMic)){
+      g.save();drawMood(g,x,y-3);g.restore();continue;
+    }
     if(f.angerTime>0){
       g.save();g.globalAlpha=.35+.65*(.5+.5*Math.sin(f.angerTime*11));drawMood(g,x,y,true);g.restore();
     }else if(f.friendFlash>0){
@@ -718,7 +891,9 @@ export function drawSocialEffects(g,game){
       g.fillStyle='rgba(18,18,23,.76)';g.fillRect(left-6,top-3,width+12,20);
       g.fillStyle='#eee9dc';g.fillText(prefix,left,y);g.fillStyle=f.friendNotice.col?.hex||'#a6d3b0';g.fillText(name,left+prefixWidth,y);
       drawMood(g,left-15,y+2);
-      game.friendLinks.push({left:left+prefixWidth-3,right:left+width+5,top:top-5,bottom:top+19,friend:f.friendNotice});g.restore();
+      // The whole label (including its icon) is clickable, with a little
+      // padding for touch. Keep the captured friend if the label moves later.
+      game.friendLinks.push({left:left-23,right:left+width+12,top:top-8,bottom:top+25,friend:f.friendNotice});g.restore();
     }
   }
   const link=game.socialLink;
@@ -738,7 +913,8 @@ export function drawSocialEffects(g,game){
 }
 export function drawBehaviorIcons(g,game){
   for(const f of game.fighters){
-    if(!usable(f)||!f.rig||!(f.behaviorIconTime>0)||f.state==='social_bath'||f.friendFlash>0||f.angerTime>0)continue;
+    if(!usable(f)||!f.rig||!(f.behaviorIconTime>0)||f.state==='social_bath'||
+       (f.state==='social_sit'&&f.seatRelaxed&&!f.listeningMic)||f.friendFlash>0||f.angerTime>0)continue;
     const image=iconFor(f.behavior),x=f.rig.head.x,y=f.rig.head.y-48;
     g.save();g.globalAlpha=.38+.62*(.5+.5*Math.sin((5-f.behaviorIconTime)*5));
     if(image?.complete&&image.naturalWidth)g.drawImage(image,x-11,y-11,22,22);

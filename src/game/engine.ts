@@ -2,8 +2,8 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
-import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
-import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, noticeSocialHit, socialCombatPair, endSocial, commandSocial, canConverse, underThreat, startSpray, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior } from './social';
+import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, stowsCarriedWeapon, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
+import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, avoidSocialCrowd, noticeSocialHit, socialCombatPair, endSocial, commandSocial, canConverse, underThreat, startSpray, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior, DANCE_RATE, DANCE_DURATION, danceStepOffset } from './social';
 import { resetSandboxEffects, updateSandboxEffects, drawSandboxEffects } from './sandboxEffects';
 import { setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes } from './radio';
 import { laserCutGeometry, splitArticulated, updateArticulated } from './severed';
@@ -94,7 +94,7 @@ function sampleKF(kf,t){
 // move independently without a snap at the loop or a change of style.
 const SOCIAL_STAND={H:85,tl:2,hd:1,px:0,a1:5,e1:22,c1:0,a2:-5,e2:25,c2:0,f1x:19,f2x:-17,bg:0};
 const DANCE_HOME={...SOCIAL_STAND,H:82,a1:20,e1:44,a2:12,e2:42,f1x:19,f2x:-19};
-const DANCE_DUR=2.8;
+const DANCE_DUR=DANCE_DURATION;
 const danceKF=frames=>KF([[0,DANCE_HOME],...frames,[DANCE_DUR,DANCE_HOME]]);
 const DANCE_KF=[
   // A side step, cross-step and a loose double arm sweep.
@@ -955,7 +955,7 @@ function stowsBat(f){
   // signature weapon. Keep the original on their back while they use it.
   const carryingWeapon=WEAPON_KINDS.includes(f.carriedProp?.kind);
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return carryingWeapon||relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','chair_throw','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','dance_exit','radio_use'].includes(f.state);
+  return carryingWeapon||relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','chair_throw','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','dance_exit','social_broadcast','social_listen','radio_use'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -1545,14 +1545,17 @@ function drawReflectedFighter(g,f){
   if(f.gorePieces)drawGorePieces(g,f.gorePieces,f);
   else{
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))drawStowedBat(g,f);
+    if(f.carriedProp&&stowsCarriedWeapon(f))drawProp(g,f.carriedProp);
     drawFighterBody(g,f);
-    const armBehindHead=f.seatRelaxed&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
+    const armBehindHead=f.seatRelaxed&&(f.listenBlend||0)<.5&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
     if(armBehindHead)drawFighterFrontArm(g,f);
+    if(f.carriedProp?.kind==='radio')drawProp(g,f.carriedProp);
     drawFighterHead(g,f);
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd&&!WEAPON_KINDS.includes(f.carriedProp?.kind))drawBat(g,f);
-    if(f.carriedProp)drawProp(g,f.carriedProp);
+    if(f.carriedProp&&f.carriedProp.kind!=='radio'&&!stowsCarriedWeapon(f))drawProp(g,f.carriedProp);
     if(!armBehindHead)drawFighterFrontArm(g,f);
     if(f.carriedProp?.kind==='radio')drawFighterHead(g,f);
+    if(f.state==='social_broadcast'&&f.micTarget)drawProp(g,f.micTarget);
   }
   if(f.chair?.attached)drawWheelchairFront(g,f.chair);
 }
@@ -3587,8 +3590,23 @@ class Fighter{
       this.vx*=Math.exp(-dt*14);
       if(this.st>=.45)endSocial(this);
       break;}
+     case 'social_dance':{
+      // Each weight transfer advances the real body a little, while a planted
+      // foot remains visually anchored. Stop short of other social activities
+      // rather than pushing either participant out of place.
+      this.vx=0;
+      const anchor=this.danceAnchor??this.x;
+      let next=clamp(anchor+this.dir*danceStepOffset(this.st)*ease(clamp(this.st/.42,0,1)),this.minX,this.maxX);
+      for(const other of allFighters){
+        if(other===this||other.hp<=0||!other.visible||Math.abs(other.gy-this.gy)>30||
+           !['social_dance','social_chat','social_broadcast','social_listen','social_sit'].includes(other.state))continue;
+        if(other.x>=this.x&&next>this.x)next=Math.min(next,Math.max(this.x,other.x-96));
+        else if(other.x<this.x&&next<this.x)next=Math.max(next,Math.min(this.x,other.x+96));
+      }
+      this.x=next;break;}
      case 'social_chat':
-     case 'social_dance':
+     case 'social_broadcast':
+     case 'social_listen':
      case 'prop_pickup':
      case 'radio_use':this.vx*=Math.exp(-dt*14);break;
      case 'spray':{
@@ -3866,7 +3884,7 @@ class Fighter{
       this.hoverY=0;
     }else if(this.state==='spawn'){
       this.hoverY=this.sp<3?0:HL_HOVER*ease(clamp(1-this.spT/.45,0,1));
-    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','radio_use'].includes(this.state)){
+    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','radio_use','social_broadcast','social_listen','social_dance','social_chat'].includes(this.state)){
       this.hoverY=0;
     }else if(this.state==='getup'){
       const poseTime=this.st*GETUP_DUR/(this.fastGetup?FAST_GETUP_RECOVERY:GETUP_RECOVERY);
@@ -4068,9 +4086,10 @@ class Fighter{
      case 'run':return this.runPose();
      case 'sit_enter':return sampleKF(SIT_ENTER_KF,this.st);
      case 'social_sit':{
-      const relax=this.seatRelaxed?ease(clamp((this.st-1)/1.2,0,1)):0;
+      const listening=clamp(this.listenBlend||0,0,1);
+      const relax=this.seatRelaxed?ease(clamp((this.st-1)/1.2,0,1))*(1-listening):0;
       const seated=mix(P(SIT_HOME),P(SIT_RELAX),relax),breath=Math.sin(this.t*2+this.seed);
-      seated.H+=breath*.35;seated.hd+=breath*.5;return seated;}
+      seated.H+=breath*.35;seated.tl+=listening*2;seated.hd+=breath*(.5+listening);return seated;}
      case 'sit_exit':{
       if(this.st<.4){
         const relax=this.seatRelaxed?(this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1))):0;
@@ -4090,17 +4109,28 @@ class Fighter{
       gesture.hd+=nod;gesture.H+=nod*.35;
       return mix(listener,gesture,clamp(this.chatTalkBlend||0,0,1));}
      case 'social_dance':{
-      const style=((this.danceStyle||0)+Math.floor(this.st/DANCE_DUR))%DANCE_KF.length;
-      const p={...sampleKF(DANCE_KF[style],this.st%DANCE_DUR)};
-      p.hd+=Math.sin(this.st*3.8+(this.dancePhase||0))*1.4;
+      const time=this.st*DANCE_RATE,style=((this.danceStyle||0)+Math.floor(time/DANCE_DUR))%DANCE_KF.length;
+      const p={...sampleKF(DANCE_KF[style],time%DANCE_DUR)};
+      p.hd+=Math.sin(time*3.8+(this.dancePhase||0))*1.4;
+      // Counteract the root's translation on a planted foot, while a raised
+      // foot is free to make the visible step. Respect any crowd clamp.
+      const root=(this.x-(this.danceAnchor??this.x))*this.dir/LEG_S;
+      p.f1x-=root*(1-clamp(p.f1h/12,0,1));p.f2x-=root*(1-clamp(p.f2h/12,0,1));
       const start=this.danceStartPose||P(SOCIAL_STAND);
       return mix(start,p,ease(clamp(this.st/.42,0,1)));}
+     case 'social_broadcast':{
+      const phrase=(this.st*.93)%CHAT_DUR,p={...sampleKF(CHAT_GESTURES[this.id%CHAT_GESTURES.length],phrase)};
+      p.hd+=Math.sin(this.st*2.4)*1.5;p.mo=.35+.25*(.5+.5*Math.sin(this.st*8));return p;}
+     case 'social_listen':{
+      const nod=Math.sin(this.st*1.7+this.seed);
+      return P({...SOCIAL_STAND,H:84+nod*.3,tl:3+nod*.4,hd:4+nod*2,a1:7,e1:25,a2:-4,e2:25,mo:0});}
      case 'dance_exit':return mix(this.danceExitPose||P(DANCE_HOME),P(SOCIAL_STAND),ease(clamp(this.st/.45,0,1)));
      case 'spray':{
       const push=Math.sin(this.st*16)*2;
       return P({H:80,tl:-7,hd:2,a1:75+push,e1:35,c1:0,a2:50,e2:42,c2:0,f1x:28,f2x:-24,bg:0});}
      case 'prop_pickup':{
-      const bend=ease(clamp(this.st/.35,0,1))*(1-ease(clamp((this.st-.5)/.3,0,1)));
+      const radio=this.pickupProp?.kind==='radio';
+      const bend=ease(clamp(this.st/.35,0,1))*(1-ease(clamp((this.st-.5)/(radio ? .68 : .3),0,1)));
       return P({H:84-bend*22,tl:35*bend,hd:14*bend,a1:10+bend*42,e1:28,c1:0,a2:2,e2:30,c2:0,f1x:21,f2x:-19,bg:0});}
      case 'radio_use':{
       const reach=ease(clamp(this.st/.38,0,1))*(1-ease(clamp((this.st-.55)/.35,0,1)));
@@ -4202,7 +4232,8 @@ class Fighter{
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const heldKind=this.carriedProp?.kind;
-    const heldSignature=(heldKind==='bat'||heldKind==='guitar')&&!this.boxing&&this.state!=='prop_pickup';
+    const heldSignature=['bat','guitar','pan'].includes(heldKind)&&!this.boxing&&
+      this.state!=='prop_pickup'&&!stowsCarriedWeapon(this);
     const hasBat=(isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this))||
       (this.hp>0&&(heldSignature||(this.state==='attack'&&!this.boxing&&WEAPON_KINDS.includes(heldKind))));
     const guarding=this.state==='guard'||this.state==='guard_recoil';
@@ -4232,8 +4263,8 @@ class Fighter{
     if(this.state==='lamp_jump'||this.state==='lamp_hang')poseLampArms(R,this);
     if(this.state==='lamp_pull')poseLampPullArms(R,this.lampPullTarget);
     if((this.state==='social_sit'||this.state==='sit_exit')&&this.seatRelaxed){
-      const amount=this.state==='social_sit'?ease(clamp((this.st-1)/1.2,0,1)):
-        (this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1)));
+      const amount=(this.state==='social_sit'?ease(clamp((this.st-1)/1.2,0,1)):
+        (this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1))))*(1-clamp(this.listenBlend||0,0,1));
       if(amount>0)for(const side of ['N','F']){
         const elbow={...R['e'+side]},hand={...R['w'+side]};
         aimArmWorld(R,side,R.head.x-this.dir*(side==='N'?11:6),R.head.y-3,true);
@@ -4243,16 +4274,26 @@ class Fighter{
       }
       R.cN=R.cF=0;
     }
-    if(this.carriedProp?.kind==='radio'&&this.state!=='radio_use'){
-      // The near hand actually supports the radio on the shoulder as the
-      // torso walks, turns or dances; the other arm remains free to move.
-      aimArmWorld(R,'N',R.sh.x-this.dir*32,R.sh.y-18,true);R.cN=0;
+    if(this.carriedProp?.kind==='radio'&&!['radio_use','prop_pickup'].includes(this.state)){
+      // The supporting hand stays on the rear half of the box while walking
+      // and dancing. The portrait is composited in front of the hand and box.
+      aimArmWorld(R,'N',R.sh.x-this.dir*26,R.sh.y-18,true);R.cN=0;
     }
     if(this.state==='prop_pickup'&&this.pickupProp){
       const p=this.pickupProp,amount=ease(clamp(this.st/.35,0,1));
-      const elbow={...R.eN},hand={...R.wN};aimArmWorld(R,'N',p.x,p.y,true);
+      const lift=p.kind==='radio'?ease(clamp((this.st-.4)/.9,0,1)):0;
+      const targetX=p.kind==='radio'?lerp(p.x-this.dir*p.w*.19,R.sh.x-this.dir*26,lift):p.x;
+      const targetY=p.kind==='radio'?lerp(p.y-p.h*.4,R.sh.y-18,lift):p.y;
+      const elbow={...R.eN},hand={...R.wN};aimArmWorld(R,'N',targetX,targetY,true);
       R.eN.x=lerp(elbow.x,R.eN.x,amount);R.eN.y=lerp(elbow.y,R.eN.y,amount);
       R.wN.x=lerp(hand.x,R.wN.x,amount);R.wN.y=lerp(hand.y,R.wN.y,amount);R.cN=0;
+      if(p.kind==='radio'){
+        const both=amount*(1-ease(clamp((this.st-1.02)/.28,0,1)));
+        const farElbow={...R.eF},farHand={...R.wF};
+        aimArmWorld(R,'F',p.x+this.dir*p.w*.18,p.y-p.h*.28,true);
+        R.eF.x=lerp(farElbow.x,R.eF.x,both);R.eF.y=lerp(farElbow.y,R.eF.y,both);
+        R.wF.x=lerp(farHand.x,R.wF.x,both);R.wF.y=lerp(farHand.y,R.wF.y,both);R.cF=0;
+      }
     }
     if(this.state==='radio_use'&&this.radioTarget){
       const amount=ease(clamp(this.st/.38,0,1))*(1-ease(clamp((this.st-.55)/.35,0,1)));
@@ -5470,16 +5511,25 @@ const Game={
   },
   updateCamera(dt){
     const c=this.camera;if(!c)return;
-    const k=1-Math.exp(-dt*7);
+    const k=1-Math.exp(-dt*7),ky=1-Math.exp(-dt*(c.focusSpeed||7));
     c.zoom+=(1-c.zoom)*k;c.x+=(this.W/2-c.x)*k;
     c.targetY=clamp(c.targetY??c.y,WORLD_TOP+VIEW_H/2,VIEW_H/2);
-    c.y+=(c.targetY-c.y)*k;
+    c.y+=(c.targetY-c.y)*ky;
+    if(c.focusSpeed&&Math.abs(c.targetY-c.y)<1)c.focusSpeed=0;
+  },
+  focusFriend(f){
+    if(!this.camera||!this.fighters.includes(f)||f.hp<=0||!f.visible)return false;
+    f.highlightTime=3;
+    const y=f.rig?.head?.y??(f.gy-f.y-180);
+    this.camera.targetY=clamp(y+85,WORLD_TOP+VIEW_H/2,VIEW_H/2);
+    this.camera.focusSpeed=10;return true;
   },
   moveCamera(delta){
     if(!this.camera||!Number.isFinite(delta))return;
+    this.camera.focusSpeed=0;
     this.camera.targetY=clamp(this.camera.targetY+delta,WORLD_TOP+VIEW_H/2,VIEW_H/2);
   },
-  resetCamera(){if(this.camera)this.camera.targetY=VIEW_H/2;},
+  resetCamera(){if(this.camera){this.camera.focusSpeed=0;this.camera.targetY=VIEW_H/2;}},
   screenToWorldY(y){
     const c=this.camera;return c?(y-this.H/2)/c.zoom+c.y:y;
   },
@@ -5670,6 +5720,7 @@ const Game={
       }else{
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=false;
       }
+      if(this.socialMode&&!opp&&f.hp>0&&f!==keyboardFighter)avoidSocialCrowd(this,f,dt);
       if(propPrevious)navigateProps(this,f,dt);
       f.update(dt,opp,this.fighters);
     }
@@ -5905,11 +5956,13 @@ const Game={
       if(shadowAlpha>.001)paintLayer(this.batLayer,q=>{q.globalAlpha=shadowAlpha;drawFighterShadow(q,f);},false);
       if(f.chair?.attached)paintLayer(this.bodyLayer,q=>drawWheelchairBack(q,f.chair),false);
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))paintLayer(this.batLayer,q=>drawStowedBat(q,f));
+      if(f.carriedProp&&stowsCarriedWeapon(f))paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       paintLayer(this.bodyLayer,q=>{drawFighterBody(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // During the relaxed chair pose the hands really are behind the head,
       // not painted over the face like a combat guard.
-      const armBehindHead=f.seatRelaxed&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
+      const armBehindHead=f.seatRelaxed&&(f.listenBlend||0)<.5&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
       if(armBehindHead)paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,f));
+      if(f.carriedProp?.kind==='radio')paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       paintLayer(this.headLayer,q=>drawFighterHead(q,f));
       if(f.chair?.attached)paintLayer(this.frontLayer,q=>drawWheelchairFront(q,f.chair),false);
       if(this.special?.owner===f&&this.special.phoneVisible&&f.rig.wN)
@@ -5921,10 +5974,11 @@ const Game={
         paintLayer(this.batLayer,q=>drawBat(q,f));
       }
       if(f.heldProp&&f.state==='chair_throw')paintLayer(this.batLayer,q=>drawProp(q,f.heldProp),false);
-      if(f.carriedProp)paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
+      if(f.carriedProp&&f.carriedProp.kind!=='radio'&&!stowsCarriedWeapon(f))paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       if(!armBehindHead)paintLayer(this.frontLayer,q=>{drawFighterFrontArm(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // The supporting arm crosses behind the face, not across the eyes.
       if(f.carriedProp?.kind==='radio')paintLayer(this.headLayer,q=>drawFighterHead(q,f));
+      if(f.state==='social_broadcast'&&f.micTarget)paintLayer(this.batLayer,q=>drawProp(q,f.micTarget),false);
       // The near arm wraps in front of the opponent's neck rather than being
       // hidden behind the opponent's sprite.
       if(f.state==='choked'&&f.chokedBy&&f.chokedBy.rig){
@@ -6019,7 +6073,7 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     if(p.broken)return false;const b=propBounds(p);
     return point.x>=b.left&&point.x<=b.right&&point.y>=b.top&&point.y<=b.bottom;
   });
-  const friendAt=point=>point&&(Game.friendLinks||[]).find(r=>point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom&&Game.fighters.includes(r.friend));
+  const friendAt=point=>point&&[...(Game.friendLinks||[])].reverse().find(r=>point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom&&Game.fighters.includes(r.friend));
   const actionsFor=(p,actor=null)=>{
     if(!p.kind){
       const out=[];
@@ -6036,6 +6090,11 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     }
     const out=[];
     if(p.kind==='radio')out.push({key:p.playing||p.pending?'off':'on',label:p.playing||p.pending?'Выключить':'Включить'});
+    if(p.kind==='microphone'&&actor){
+      if(p.speaker===actor)out.push({key:'stopBroadcast',label:'Закончить выступление'});
+      else if(p.speaker)out.push({key:'listen',label:'Слушать'});
+      else out.push({key:'broadcast',label:'Выступать'});
+    }
     if(p.kind==='lamp')out.push({key:p.on?'off':'on',label:p.on?'Выключить':'Включить'});
     if(p.kind==='chair'&&!p.occupiedBy)out.push({key:'seat',label:'Сесть'});
     if(p.kind==='vase')out.push({key:'break',label:'Разбить'});
@@ -6051,6 +6110,7 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   const contextActions=p=>{
     const out=[];
     if(p.kind==='radio'||p.kind==='lamp')out.push({key:p.playing||p.pending||p.on?'off':'on',label:p.playing||p.pending||p.on?'Выключить':'Включить'});
+    if(p.kind==='microphone'&&p.speaker)out.push({key:'stopBroadcast',label:'Закончить выступление'});
     if(p.kind==='bath'){
       out.push({key:'water',label:p.waterOn?'Выключить воду':'Включить воду'});
       out.push({key:'temperature',label:p.hot?'Сделать холодной':'Сделать горячей'});
@@ -6130,9 +6190,13 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     }
     if(g.menuOpened){cancelGesture(true);return;}
     cancelGesture();
-    if(g.kind==='pan'||moved||g.suppressSpawn||menuOpen)return;
+    if(g.kind==='pan'||g.suppressSpawn||menuOpen)return;
+    // A moving/repainted label can disappear between down and up. Its original
+    // pointer-down still owns the gesture and can never fall through to spawn.
+    if(g.friend){if(!moved)Game.focusFriend(g.friend.friend);return;}
+    if(moved)return;
     const point=worldPoint(e);if(!point)return;
-    const friend=friendAt(point);if(friend){friend.friend.highlightTime=3;return;}
+    const friend=friendAt(point);if(friend){Game.focusFriend(friend.friend);return;}
     const prop=propAt(point);
     if(prop){
       if(prop.kind==='radio')toggleRadio(Game,prop);
@@ -6225,6 +6289,7 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
         else if(action==='break'&&p.kind==='vase')result=breakProp(Game,p,420);
         else if(action==='drop'&&p.holder)result=!!dropCarried(p.holder);
         else if(action==='spray'&&p.holder)result=startSpray(p.holder);
+        else if(action==='stopBroadcast'&&p.kind==='microphone'&&p.speaker){endSocial(p.speaker);result=true;}
         else if(action==='water'&&p.kind==='bath'){p.waterOn=!p.waterOn;result=true;}
         else if(action==='temperature'&&p.kind==='bath'){p.hot=!p.hot;result=true;}
         else if((action==='on'||action==='off')&&p.kind==='lamp'){p.on=action==='on';result=true;}
