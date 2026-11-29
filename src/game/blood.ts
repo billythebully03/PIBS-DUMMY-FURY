@@ -176,8 +176,7 @@ export class BloodField {
       g.rect(column(k) * Q, row(k) * Q, Q, Q);
     g.fill();
     // A few stable, gently lighter patches add depth to the blood itself.
-    // Their color and position do not depend on fighters, lights or the
-    // camera: a puddle must not look like a mirror or a pool of water.
+    // They are cached independently of the animated reflections.
     g.fillStyle = '#83121e'; g.beginPath();
     for (const group of this.groups) for (const k of group.cells) {
       if (!this.isInterior(k)) continue;
@@ -186,5 +185,42 @@ export class BloodField {
       if (hash % 7 < 2) g.rect(x * Q, y * Q, Q, Q);
     }
     g.fill();
+  }
+  drawReflectionMask(g, scale) {
+    // Only actual puddle interiors reflect. Align each cell to whole layer
+    // pixels so the cached mask cannot introduce translucent colour bands.
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#fff'; g.beginPath();
+    for (const group of this.groups) if (this.isPuddle(group)) for (const k of group.cells) {
+      if (!this.isInterior(k)) continue;
+      const x = column(k) * Q, y = row(k) * Q;
+      const left = Math.round(x * scale), top = Math.round(y * scale);
+      g.rect(left, top, Math.round((x + Q) * scale) - left, Math.round((y + Q) * scale) - top);
+    }
+    g.fill(); g.restore();
+  }
+  drawReflections(g, fighters, time, mask, paintFighter) {
+    if (!mask || !this.hasPuddles()) return;
+    g.save();
+    // Mirror the real animated artwork rather than a stick-figure substitute.
+    for (const f of fighters) {
+      if (!f.rig || !f.visible || (f.state === 'spawn' && f.sp === 0)) continue;
+      const ripple = Math.sin(time * 2.1 + f.x * .025) * 1.1;
+      const depth = .11 + Math.sin(time * 1.7 + f.x * .018) * .004;
+      g.save();
+      g.translate(ripple, this.ground + 2 + this.ground * depth);
+      g.scale(1, -depth);
+      paintFighter(g, f);
+      g.restore();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'lighter';
+    // Doubling the alpha eight times saturates even faint art pixels to an
+    // opaque silhouette, without a costly synchronous canvas readback.
+    for (let i = 0; i < 8; i++) g.drawImage(g.canvas, 0, 0);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#f1b7a0';
+    g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
+    g.restore();
   }
 }

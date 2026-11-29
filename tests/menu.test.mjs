@@ -16,20 +16,35 @@ const module = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
 const { default: SpawnMenu, CHARACTER_LIST } = module.exports;
 
-test('the Russian menu has eight busts, three icon-only tabs and four cleanup actions', () => {
+test('the Russian menu has seasonal filters, eight busts, three tabs and four cleanup actions', () => {
   assert.deepEqual(CHARACTER_LIST.map(c => [c.key, c.label]), [
     ['walt', 'Уолт'], ['homelander', 'Патриот'], ['saul', 'Сол'],
     ['tubtrooper', 'Табтрупер'], ['negan', 'Ниган'], ['jane', 'Патрик'], ['chester', 'Честер'], ['hector', 'Гектор'],
   ]);
   assert.ok(CHARACTER_LIST.every(c => /^#[0-9a-f]{6}$/i.test(c.color)));
+  assert.deepEqual(CHARACTER_LIST.filter(c => c.season === 'breaking-good').map(c => c.key), ['walt', 'saul', 'hector']);
+  assert.deepEqual(CHARACTER_LIST.filter(c => c.season === 'original').map(c => c.key), ['homelander', 'tubtrooper', 'negan', 'jane', 'chester']);
   const html = renderToStaticMarkup(createElement(SpawnMenu, { onPick() {}, onOpenChange() {}, onAction() {}, renderBust() {} }));
   assert.match(html, /aria-label="Открыть меню"/); assert.match(html, /aria-label="Закрыть меню"/);
   assert.match(html, /aria-expanded="false"/); assert.match(html, /\/icons\/menu\.png/);
   assert.match(html, /class="menuDrawer"[^>]*aria-hidden="true"[^>]*inert=""/);
   assert.equal((html.match(/class="characterCard"/g) || []).length, 8);
   assert.equal((html.match(/class="characterBust"/g) || []).length, 8);
-  assert.equal((html.match(/aria-pressed="false"/g) || []).length, 8);
-  for (const c of CHARACTER_LIST) assert.ok(html.includes(c.label));
+  const cards = html.match(/<button[^>]*class="characterCard"[\s\S]*?<\/button>/g) || [];
+  assert.ok(cards.every(card => card.includes('aria-pressed="false"')));
+  assert.equal((html.match(/class="seasonChevron"/g) || []).length, 8);
+  for (const c of CHARACTER_LIST) {
+    const card = cards.find(item => item.includes(c.label));
+    assert.ok(card?.includes(`/icons/${c.season}.png`), `${c.label} has the right season chevron`);
+    assert.match(card, /class="seasonChevron"[^>]*alt=""/, 'the decorative chevron is silent to screen readers');
+  }
+  const filters = html.match(/<button[^>]*class="categoryFilter"[\s\S]*?<\/button>/g) || [];
+  assert.equal(filters.length, 3);
+  for (const [index, label] of ['Все', 'Ориджинал', 'Брекинг Гуд'].entries()) {
+    assert.ok(filters[index].includes(label));
+    assert.ok(filters[index].includes(`aria-pressed="${index === 0}"`));
+    assert.doesNotMatch(filters[index], /<img/, 'category headings are text only');
+  }
   for (const [label, icon] of [['Персонажи', 'chars'], ['Предметы', 'entities'], ['Настройки', 'settings']]) {
     assert.ok(html.includes(`aria-label="${label}"`)); assert.ok(html.includes(`/icons/${icon}.png`));
   }
@@ -43,7 +58,7 @@ test('the Russian menu has eight busts, three icon-only tabs and four cleanup ac
   assert.equal((html.match(/class="menuAction"/g) || []).length, 4);
 });
 
-test('the drawer, real game busts and borderless responsive actions use local resources', async () => {
+test('the framed drawer, responsive controls and real game busts use local resources', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   const engine = await readFile(new URL('../src/game/engine.ts', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
@@ -60,21 +75,24 @@ test('the drawer, real game busts and borderless responsive actions use local re
   assert.match(menu, /className="characterBust" width="96" height="80"/);
   assert.match(css, /height:\s*100dvh/);
   assert.match(css, /\.characterPortrait\s*\{[^}]*background:\s*transparent/s);
-  assert.match(css, /\.characterCard\s*\{[^}]*background:\s*transparent/s);
+  assert.match(css, /\.seasonChevron\s*\{[^}]*right:\s*0[^}]*bottom:\s*0[^}]*background:\s*transparent/s);
+  assert.match(css, /\.characterMenu::before\s*\{[^}]*border:/s);
+  assert.match(css, /\.menuActions::before\s*\{/s);
   assert.match(css, /\.menuActions\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
   assert.match(css, /\.menuBody\s*\{[^}]*overflow-y:\s*auto/s);
   assert.match(css, /\.menuActions\s*\{[^}]*overflow-y:\s*auto/s);
   assert.match(css, /@media\s*\(max-width:\s*235px\)[\s\S]*?\.menuActions\s*\{[^}]*grid-auto-rows:\s*max-content/s);
   assert.match(css, /@media\s*\(max-width:\s*235px\)[\s\S]*?\.characterName\s*\{[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s);
-  assert.match(css, /\.menuAction\s*\{[^}]*border:\s*0/s);
-  assert.doesNotMatch(css, /box-shadow|drop-shadow|menuHeader/);
-  assert.equal((css.match(/image-rendering:\s*pixelated/g) || []).length, 2, 'the game and bust canvases stay pixelated');
+  assert.match(css, /\.menuAction\s*\{[^}]*border:\s*1px/s);
+  assert.match(css, /\.categoryFilter:focus-visible/);
+  assert.doesNotMatch(css, /drop-shadow|menuHeader/);
+  assert.equal((css.match(/image-rendering:\s*pixelated/g) || []).length, 3, 'the game, busts and chevrons stay pixelated');
   assert.match(app, /renderBust=\{drawMenuBust\}/);
   assert.match(engine, /export function drawMenuBust/);
   assert.match(engine, /layer\(q=>drawFighterBody\(q,f\)\)/);
   assert.match(engine, /drawFighterHead\(g,f\)/);
   assert.match(engine, /layer\(q=>drawFighterFrontArm\(q,f\)\)/);
-  for (const icon of ['menu', 'close', 'chars', 'entities', 'settings', 'pause', 'play']) {
+  for (const icon of ['menu', 'close', 'chars', 'entities', 'settings', 'pause', 'play', 'original', 'breaking-good']) {
     const png = await readFile(new URL(`../public/icons/${icon}.png`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${icon} is a real local PNG`);
   }

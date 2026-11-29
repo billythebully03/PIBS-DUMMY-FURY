@@ -27,8 +27,6 @@ const BOX_GAP=.1, OVEREXTEND_DUR=1.12, FLANK_DUR=.34;
 const CHOKE_OFFSET=48, CHOKE_DPS=2.2, COUNTER_RELEASE=.43, COUNTER_DUR=.86;
 const SHOVE_DUR=.58, SHOVE_IMPACT=.25, SHOVE_REACH=105;
 const ROLL_DUR=.68, STANDING_KICK_DUR=.86, STANDING_KICK_LAUNCH=.15, STANDING_KICK_IMPACT=.34;
-const SCISSORS_CATCH=.24, SCISSORS_RELEASE=.92, SCISSORS_DUR=1.48;
-const WALL_PUSH=.38, WALL_SPEED=660, WALL_LIFT=230, WALL_HEIGHT=46;
 const STAGGER_KNOCKDOWN_CHANCE=.4, STAGGER_KO_CHANCE=.4;
 const LAMP_PULL_DUR=.7;
 // A bridge tackle is an occasional decision, not a per-frame fall lottery.
@@ -344,29 +342,6 @@ function poseCounterGrip(R,thrower){
   aimArmWorld(R,'F',p.x-d*5,p.y+4);
   R.cN=R.cF=1;R.bd=null;
 }
-// The opponent is rotated as one articulated body about the captured neck.
-// Floor correction keeps the feet from sinking while the torso is pulled down.
-function scissorsHeldRig(f){
-  const base=f.scissorsBase,u=ease(clamp((f.st-SCISSORS_CATCH)/(SCISSORS_RELEASE-SCISSORS_CATCH),0,1));
-  const a=f.dir*Math.PI*1.02*u,co=Math.cos(a),si=Math.sin(a),n=base.neck;
-  // Bring the inverted head close to the floor by the release; otherwise the
-  // victim appears to hang in midair and the impact happens before landing.
-  const cx=n.x-f.dir*46*u,cy=lerp(n.y,f.gy-35,u);
-  const R=cloneRig(base);
-  for(const k of JN){const x=base[k].x-n.x,y=base[k].y-n.y;R[k]={x:cx+x*co-y*si,y:cy+x*si+y*co};}
-  for(const k of ['fdN','fdF'])R[k]={x:base[k].x*co-base[k].y*si,y:base[k].x*si+base[k].y*co};
-  R.bd=null; // hands/legs are free; any weapon is stowed during the hold
-  let bottom=-Infinity;for(const k in JR)bottom=Math.max(bottom,R[k].y+JR[k]);
-  bottom=Math.max(bottom,headSpriteBottom(R,f.scissorsTarget?.skin));
-  if(bottom>f.gy){const correction=bottom-f.gy;for(const k of JN)R[k].y-=correction;}
-  R.mo=.8;R.ey=.6;return R;
-}
-function aimLegWorld(R,side,x,y){
-  const local={pel:{x:0,y:0}},dx=(x-R.pel.x)*R.dir,dy=y-R.pel.y;
-  legIK(local,side,dx/LEG_S,(-dy-ANK)/LEG_S);
-  for(const k of ['k'+side,'a'+side])R[k]={x:R.pel.x+local[k].x*R.dir,y:R.pel.y+local[k].y};
-  R['fd'+side]={x:R.dir,y:0};
-}
 /* poses */
 const AIRL={f1x:24,f1h:30,f2x:-12,f2h:22};
 const T_POSE=P({H:92,tl:0,hd:0,a1:90,e1:0,c1:0,a2:-90,e2:0,c2:0,f1x:3,f2x:-3,bg:0});
@@ -459,24 +434,6 @@ const STANDING_KICK_KF=KF([
   [.63,{H:55,tl:16,hd:8,a1:35,e1:70,c1:0,a2:25,e2:80,c2:0,f1x:25,f1h:5,f2x:-18,bg:0}],
   [STANDING_KICK_DUR,{bg:0}]
 ]);
-// Running leg-scissors: spring up, hook the neck, swing down onto the belly,
-// then push up quickly. The two hooked feet are aligned to the live neck in IK.
-const SCISSORS_KF=KF([
-  [0,{H:78,tl:24,hd:8,a1:-22,e1:50,a2:35,e2:65,f1x:35,f1h:14,f2x:-26,bg:0}],
-  [.24,{H:65,tl:-55,hd:-32,a1:-65,e1:35,c1:0,a2:-48,e2:45,c2:0,f1x:66,f1h:50,f2x:55,f2h:38,mo:.4,bg:0}],
-  [.58,{H:57,tl:-72,hd:-45,a1:-72,e1:30,c1:0,a2:-50,e2:42,c2:0,f1x:60,f1h:45,f2x:50,f2h:35,mo:.5,bg:0}],
-  [.91,{H:45,tl:-38,hd:-20,a1:-40,e1:35,c1:0,a2:-30,e2:40,c2:0,f1x:55,f1h:30,f2x:45,f2h:22,bg:0}],
-  [.98,{H:12,tl:86,hd:74,px:0,a1:78,e1:20,c1:0,a2:62,e2:35,c2:0,f1x:-90,f2x:-88,mo:.5,bg:0}],
-  [1.1,{H:12,tl:86,hd:74,px:0,a1:78,e1:20,c1:0,a2:62,e2:35,c2:0,f1x:-90,f2x:-88,mo:.5,bg:0}],
-  [1.28,{H:40,tl:48,hd:24,a1:15,e1:45,c1:0,a2:12,e2:50,c2:0,f1x:22,f2x:-25,bg:0}],
-  [SCISSORS_DUR,{bg:0}]
-]);
-const WALL_CLIMB_POSE=P({H:68,tl:25,hd:12,a1:145,e1:30,c1:0,a2:125,e2:42,c2:0,
-  f1x:35,f1h:45,f2x:15,f2h:12,mo:.3,bg:0});
-const WALL_FLIGHT_POSE=P({H:76,tl:48,hd:22,px:4,a1:-68,e1:18,c1:0,a2:-76,e2:25,c2:0,
-  f1x:-38,f1h:31,fa1:30,f2x:-48,f2h:20,fa2:28,mo:.4,bg:0});
-const WALL_STRIKE_POSE=P({H:76,tl:43,hd:16,px:5,a1:100,e1:8,c1:1,a2:92,e2:12,c2:1,
-  f1x:-38,f1h:29,fa1:30,f2x:-46,f2h:17,fa2:28,mo:.5,bg:0});
 const FLANK_POSE=P({H:76,tl:22,hd:9,px:4,a1:55,e1:40,c1:0,a2:45,e2:55,c2:0,f1x:36,f1h:8,f2x:-26,mo:.2,bg:0});
 const CHOKE_HOLD_POSE=P({H:84,tl:6,hd:2,a1:70,e1:55,c1:0,a2:64,e2:65,c2:0,f1x:24,f2x:-20,mo:.3,bg:0});
 const CHOKED_POSE=P({H:60,tl:-5,hd:-8,px:-2,a1:130,e1:45,c1:0,a2:120,e2:45,c2:0,f1x:27,f2x:-18,mo:.8,ey:.3,bg:0});
@@ -945,7 +902,7 @@ function drawBat(g,f){
 }
 function stowsBat(f){
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound','assist_lift'].includes(f.state);
+  return relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -1527,6 +1484,19 @@ function drawFighterFrontArm(ctx, f) {
   drawPixelArm(ctx, R, f, 'N', false, S);
   drawSkinOutfitDetails(ctx, R, f, 'arms');
   drawLayerBurns(ctx, R, f, 'front');
+}
+// The reflection uses the real animated artwork, not a separate stick figure.
+// Its colours are flattened after drawing and before applying it to the floor.
+function drawReflectedFighter(g,f){
+  if(f.chair?.attached)drawWheelchairBack(g,f.chair);
+  if(f.gorePieces)drawGorePieces(g,f.gorePieces,f);
+  else{
+    if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))drawStowedBat(g,f);
+    drawFighterBody(g,f);drawFighterHead(g,f);
+    if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd)drawBat(g,f);
+    drawFighterFrontArm(g,f);
+  }
+  if(f.chair?.attached)drawWheelchairFront(g,f.chair);
 }
 // Static visual actors use the same articulated rig and exact body/head
 // painters as fighters, but have no AI, health changes or combat randomness.
@@ -2277,20 +2247,6 @@ function areAllies(a,b){return !!(a&&b&&a!==b&&a.familyId&&a.familyId===b.family
 // Only the compact middle of a roll is evasive. Its entry/exit and attacks
 // that actually reach the floor are still vulnerable.
 function isRollDucking(f){return f.state==='tactical_roll'&&f.st>=.08&&f.st<=.59;}
-// Predict a two-hand interception, not just proximity to an arena edge. The
-// opponent's current velocity and the time spent reaching/climbing the wall
-// determine whether a short, low rebound can actually meet them in the air.
-function wallInterception(f,v,side,approach=0,climb=WALL_PUSH){
-  if(!v||v.hp<=0||!v.rig||areAllies(f,v)||Math.abs(v.gy-f.gy)>30||v.y>35||
-     ['ragdoll','getup','spawn','lamp_hang','lamp_jump','scissors_held','tactical_roll'].includes(v.state))return null;
-  const x=side<0?f.minX:f.maxX,dir=-side,velocity=clamp(v.vx||0,-520,520);
-  const projected=clamp(v.x+velocity*(approach+climb),v.minX,v.maxX);
-  const distance=(projected-x)*dir,closing=WALL_SPEED-velocity*dir;
-  if((v.x-x)*dir<80||closing<250)return null;
-  const flight=(distance-105)/closing,height=WALL_HEIGHT+WALL_LIFT*flight-1100*flight*flight;
-  if(flight<.035||flight>.34||height<10||height>85)return null;
-  return {flight,height,x:projected+velocity*flight};
-}
 function distSeg(px,py,ax,ay,bx,by){
   const sx=bx-ax,sy=by-ay,l2=sx*sx+sy*sy||1;const t=clamp(((px-ax)*sx+(py-ay)*sy)/l2,0,1);
   return Math.hypot(px-(ax+sx*t),py-(ay+sy*t));
@@ -2342,9 +2298,6 @@ class Fighter{
       staggerDir:0,staggerDur:0,shoveWillFall:false,rearPush:false,
       rollCD:0,rollTarget:null,rollFollow:null,rollStartX:0,rollDirection:1,rollFromRun:false,rollNoticed:false,
       rollBlindT:0,rollBlindDir:1,rollBlindBy:null,rollStartPose:null,standingKickDone:false,standingKickLaunched:false,crawlHands:null,
-      scissorsCD:0,scissorsTarget:null,scissorsBy:null,scissorsBase:null,scissorsStartX:0,scissorsStartPose:null,
-      scissorsLatched:false,scissorsReleased:false,scissorsFallRig:null,
-      wallCD:0,wallTarget:null,wallSide:0,wallLaunched:false,wallHit:false,wallLandAt:0,wallTurnRig:null,wallTurnAt:0,
       shoveCD:0,shoveTarget:null,shoveDone:false,
       lampGoal:null,lampRef:null,lampAction:'pullup',lampStamina:0,lampClimb:0,
       onBridge:false,fallPeak:0,fallReactT:0,bridgeTarget:null,tackleCheck:0,
@@ -2421,7 +2374,7 @@ class Fighter{
       if(this.fx&&this.rig)this.fx.puff(this.rig.sh.x,this.rig.sh.y,3,.5);
       Snd.thud();return true;
     }
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;
+    this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;
     this.bodyJump=false;this.dive=false;this.kickExt=0;
     this.staggerDir=att.dir;this.dir=-this.staggerDir;this.rearPush=false;
     this.staggerDur=rnd(.75,1.1);this.shoveWillFall=Math.random()<.42;
@@ -2463,85 +2416,20 @@ class Fighter{
     if(isRollDucking(this)&&att?.y>30)return false;
     if(!att||areAllies(this,att)||!this.canBeHit()||this.y>5||this.dir!==att.dir||
        (this.x-att.x)*att.dir<25||Math.abs(this.gy-att.gy)>30)return false;
+    const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
     const damage=7;this.hp=Math.max(0,this.hp-damage);
     const p=this.rig?.pel||{x:this.x,y:this.gy-85};
     Game.hitFX(att,this,{pw:.65},p.x,p.y);injure(this,'torso',.55);
     if(this.hp<=0){Game.ko(this,att,{pw:.65,noStagger:true,lvx:210,lvy:180});return true;}
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;
+    // A second kick must not restart the stumble: any subsequent solid hit
+    // immediately knocks an already unbalanced fighter down.
+    if(wasStaggering){this.toRagdoll(this.staggerDir*130,120);Snd.thud();return true;}
+    this.breakChoke();this.breakAssist();this.boxing=false;this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
     this.bodyJump=false;this.dive=false;this.kickExt=0;this.lz=null;
     this.rearPush=true;this.staggerDir=att.dir;this.dir=att.dir;
     this.staggerDur=rnd(.9,1.25);this.shoveWillFall=Math.random()<.12;
     this.state='push_stagger';this.st=0;this.vx=att.dir*180;this.vy=0;this.y=0;this.invT=0;
     Snd.thud();return true;
-  }
-  startNeckScissors(v){
-    if(this.skin==='hector'||this.state!=='run'||this.hp<=0||this.y>5||this.scissorsCD>0||
-       !v||v.skin==='hector'||v===this||areAllies(this,v)||!Game.fighters.includes(v)||!v.rig||!v.canBeHit()||
-       v.y>5||Math.abs(v.gy-this.gy)>30||Math.abs(this.vx)<260||this.vx*this.dir<260||
-       ['guard','guard_recoil','tactical_roll','lamp_hang','lamp_jump','choke','choked','counter_throw','counter_carried','scissors_attack','scissors_held','wall_rebound'].includes(v.state))return false;
-    const distance=(v.x-this.x)*this.dir,predicted=distance+(v.vx||0)*this.dir*SCISSORS_CATCH;
-    if(distance<110||distance>225||predicted<95||predicted>235||
-       v.x-this.dir*150<this.minX+10||v.x-this.dir*150>this.maxX-10)return false;
-    this.scissorsStartPose=this.runPose();this.scissorsStartX=this.x;
-    this.scissorsTarget=v;this.scissorsBase=null;this.scissorsFallRig=null;
-    this.scissorsLatched=false;this.scissorsReleased=false;this.scissorsCD=this.ambientBetween(8,12);
-    this.state='scissors_attack';this.st=0;this.vx=0;this.vy=0;this.y=0;this.hoverY=0;this.hlBrake=0;
-    Snd.whoosh();return true;
-  }
-  breakScissors(){
-    const victim=this.scissorsTarget,owner=this.scissorsBy;
-    if(victim&&victim.scissorsBy===this){
-      if(this.scissorsBase)victim.rig=scissorsHeldRig(this);
-      this.scissorsTarget=null;victim.scissorsBy=null;
-      if(victim.state==='scissors_held'){
-        victim.fastGetup=false;victim.toRagdoll(-this.dir*90,80,true);
-      }
-    }else this.scissorsTarget=null;
-    if(this.state==='scissors_attack'){
-      this.state='air';this.st=0;this.y=Math.max(.5,this.y);this.vy=0;this.vx=0;this.dive=false;
-    }
-    this.scissorsBy=null;
-    if(owner&&owner.scissorsTarget===this){
-      owner.scissorsTarget=null;owner.scissorsLatched=false;
-      if(owner.state==='scissors_attack'){
-        owner.state='air';owner.st=0;owner.y=Math.max(.5,owner.y);owner.vy=0;owner.vx=0;owner.dive=false;
-      }
-    }
-    this.scissorsBase=null;
-  }
-  releaseScissors(){
-    const v=this.scissorsTarget;
-    if(!v||v.scissorsBy!==this||!this.scissorsBase)return false;
-    v.rig=scissorsHeldRig(this);v.x=clamp(v.rig.pel.x,v.minX,v.maxX);
-    this.scissorsFallRig=this.rig?cloneRig(this.rig):null;
-    this.x=clamp(this.rig?.pel.x??this.x,this.minX,this.maxX);
-    // Recoil slightly away from the falling opponent, so the prone landing
-    // remains readable rather than being hidden beneath the victim's body.
-    this.y=0;this.vy=0;this.vx=-this.dir*220;this.scissorsReleased=true;
-    this.scissorsTarget=null;v.scissorsBy=null;v.fastGetup=false;
-    const hit={dmg:11,zone:'torso',pw:.8,launch:true,noStagger:true,lvx:200,lvy:120};
-    v.hp=Math.max(0,v.hp-hit.dmg);Game.hitFX(this,v,hit,v.rig.head.x,v.rig.head.y);injure(v,'torso',.65);
-    if(v.hp<=0)Game.ko(v,this,hit);
-    else{v.toRagdoll(this.dir*170,-50);if(v.rag)v.rag.stunScale=1.15;v.dizzyAlpha=1;}
-    if(this.fx)this.fx.landing(this.x,this.gy,.5);Snd.thud();return true;
-  }
-  startWallRebound(v,side){
-    if(this.skin==='hector'||this.hp<=0||!['idle','run'].includes(this.state)||this.y>5||this.wallCD>0||
-       !Game.fighters.includes(this)||!Game.fighters.includes(v)||![-1,1].includes(side)||
-       Math.abs(this.x-(side<0?this.minX:this.maxX))>16||!v?.canBeHit()||!wallInterception(this,v,side))return false;
-    this.wallTarget=v;this.wallSide=side;this.wallLaunched=false;this.wallHit=false;this.wallLandAt=0;this.wallTurnRig=null;
-    this.wallCD=this.ambientBetween(16,24);this.state='wall_rebound';this.st=0;this.dir=side;
-    this.vx=0;this.vy=0;this.y=0;this.hoverY=0;this.hlBrake=0;Snd.hop();return true;
-  }
-  receiveWallStrike(att){
-    if(!att||areAllies(this,att)||!this.canBeHit()||isRollDucking(this))return false;
-    const hit={dmg:18,zone:'head',pw:1.15,launch:true,noStagger:true,lvx:380,lvy:300};
-    const p=this.rig?.neck||{x:this.x,y:this.gy-145};
-    this.hp=Math.max(0,this.hp-hit.dmg);this.fastGetup=false;
-    Game.hitFX(att,this,hit,p.x,p.y);injure(this,'head',.8);
-    if(this.hp<=0)Game.ko(this,att,hit);
-    else{this.toRagdoll(att.dir*380,300);if(this.rag)this.rag.stunScale=1.35;this.dizzyAlpha=1;}
-    return true;
   }
   startAssist(v){
     if(!this.familyOwner||this.state!=='idle'||this.hp<=0||!v||!areAllies(this,v)||
@@ -2901,6 +2789,7 @@ class Fighter{
     Snd.thud();this.fastGetup=true;
     const interrupted=o.state==='choke'||o.state==='choked'||o.state==='flank'||o.state==='counter_throw'||o.state==='counter_carried';
     if(interrupted){o.breakChoke();o.state='hit';o.st=0;o.stunT=.35;o.hitZone='body';o.vx=this.dir*220;}
+    else if(o.state==='push_stagger'||o.state==='stagger_fall')o.toRagdoll(o.staggerDir*130,120);
     else if(o.state==='lamp_jump'||o.state==='lamp_hang')o.toRagdoll(this.dir*150,-100);
     else if(o.state==='idle')o.vx=this.dir*220;
     this.fx&&this.fx.puff(this.x+this.dir*20,this.gy-20,3,1.2);
@@ -2987,8 +2876,12 @@ class Fighter{
   }
   tryHit(a,opponents){
     let hitAny=false;
-    for(const o of opponents){
-      if(!o||o===this||areAllies(this,o)||!o.canBeHit())continue;
+    // Strike the nearest reachable body, not whichever fighter happened to
+    // spawn first. Otherwise a punch can pass through a staggering victim and
+    // connect with someone farther behind them instead.
+    const candidates=opponents.filter(o=>o&&o!==this&&!areAllies(this,o)&&o.canBeHit())
+      .sort((left,right)=>Math.abs(left.x-this.x)-Math.abs(right.x-this.x));
+    for(const o of candidates){
       const dx=(o.x-this.x)*this.dir;if(dx<-20||dx>a.reach+14)continue;
       const height=this.y+(Game.gy-this.gy),otherHeight=o.y+(Game.gy-o.gy);
       const lo=height+a.y[0],hi=height+a.y[1],ov=Math.min(hi,otherHeight+200)-Math.max(lo,otherHeight+55);if(ov<20)continue;
@@ -3009,7 +2902,7 @@ class Fighter{
     if(this.state==='guard'&&(att.x-this.x)*this.dir>=-12){
       const p=this.rig?this.rig.head:{x:this.x,y:this.gy-160};
       if(this.fx)this.fx.puff(p.x+this.dir*10,p.y+7,4,.75);
-      Snd.thud();Game.shake=Math.max(Game.shake,2);Game.hs=Math.max(Game.hs,.025);
+      Snd.thud();Game.shakeAt(2,p.x,p.y);Game.hs=Math.max(Game.hs,.025);
       this.flinchGuard();
       if(a.launch||a.dmg>=this.hp){
         this.hp-=Math.min(a.dmg*.2,Math.max(0,this.hp-1));
@@ -3023,8 +2916,8 @@ class Fighter{
       (this.state==='attack'&&this.atk&&this.atk.air);
     const wasRunning=this.state==='run'&&!wasAirborne;
     const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
-    this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;this.bodyJump=false;
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
+    this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.bodyJump=false;
+    this.breakChoke();this.breakAssist();this.boxing=false;
     this.hp=Math.max(0,this.hp-a.dmg);
     const impact=point&&typeof point.x==='number'?point:null;
     const px=impact?impact.x:this.x-att.dir*10;
@@ -3070,20 +2963,21 @@ class Fighter{
     if(this.hp<=0||areAllies(this,duck?.owner))return;
     const wasAirborne=this.y>6||this.state==='lamp_hang'||this.state==='bridge_leap';
     const wasRagdoll=this.state==='ragdoll'&&this.rag;
+    const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
     // One independent 50/50 decision per damaging collision, not every frame
     // while the duck overlaps a body.
     const willFall=Math.random()<.5;
-    this.hp=Math.max(0,this.hp-damage);this.duckTarget=null;this.wallTarget=null;
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;this.shoveTarget=null;this.lampPullTarget=null;
+    this.hp=Math.max(0,this.hp-damage);this.duckTarget=null;
+    this.breakChoke();this.breakAssist();this.boxing=false;this.shoveTarget=null;this.lampPullTarget=null;
     if(this.fx)this.fx.puff(duck.x,duck.y,3,.45);
-    Snd.duck();Game.shake=Math.max(Game.shake,2);Game.hs=Math.max(Game.hs,.015);
+    Snd.duck();Game.shakeAt(2,duck.x,duck.y);Game.hs=Math.max(Game.hs,.015);
     injure(this,'torso',.3);
     const source={dir,x:duck.x-dir*25,skin:'tubtrooper'};
     if(this.hp<=0){Game.ko(this,source,{pw:.35,noStagger:true,lvx:160,lvy:220});return;}
     if(wasRagdoll){
       this.rag.wake();
       for(const k of RK)this.rag.p[k].px-=dir*clamp(speed*.12,20,95)*HSTEP;
-    }else if(willFall||wasAirborne||(this.skin==='hector'&&this.chair&&!this.chair.attached)){
+    }else if(wasStaggering||willFall||wasAirborne||(this.skin==='hector'&&this.chair&&!this.chair.attached)){
       this.toRagdoll(dir*clamp(speed*.25,100,220),wasAirborne?0:150);
     }else{
       this.clearLamp();this.state='push_stagger';this.st=0;this.staggerDir=dir;
@@ -3101,8 +2995,8 @@ class Fighter{
   }
   toRagdoll(vx,vy,gentle=false){
     this.prepareHighFall();
-    this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;this.wallTarget=null;
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
+    this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
+    this.breakChoke();this.breakAssist();this.boxing=false;
     if(!this.rig)return;
     if(this.skin==='hector')this.detachWheelchair(vx);
     const high=!!this.fallDamage?.severe;
@@ -3156,8 +3050,9 @@ class Fighter{
     if(this.state==='spawn'||this.invT>0)return;
     addLaserRip(this,mark);
     if(this.hp<=0)return;
+    const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
     this.lampPullTarget=null;this.shoveTarget=null;
-    this.breakScissors();this.breakChoke();this.breakAssist();this.boxing=false;
+    this.breakChoke();this.breakAssist();this.boxing=false;
     this.hp=Math.max(0,this.hp-(first?3.5:1.6));
     if(this.fx&&first)this.fx.blood(pt.x,pt.y,att.dir,6,.5);
     if(this.hp<=0){
@@ -3167,10 +3062,12 @@ class Fighter{
       Game.ko(this,att,{lvx:300,lvy:380,pw:.9,noStagger:true,preserveRagdoll:true});return;
     }
     if(first){
-      Snd.hit(.8);Game.shake=Math.max(Game.shake,5);
+      Snd.hit(.8);Game.shakeAt(5,pt.x,pt.y);
       const zone=!mark||mark.seg==='torso'?'torso':mark.seg==='head'?'head':'limb';
       injure(this,zone,.6,mark);
       if(this.state!=='ragdoll'&&this.state!=='getup')this.toRagdoll(att.dir*300,400);
+    }else if(wasStaggering){
+      this.toRagdoll(this.staggerDir*130,120);
     }else if(this.state==='ragdoll'&&this.rag){
       this.rag.wake();for(const k of RK){this.rag.p[k].px-=att.dir*.35;}
     }
@@ -3195,7 +3092,7 @@ class Fighter{
     }
     if(!this.lz){
       this.lz={rel:desired,tick:0,age:0,hits:new Set(),sx:eye.x,sy:eye.y,ex:eye.x,ey:eye.y,surf:'none',f:null,on:true};
-      Snd.laser();Game.shake=Math.max(Game.shake,3);
+      Snd.laser();Game.shakeAt(3,eye.x,eye.y);
     }
     const lz=this.lz;lz.age+=dt;
     const m=2.1*dt;lz.rel+=clamp(desired-lz.rel,-m,m);
@@ -3319,7 +3216,6 @@ class Fighter{
     const isHL=this.skin==='homelander';
     this.peaceful=this.hp>0&&!targetOpp;
     this.dashCD=Math.max(0,this.dashCD-dt);this.rollCD=Math.max(0,this.rollCD-dt);
-    this.scissorsCD=Math.max(0,this.scissorsCD-dt);this.wallCD=Math.max(0,this.wallCD-dt);
     this.rollBlindT=Math.max(0,this.rollBlindT-dt);if(this.rollBlindT<=0)this.rollBlindBy=null;
     this.boxCD=Math.max(0,this.boxCD-dt);this.guardCD=Math.max(0,this.guardCD-dt);this.shoveCD=Math.max(0,this.shoveCD-dt);
     if(this.skin==='tubtrooper')this.duckCD=Math.max(0,this.duckCD-dt);
@@ -3336,7 +3232,7 @@ class Fighter{
     if(this.burns.length){for(const b of this.burns)b.life-=dt;this.burns=this.burns.filter(b=>b.life>0);}
     for(const b of this.bloodStains)b.age+=dt;
     if(this.lz&&!(this.state==='attack'&&this.atk&&this.atk.laser))this.lz=null;
-    if(!['ragdoll','spawn','lamp_hang','scissors_attack','scissors_held','wall_rebound'].includes(this.state)&&(this.y>0||this.vy>0)){
+    if(!['ragdoll','spawn','lamp_hang'].includes(this.state)&&(this.y>0||this.vy>0)){
       if(this.gy===Game.gy)this.fallPeak=Math.max(this.fallPeak,this.y);
       this.vy-=2200*dt;this.y+=this.vy*dt;
       if(this.y<=0){const im=-this.vy;this.y=0;this.vy=0;this.onLand(im);}
@@ -3429,7 +3325,10 @@ class Fighter{
       for(const o of allFighters){
         if(o===this||areAllies(this,o)||Math.abs(o.gy-this.gy)>100)continue;
         const dx=(o.x-this.x)*this.dir;
-        if(o.hp<=0||o.y>40||o.state==='ragdoll'||o.state==='spawn')continue;
+        // The rolling fighter is already underneath the runner. Treating the
+        // tucked body as a standing collision tripped an opponent and could
+        // stop the roll depending on which fighter updated first.
+        if(o.hp<=0||o.y>40||o.state==='ragdoll'||o.state==='spawn'||o.state==='tactical_roll')continue;
         if(o.state==='getup'&&o.st<1.35)continue; // still lying low
         if(dx>-10&&dx<62&&Math.abs(this.vx)>260){
           if(this.skin==='hector'){
@@ -3572,84 +3471,6 @@ class Fighter{
         this.rollTarget=null;this.state='idle';this.st=0;this.comboT=9;
       }
       break;}
-     case 'scissors_attack':{
-      const v=this.scissorsTarget;
-      if(!this.scissorsReleased){
-        if(!v||!allFighters.includes(v)||v.hp<=0||Math.abs(v.gy-this.gy)>30||
-           (this.scissorsLatched&&v.scissorsBy!==this)){
-          this.breakScissors();this.state='air';this.st=0;this.y=Math.max(.5,this.y);this.vy=0;this.vx=this.dir*90;break;
-        }
-        if(!this.scissorsLatched){
-          const u=ease(clamp(this.st/SCISSORS_CATCH,0,1)),goal=v.x-this.dir*52;
-          const next=lerp(this.scissorsStartX,goal,u);
-          this.x+=clamp(next-this.x,-800*dt,800*dt);
-          this.y=80*Math.sin(Math.PI*.5*u);this.vx=0;
-          if(this.st>=SCISSORS_CATCH){
-            const gap=(v.x-this.x)*this.dir;
-            if(!v.canBeHit()||v.y>8||gap<15||gap>95||
-               ['guard','guard_recoil','tactical_roll','lamp_jump','lamp_hang','scissors_attack','scissors_held'].includes(v.state)){
-              this.scissorsTarget=null;this.state='air';this.st=0;this.vy=35;this.vx=this.dir*150;break;
-            }
-            v.breakChoke();v.breakAssist();v.breakScissors();
-            this.scissorsBase=cloneRig(v.rig);this.scissorsLatched=true;
-            v.scissorsBy=this;v.state='scissors_held';v.st=0;v.vx=0;v.vy=0;v.y=0;v.hoverY=0;
-            v.boxing=false;v.invT=0;v.dive=false;v.lz=null;
-          }
-        }
-        if(this.scissorsLatched){
-          const held=scissorsHeldRig(this),n=held.neck;
-          this.x=clamp(n.x-this.dir*52,this.minX,this.maxX);
-          this.y=clamp(this.gy-n.y-50,0,120);this.vx=0;this.vy=0;
-          if(this.st>=SCISSORS_RELEASE)this.releaseScissors();
-        }
-      }else{
-        this.vx*=Math.exp(-dt*6);
-        if(this.st>=SCISSORS_DUR){
-          this.scissorsBase=null;this.scissorsFallRig=null;this.scissorsLatched=false;
-          this.state='idle';this.st=0;this.vx=0;this.y=0;this.comboT=9;
-        }
-      }
-      break;}
-     case 'scissors_held':{
-      const owner=this.scissorsBy;
-      if(!owner||!allFighters.includes(owner)||owner.hp<=0||owner.state!=='scissors_attack'||owner.scissorsTarget!==this){
-        this.scissorsBy=null;this.fastGetup=false;this.toRagdoll(0,0,true);break;
-      }
-      this.vx=0;this.vy=0;break;}
-     case 'wall_rebound':{
-      const v=this.wallTarget,side=this.wallSide;
-      if(!this.wallLaunched){
-        this.vx=0;this.y=WALL_HEIGHT*ease(clamp(this.st/WALL_PUSH,0,1));
-        if(this.st>=WALL_PUSH){
-          // The climb is already complete: recheck from this instant rather
-          // than extrapolating the target through a second imaginary climb.
-          if(!v||!allFighters.includes(v)||!v.canBeHit()||!wallInterception(this,v,side,0,0)){
-            this.wallTarget=null;this.state='air';this.st=0;this.vy=-50;break;
-          }
-          this.wallTurnRig=this.rig?cloneRig(this.rig):null;this.wallTurnAt=this.st;
-          this.dir=-side;this.wallLaunched=true;this.vx=this.dir*WALL_SPEED;this.vy=WALL_LIFT;
-          Snd.whoosh();if(this.fx)this.fx.dash(this.x,this.gy-this.y,-side);
-        }
-      }else if(!this.wallLandAt){
-        this.vy-=2200*dt;this.y+=this.vy*dt;
-        this.x=clamp(this.x+this.vx*dt,this.minX,this.maxX);
-        this.buildRig(0);
-        if(!this.wallHit&&v&&allFighters.includes(v)&&v.hp>0&&v.rig&&v.canBeHit()&&!isRollDucking(v)&&this.y>8){
-          const n=v.rig.neck,near=Math.max(Math.hypot(this.rig.wN.x-n.x,this.rig.wN.y-n.y),
-            Math.hypot(this.rig.wF.x-n.x,this.rig.wF.y-n.y));
-          if((v.x-this.x)*this.dir>-15&&near<34&&v.receiveWallStrike(this)){
-            this.wallHit=true;this.vx*=.48;
-          }
-        }
-        if(this.y<=0){
-          const impact=-this.vy;this.y=0;this.vy=0;this.wallLandAt=this.st;this.vx*=.28;
-          this.onLand(impact);
-        }
-      }else{
-        this.vx*=Math.exp(-dt*10);
-        if(this.st-this.wallLandAt>=.22){this.state='idle';this.st=0;this.wallTarget=null;this.wallTurnRig=null;this.vx=0;this.comboT=9;}
-      }
-      break;}
      case 'standing_dropkick':{
       const v=this.rollTarget;
       if(!this.standingKickLaunched&&this.st>=STANDING_KICK_LAUNCH){
@@ -3682,7 +3503,7 @@ class Fighter{
       const pressure=allFighters.find(e=>e!==this&&e.hp>0&&!areAllies(this,e)&&
         Math.abs(e.gy-this.gy)<40&&e.y<45&&(e.x-this.x)*this.dir>0&&
         (e.x-this.x)*this.dir<205&&-e.vx*this.dir>25&&
-        !['ragdoll','getup','spawn','scissors_held'].includes(e.state));
+        !['ragdoll','getup','spawn'].includes(e.state));
       const target=pressure?-this.dir*clamp(Math.abs(pressure.vx)*.78,65,185):
         (this.guardMoves?this.dir*32*Math.sin(this.st*3.2+this.guardPhase):0);
       this.vx+=(target-this.vx)*Math.min(1,dt*(pressure?11:6));
@@ -3842,7 +3663,7 @@ class Fighter{
       break;}
     }
     if(this.state!=='ragdoll'){
-      if(this.state!=='wall_rebound')this.x+=this.vx*dt;
+      this.x+=this.vx*dt;
       const min=this.state==='choke'&&this.dir<0?this.minX+CHOKE_OFFSET:this.minX;
       const max=this.state==='choke'&&this.dir>0?this.maxX-CHOKE_OFFSET:this.maxX;
       this.x=clamp(this.x,min,max);
@@ -3854,7 +3675,7 @@ class Fighter{
       this.hoverY=0;
     }else if(this.state==='spawn'){
       this.hoverY=this.sp<3?0:HL_HOVER*ease(clamp(1-this.spT/.45,0,1));
-    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound'].includes(this.state)){
+    }else if(['stagger_fall','push_stagger','shove','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick'].includes(this.state)){
       this.hoverY=0;
     }else if(this.state==='getup'){
       const poseTime=this.st*GETUP_DUR/(this.fastGetup?FAST_GETUP_RECOVERY:GETUP_RECOVERY);
@@ -3998,15 +3819,6 @@ class Fighter{
       return P({H:lerp(80,67,lean),tl:lerp(-16,-55,lean)+step*4,hd:lerp(-14,-38,lean),px:lerp(-5,-14,lean),
         a1:68+step*8,e1:55,c1:0,a2:54-step*8,e2:62,c2:0,
         f1x:22+step*21,f1h:Math.max(0,step)*15,f2x:-22-step*18,f2h:Math.max(0,-step)*13,mo:.8,bg:0});}
-     case 'scissors_attack':{
-      if(this.st<.12)return mix(this.scissorsStartPose||D,sampleKF(SCISSORS_KF,this.st),ease(clamp(this.st/.12,0,1)));
-      return sampleKF(SCISSORS_KF,this.st);}
-     case 'wall_rebound':{
-      if(!this.wallLaunched)return mix(D,WALL_CLIMB_POSE,ease(clamp(this.st/WALL_PUSH,0,1)));
-      if(this.wallLandAt)return LAND;
-      const gap=this.wallTarget?(this.wallTarget.x-this.x)*this.dir:300;
-      const reach=this.wallHit?1:ease(clamp((175-gap)/75,0,1));
-      return mix(WALL_FLIGHT_POSE,WALL_STRIKE_POSE,reach);}
      case 'tactical_roll':{
       if(this.st<.12)return mix(this.rollStartPose||D,ROLL_TUCK,ease(clamp(this.st/.12,0,1)));
       if(this.st<.57)return ROLL_TUCK;
@@ -4148,13 +3960,8 @@ class Fighter{
       // original standing position left behind by the throw.
       this.x=clamp(this.rig.pel.x,this.minX,this.maxX);return;
     }
-    if(this.state==='scissors_held'&&this.scissorsBy?.scissorsBase){
-      this.rig=scissorsHeldRig(this.scissorsBy);
-      this.x=clamp(this.rig.pel.x,this.minX,this.maxX);
-      this.y=Math.max(0,this.gy-Math.max(this.rig.aN.y,this.rig.aF.y));return;
-    }
     const tp=this.targetPose();
-    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','scissors_attack','wall_rebound','hector_crawl','hector_remount','hector_phone'].includes(this.state);
+    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone'].includes(this.state);
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const hasBat=isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this);
@@ -4172,25 +3979,6 @@ class Fighter{
       }
     }
     if(this.state==='tactical_roll')rotateRollRig(R,this);
-    if(this.state==='scissors_attack'&&this.scissorsLatched&&!this.scissorsReleased&&this.scissorsBase){
-      const n=scissorsHeldRig(this).neck,dx=n.x-this.dir*52-R.pel.x,dy=n.y+12-R.pel.y;
-      for(const k of JN){R[k].x+=dx;R[k].y+=dy;}
-      // One leg passes in front and the other behind the same moving neck.
-      aimLegWorld(R,'N',n.x+this.dir*7,n.y+5);
-      aimLegWorld(R,'F',n.x-this.dir*7,n.y-5);
-    }
-    if(this.state==='scissors_attack'&&this.scissorsReleased&&this.scissorsFallRig&&this.st<SCISSORS_RELEASE+.16)
-      R=blendRig(this.scissorsFallRig,R,ease(clamp((this.st-SCISSORS_RELEASE)/.16,0,1)));
-    if(this.state==='wall_rebound'&&this.wallLaunched&&!this.wallLandAt){
-      if(this.wallTurnRig&&this.st-this.wallTurnAt<.1)
-        R=blendRig(this.wallTurnRig,R,ease(clamp((this.st-this.wallTurnAt)/.1,0,1)));
-      const v=this.wallTarget,gap=v?(v.x-this.x)*this.dir:300;
-      if(v?.rig&&!this.wallHit&&gap<175&&gap>-20){
-        const u=ease(clamp((175-gap)/75,0,1)),n=v.rig.neck;
-        aimArmWorld(R,'N',lerp(R.wN.x,n.x+this.dir*4,u),lerp(R.wN.y,n.y+3,u));
-        aimArmWorld(R,'F',lerp(R.wF.x,n.x-this.dir*4,u),lerp(R.wF.y,n.y-3,u));
-      }
-    }
     if(this.skin==='hector'&&['idle','run','wheel_dodge','wheel_bump','hector_phone'].includes(this.state))poseWheelchairArms(R,this);
     if(this.state==='hector_phone')poseHectorPhone(R,this,Game.special);
     if(this.state==='hector_crawl')poseHectorCrawlArms(R,this);
@@ -4243,8 +4031,7 @@ class AutoCombat{
     this.bridgeAlertSeen=new WeakMap();this.bridgeAlert=null;
     this.wanderAction='stand';this.wanderT=1.5;this.wanderDir=1;
     this.duckPlanTarget=null;this.duckPlanT=0;this.duckMaintain=false;this.duckIdeal=340;
-    this.chargeDuckDecided=false;this.chargeRollDecided=false;this.chargeScissorsDecided=false;this.chargeScissorsPlanned=false;this.rollCheck=2.5;
-    this.wallCheck=3;this.wallPlanTarget=null;this.wallPlanSide=0;
+    this.chargeDuckDecided=false;this.chargeRollDecided=false;this.rollCheck=2.5;
   }
   setMode(m){this.mode=m;this.modeT=0;}
   wander(dt,f,st){
@@ -4384,7 +4171,6 @@ class AutoCombat{
   }
   startCharge(dist){
     this.setMode('charge');this.chargeDuckDecided=false;this.chargeRollDecided=false;
-    this.chargeScissorsDecided=false;this.chargeScissorsPlanned=false;
     const r=Math.random();
     // Most charges aim for a useful takeoff; occasional imperfect timing
     // keeps exchanges varied without deliberately running into the opponent.
@@ -4395,13 +4181,13 @@ class AutoCombat{
   update(dt,f,o,all){
     const c=f.ctrl;
     c.mx=0;c.jump=false;c.punch=false;c.run=false;c.laser=false;c.hop=false;c.noFace=false;c.crouch=false;
-    this.attackWait-=dt;this.hopCD-=dt;this.farCD-=dt;this.laserCD-=dt;this.lampCheck-=dt;this.spaceCD-=dt;this.bridgeTackleCD-=dt;this.duckPlanT-=dt;this.rollCheck-=dt;this.wallCheck-=dt;this.modeT+=dt;
+    this.attackWait-=dt;this.hopCD-=dt;this.farCD-=dt;this.laserCD-=dt;this.lampCheck-=dt;this.spaceCD-=dt;this.bridgeTackleCD-=dt;this.duckPlanT-=dt;this.rollCheck-=dt;this.modeT+=dt;
     this.pendingShoveT=Math.max(0,this.pendingShoveT-dt);
     if(f.hp<=0){this.mode='engage';this.openingTarget=null;this.lampTarget=null;return;}
     const st=f.state;
     if(['ragdoll','getup','stagger_fall','push_stagger','spawn','hit','run_hit_stop'].includes(st)){
       this.mode='engage';this.reactT=-1;this.reactAttacker=null;this.openingTarget=null;this.lampTarget=null;
-      this.pendingShove=null;this.vaultTarget=null;this.avoidBody=null;this.downTarget=null;this.downDecided=false;this.wallPlanTarget=null;
+      this.pendingShove=null;this.vaultTarget=null;this.avoidBody=null;this.downTarget=null;this.downDecided=false;
       if(!['ragdoll','stagger_fall','push_stagger'].includes(st))f.faceOpp(o);
       return;
     }
@@ -4463,7 +4249,7 @@ class AutoCombat{
       this.duckPlanTarget=null;this.wander(dt,f,st);return;
     }
     const dx=o.x-f.x,dist=Math.abs(dx),toward=dx>=0?1:-1;
-    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick','scissors_attack','scissors_held','wall_rebound'].includes(st)){
+    if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick'].includes(st)){
       c.noFace=true;return;
     }
     // Navigate between floors before ordinary 1-D combat. A pursuer can use
@@ -4578,21 +4364,6 @@ class AutoCombat{
       else if(range>195&&safeToVault(body,.7)){c.mx=face;c.run=true;}
       return;
     }
-    if(this.mode==='wall_approach'){
-      const v=this.wallPlanTarget,side=this.wallPlanSide,wall=side<0?f.minX:f.maxX;
-      const distance=Math.abs(f.x-wall),approach=distance/(185*f.speedMul());
-      const danger=all.some(e=>e!==f&&e!==v&&!areAllies(f,e)&&e.hp>0&&
-        Math.abs(e.gy-f.gy)<40&&Math.abs(e.x-f.x)<130&&!['ragdoll','getup','spawn'].includes(e.state));
-      if(st!=='idle'||!v||v!==o||oppDown||danger||this.modeT>2.2||
-         (v.x-f.x)*(-side)<95||!wallInterception(f,v,side,approach)){
-        this.wallPlanTarget=null;this.setMode('engage');return;
-      }
-      c.noFace=true;f.dir=-side;
-      if(distance>12){c.mx=side;return;}
-      this.wallPlanTarget=null;this.setMode('engage');
-      if(f.startWallRebound(v,side))return;
-      return;
-    }
     if(this.mode==='duck'){
       if(st!=='idle'||oppDown||this.modeT>=this.spaceDuration){this.setMode('engage');return;}
       c.noFace=true;c.crouch=true;f.dir=toward;
@@ -4659,16 +4430,7 @@ class AutoCombat{
           this.setMode('engage');return;
         }
       }
-      if(!this.chargeScissorsDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=260){
-        this.chargeScissorsDecided=true;
-        this.chargeScissorsPlanned=f.skin!=='hector'&&o.skin!=='hector'&&f.scissorsCD<=0&&
-          Math.abs(f.gy-o.gy)<30&&o.y<8&&f.ambientRandom()<.42;
-      }
-      if(this.chargeScissorsPlanned&&st==='run'&&dist<=225){
-        this.chargeScissorsPlanned=false;
-        if(f.startNeckScissors(o)){this.setMode('engage');return;}
-      }
-      if(!this.chargeScissorsPlanned&&!this.chargeRollDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=200){
+      if(!this.chargeRollDecided&&st==='run'&&dist>=120&&dist<=300&&Math.abs(f.vx)>=200){
         this.chargeRollDecided=true;
         if(f.ambientRandom()<.62&&f.startTacticalRoll(o,true))return;
       }
@@ -4676,7 +4438,7 @@ class AutoCombat{
       // and fight rather than intentionally colliding at sprint speed.
       if(st==='run'&&dist<82){this.setMode('engage');return;}
       c.mx=toward;c.run=true;
-      if(st==='run'&&!this.chargeScissorsPlanned&&this.jumpDist>0&&dist<=this.jumpDist&&Math.abs(f.vx)>=RUN_SPD*(dist>260?.88:.5)){
+      if(st==='run'&&this.jumpDist>0&&dist<=this.jumpDist&&Math.abs(f.vx)>=RUN_SPD*(dist>260?.88:.5)){
         c.jump=true;this.setMode('engage');
       }
       return;
@@ -4721,18 +4483,6 @@ class AutoCombat{
       return;
     }
     this.downDecided=false;this.downTarget=null;
-    // A wall trick is deliberately infrequent and only planned when the enemy
-    // is on the open side and their projected path intersects the short leap.
-    if(this.wallCheck<=0&&f.wallCD<=0){
-      this.wallCheck=f.ambientBetween(5,9);
-      const side=f.x<Game.W/2?-1:1,wall=side<0?f.minX:f.maxX,room=Math.abs(f.x-wall);
-      const towardWall=(o.vx||0)*side;
-      if(f.skin!=='hector'&&room<=210&&(o.x-f.x)*(-side)>145&&
-         (towardWall>25||dist<270)&&wallInterception(f,o,side,room/(185*f.speedMul()))&&
-         f.ambientRandom()<.24){
-        this.wallPlanTarget=o;this.wallPlanSide=side;this.setMode('wall_approach');return;
-      }
-    }
     // A planted fighter may roll too, but a planned running charge is the
     // more common entry. Decisions are occasional, not re-rolled per frame.
     if(this.rollCheck<=0&&dist>=75&&dist<=160&&f.rollCD<=0){
@@ -5095,7 +4845,7 @@ function canSeeFighter(observer,other){
 }
 const Game={
   W:960,H:540,gy:468,S:1,cv:null,
-  shake:0,hs:0,ts:1,tsT:0,time:0,paused:false,
+  shake:0,shakeSources:[],hs:0,ts:1,tsT:0,time:0,paused:false,
   fighters:[],lamps:[],detachedLamps:0,
   droppedBats:[],ducks:[],cars:[],pendingCalls:[],special:null,camera:null,audience:null,
   autoSpawn:true,shiftCrouch:false,
@@ -5109,7 +4859,7 @@ const Game={
     this.ctx=this.cv.getContext('2d');
     this.ctx.imageSmoothingEnabled=false;
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
-    this.koCount=0;this.shake=0;this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
+    this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
     this.hectorSpecialEnabled=false;
     this.camera={x:this.W/2,y:270,targetY:270,zoom:1,vignette:0};this.audience=null;
     skinCursor=0;
@@ -5215,7 +4965,8 @@ const Game={
     // and the beam itself retain their deliberately pixelated layers.
     this.laserLayer=makeLayer(this.S);
     this.markLayer=makeLayer(bodyScale);
-    this.bloodLayer=makeLayer(bodyScale);this.bloodVersion=-1;
+    this.bloodLayer=makeLayer(bodyScale);this.puddleMaskLayer=makeLayer(bodyScale);
+    this.reflectionLayer=makeLayer(bodyScale);this.bloodVersion=-1;
     this.dc.width=Math.ceil(this.W*bodyScale);this.dc.height=Math.ceil(540*bodyScale);
     this.dctx=this.dc.getContext('2d');this.dctx.imageSmoothingEnabled=false;
     if(keep){this.dctx.setTransform(1,0,0,1,0,0);this.dctx.drawImage(old,0,0,this.dc.width,this.dc.height);}
@@ -5409,6 +5160,28 @@ const Game={
     this.spawnFighter(this.W*.32,1,.08);
     this.spawnFighter(this.W*.68,-1,.32);
   },
+  // Impulses keep their world position while they decay. Re-evaluating them
+  // against the actual camera (including cinematic zoom) prevents an old
+  // off-screen hit from following the camera to the other floor.
+  shakeAt(power,x,y){
+    if(!(power>0)||!Number.isFinite(x)||!Number.isFinite(y))return;
+    this.shakeSources.push({power,x,y});
+    if(this.shakeSources.length>64)this.shakeSources.shift();
+    this.updateShake(0);
+  },
+  updateShake(dt){
+    const c=this.camera||{x:this.W/2,y:VIEW_H/2,zoom:1};
+    const radius=480/Math.max(1,c.zoom||1),decay=Math.exp(-Math.max(0,dt)*9);
+    let strongest=0;
+    for(const source of this.shakeSources){
+      source.power*=decay;
+      const distance=Math.hypot(source.x-c.x,source.y-c.y);
+      const falloff=ease(clamp((radius-distance)/(radius*.65),0,1));
+      strongest=Math.max(strongest,source.power*falloff);
+    }
+    this.shakeSources=this.shakeSources.filter(source=>source.power>.3);
+    this.shake=strongest;
+  },
   updateCamera(dt){
     const c=this.camera;if(!c)return;
     const k=1-Math.exp(-dt*7);
@@ -5429,17 +5202,17 @@ const Game={
   },
   clearBodies(){
     if(this.special?.owner?.hp<=0)this.cancelHectorSpecial();
-    for(const f of this.fighters)if(f.hp<=0){f.clearLamp();f.breakScissors();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters)if(f.hp<=0){f.clearLamp();f.breakChoke();f.breakAssist();}
     this.fighters=this.fighters.filter(f=>f.hp>0);
     this.fx.gibs=[];this.droppedBats=[];this.goreKey=null;
   },
   clearAll(){
     this.cancelHectorSpecial();
-    for(const f of this.fighters){f.clearLamp();f.breakScissors();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters){f.clearLamp();f.breakChoke();f.breakAssist();}
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.cars=[];this.pendingCalls=[];
     this.fx.clearBlood();
     for(const key of ['sm','sp','gibs','laserSparks','fl','rg'])this.fx[key]=[];
-    this.goreKey=null;this.shake=0;this.hs=0;this.ts=1;this.tsT=0;
+    this.goreKey=null;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;
     this.respawnTimer=0;this.autoSpawn=false;this.shiftCrouch=false;
   },
   restoreMap(){
@@ -5504,7 +5277,7 @@ const Game={
   hitFX(att,vic,a,x,y){
     this.fx.impact(x,y,att.dir,a.pw);
     this.fx.blood(x,y,att.dir,Math.floor(5+a.pw*8),a.pw*.72);
-    this.shake=Math.max(this.shake,1+a.pw*3+(a.bat?1.5:0));
+    this.shakeAt(1+a.pw*3+(a.bat?1.5:0),x,y);
     this.hs=.035+a.pw*.045;
     if(a.bat)Snd.bat(.7+a.pw*.5);else Snd.hit(.6+a.pw*.6);
     if(a.pw>.6)Snd.splat(a.pw);
@@ -5513,7 +5286,7 @@ const Game={
     a=a||{};
     const delayed=!a.noStagger&&!a.preserveRagdoll&&!a.keepRag&&
       (a.launch||a.pw>=.4)&&v.canStagger(att)&&Math.random()<STAGGER_KO_CHANCE;
-    v.breakScissors();v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;
+    v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;
     if(isWeaponSkin(v.skin)&&!v.batLost){
       const R=v.rig;
       const bx=R&&R.bd?R.wN.x+R.bd.x*24:v.x+v.dir*26;
@@ -5542,7 +5315,8 @@ const Game={
     }
     this.ts=.32;this.tsT=.95;
     Snd.ko();Snd.splat(1.2);
-    this.shake=15;
+    const impact=v.rig?.pel||{x:v.x,y:v.gy-v.y-85};
+    this.shakeAt(15,impact.x,impact.y);
     this.respawnTimer=2.4;
   },
   findBestOpponent(f){
@@ -5567,7 +5341,7 @@ const Game={
     this.updateFamilyVehicles(worldReal);
     if(this.hs>0){this.hs-=worldReal;dt*=.05;}
     if(this.tsT>0){this.tsT-=worldReal;dt*=this.ts;if(this.tsT<=0)this.ts=1;}
-    this.shake*=Math.exp(-worldReal*9);
+    this.updateShake(worldReal);
     const alive=this.fighters.filter(f=>f.hp>0);
     const keyboardFighter=this.shiftCrouch?alive[0]:null;
     if(this.autoSpawn&&alive.length<2){
@@ -5585,8 +5359,8 @@ const Game={
     }
     for(const lamp of this.lamps)lamp.update(dt,this);
     // Owners/throwers update before the restrained fighter, independent of
-    // spawn order; the holder's hands or legs then follow the current neck.
-    const dependent=f=>['choked','counter_carried','scissors_held'].includes(f.state)||!!f.assistedBy;
+    // spawn order; the holder's hands then follow the current neck.
+    const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
     const order=[...this.fighters.filter(f=>!dependent(f)),...this.fighters.filter(dependent)];
     for(const f of order){
       const opp=f.hp>0?this.findBestOpponent(f):null;
@@ -5604,9 +5378,6 @@ const Game={
     }
     for(const f of this.fighters){
       if(f.state==='choke'&&f.chokeTarget&&f.chokeTarget.rig)f.buildRig(0);
-      if(f.state==='scissors_attack'&&f.scissorsLatched&&f.scissorsTarget?.scissorsBy===f){
-        f.scissorsTarget.buildRig(0);f.buildRig(0);
-      }
     }
     if(this.hectorSpecialEnabled&&!this.special){
       // Another Hector may be out of sight or unable to call; don't let him
@@ -5643,10 +5414,10 @@ const Game={
     }
     for(let i=0;i<alive.length;i++){
       const A=alive[i];
-      if(A.hp<=0||A.y>=60||['ragdoll','spawn','run','counter_carried','tactical_roll','scissors_attack','scissors_held','wall_rebound','hector_crawl','hector_remount'].includes(A.state))continue;
+      if(A.hp<=0||A.y>=60||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(A.state))continue;
       for(let j=i+1;j<alive.length;j++){
         const B=alive[j];
-        if(B.hp<=0||B.y>=60||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','scissors_attack','scissors_held','wall_rebound','hector_crawl','hector_remount'].includes(B.state))continue;
+        if(B.hp<=0||B.y>=60||Math.abs((A.gy-A.y)-(B.gy-B.y))>100||['ragdoll','spawn','run','counter_carried','tactical_roll','hector_crawl','hector_remount'].includes(B.state))continue;
         if(A.chokeTarget===B||B.chokeTarget===A||A.flankTarget===B||B.flankTarget===A||A.lampPullTarget===B||B.lampPullTarget===A||A.assistTarget===B||B.assistTarget===A)continue;
         const dx=B.x-A.x,m=54;
         if(Math.abs(dx)<m){
@@ -5664,6 +5435,7 @@ const Game={
     this.fx.update(dt);
     if(this.audience)this.audience.update(worldReal);
     if(!this.special)this.updateCamera(worldReal);
+    this.updateShake(0);
   },
   render(){
     const ctx=this.ctx,S=this.S,W=this.W,H=540;
@@ -5675,6 +5447,7 @@ const Game={
       drawCinematicBars(ctx,W,H,this.special);return;
     }
     ctx.save();
+    this.updateShake(0);
     const shakeX=this.shake>.3?Math.sin(this.time*61)*this.shake:0,shakeY=this.shake>.3?Math.sin(this.time*79+1)*this.shake:0;
     ctx.translate(shakeX,shakeY);
     const camera=this.camera;
@@ -5694,9 +5467,17 @@ const Game={
     const blood=this.fx.bloodField;
     if(this.bloodVersion!==blood.version){
       clearPixelLayer(this.bloodLayer);blood.drawBase(this.bloodLayer.ctx);
+      clearPixelLayer(this.puddleMaskLayer);blood.drawReflectionMask(this.puddleMaskLayer.ctx,this.puddleMaskLayer.scale);
+      if(!blood.hasPuddles())clearPixelLayer(this.reflectionLayer);
       this.bloodVersion=blood.version;
     }
     ctx.drawImage(this.bloodLayer.canvas,0,0,W,H);
+    const floorVisible=!camera||camera.y+H/(2*camera.zoom)>=blood.ground-3;
+    if(floorVisible&&blood.hasPuddles()){
+      clearPixelLayer(this.reflectionLayer);
+      blood.drawReflections(this.reflectionLayer.ctx,this.fighters,this.time,this.puddleMaskLayer.canvas,drawReflectedFighter);
+      ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.reflectionLayer.canvas,0,0,W,H);ctx.restore();
+    }
     // fading laser scorch marks on the floor / walls
     if(this.fx.marks.length){
       clearPixelLayer(this.markLayer);
@@ -5741,7 +5522,7 @@ const Game={
       ctx.drawImage(this.goreLayer.canvas,0,viewY,W,H);
     }else this.goreKey=null;
 
-    const dependent=f=>['choked','counter_carried','scissors_held'].includes(f.state)||!!f.assistedBy;
+    const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
     const baseOrder=[...this.fighters.filter(f=>f.hp<=0),
       ...this.fighters.filter(f=>f.hp>0&&!dependent(f)),
       ...this.fighters.filter(f=>f.hp>0&&dependent(f))];
@@ -5800,9 +5581,6 @@ const Game={
       }else if(f.state==='counter_carried'&&f.chokeTarget&&f.chokeTarget.rig){
         const thrower=f.chokeTarget;
         paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,thrower),false);
-      }else if(f.state==='scissors_held'&&f.scissorsBy?.rig){
-        const holder=f.scissorsBy;
-        paintLayer(this.frontLayer,q=>drawPixelLeg(q,holder.rig,holder,false,SK_[holder.skin]||SK_.jane),false);
       }
       ctx.restore();
     }
