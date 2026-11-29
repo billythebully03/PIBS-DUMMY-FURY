@@ -120,6 +120,19 @@ function BehaviorButton({ character, behavior, onChange }: { character: string; 
     setShow(true);
   }
   useEffect(() => () => { window.clearTimeout(hold.current); window.clearTimeout(hide.current); }, []);
+  useEffect(() => {
+    if (!show || pointer.current !== "touch") return;
+    // Do not swallow the tap: close immediately in the capture phase, then
+    // let the same gesture operate whichever control the player tapped.
+    const dismiss = (event: PointerEvent) => {
+      if (ref.current?.contains(event.target as Node)) return;
+      window.clearTimeout(hide.current);
+      window.clearTimeout(hold.current);
+      setShow(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [show]);
   return <>
     <button ref={ref} type="button" className="behaviorButton" data-fallback={info.label.slice(0, 1)} aria-label={`Поведение ${character}: ${info.label}. Изменить`}
       aria-describedby={show ? id : undefined}
@@ -129,7 +142,7 @@ function BehaviorButton({ character, behavior, onChange }: { character: string; 
         pointer.current = e.pointerType; longPress.current = false; window.clearTimeout(hide.current);
         if (e.pointerType === "touch") hold.current = window.setTimeout(() => { longPress.current = true; openTip(); }, 450);
       }}
-      onPointerUp={() => { window.clearTimeout(hold.current); if (longPress.current) hide.current = window.setTimeout(() => setShow(false), 2200); }}
+      onPointerUp={() => { window.clearTimeout(hold.current); if (longPress.current) hide.current = window.setTimeout(() => setShow(false), 3200); }}
       onPointerCancel={() => { window.clearTimeout(hold.current); setShow(false); }}
       onFocus={() => { if (pointer.current !== "touch") openTip(); }}
       onBlur={() => { if (pointer.current !== "touch") setShow(false); }}
