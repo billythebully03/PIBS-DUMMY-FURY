@@ -36,13 +36,13 @@ export const ENTITY_LIST: { key: PropKind; label: string; color: string; categor
   { key: "plant", label: "Куст", color: "#76A86B", category: "furniture" },
   { key: "radio", label: "Магнитофон", color: "#B8B4AA", category: "other" },
   { key: "microphone", label: "Микрофон", color: "#AEB9B7", category: "other" },
-  { key: "dynamite", label: "Динамит", color: "#D45742", category: "other" },
   { key: "vase", label: "Ваза", color: "#CF9093", category: "other" },
   { key: "lamp", label: "Лампа", color: "#E9C58F", category: "other" },
   { key: "pan", label: "Сковородка", color: "#B6B5B1", category: "other" },
   { key: "bat", label: "Бита", color: "#C59162", category: "other" },
   { key: "guitar", label: "Гитара", color: "#D35E58", category: "other" },
-  { key: "extinguisher", label: "Огнетушитель", color: "#D85B50", category: "other" },
+  { key: "knife", label: "Нож", color: "#B9C0BA", category: "other" },
+  { key: "pistol", label: "Пистолет", color: "#626A6A", category: "other" },
 ];
 const ENTITY_SECTIONS = [
   {key: "all", label: "Все"}, {key: "furniture", label: "Мебель"}, {key: "other", label: "Прочее"},
