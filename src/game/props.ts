@@ -20,7 +20,6 @@ export function canCarry(f,p){
 }
 // Shared by the chair orientation and the speaker/listener AI.
 export const MICROPHONE_RADIUS = 420;
-const IMAGE_KINDS = ['table','chair','radio','microphone','vase'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
 export const RADIO_PICKUP_GRAB_AT = .4, RADIO_PICKUP_LIFT_DURATION = 1.2;
@@ -31,14 +30,6 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const rotate = (x, y, a) => ({x:x*Math.cos(a)-y*Math.sin(a), y:x*Math.sin(a)+y*Math.cos(a)});
 let nextId = 1;
-const sprites = Object.create(null);
-function sprite(kind) {
-  if (!sprites[kind] && typeof Image !== 'undefined') {
-    const img = sprites[kind] = new Image();
-    img.src = `/scene/props/${kind}.png`;
-  }
-  return sprites[kind];
-}
 function board(x, y, w, h, shade=0, angle=0) { return {x,y,w,h,shade,angle}; }
 function makeParts(kind,w,h) {
   if (kind==='table') return [
@@ -55,7 +46,7 @@ function makeParts(kind,w,h) {
   if(kind==='bath')return [board(0,h*.08,w*.88,h*.74),board(0,-h*.27,w*.96,h*.15)];
   if(kind==='microphone')return [board(0,h*.47,w*.82,h*.06),board(0,0,w*.1,h*.91),board(0,-h*.46,w*.48,h*.08)];
   if(kind==='plant')return [board(0,h*.24,w*.5,h*.46),board(0,-h*.18,w*.7,h*.44)];
-  if(kind==='lamp')return [board(0,h*.44,w*.58,h*.12),board(0,0,w*.25,h*.85),board(0,-h*.28,w*.65,h*.35)];
+  if(kind==='lamp')return [board(0,h*.40,w*.62,h*.16),board(0,h*.02,w*.6,h*.56),board(0,-h*.36,w*.42,h*.16)];
   if(kind==='vase')return [board(0,h*.12,w*.68,h*.72),board(0,-h*.32,w*.38,h*.3)];
   return [board(0,0,w*.94,h*.9,0)];
 }
@@ -156,47 +147,26 @@ export function removeProp(game,p){
   return true;
 }
 
-function vaseSprite(p,image){
-  if(p.vaseCanvas&&p.vaseImage===image)return p.vaseCanvas;
-  const canvas=document.createElement('canvas');
-  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
-  const q=canvas.getContext('2d');if(!q)return image;
-  q.imageSmoothingEnabled=false;q.drawImage(image,0,0);
-  // Multiply retains all of the hand-painted shading and highlights. Mask
-  // again afterwards so no coloured rectangle appears around the silhouette.
-  q.globalCompositeOperation='multiply';
-  q.fillStyle=`hsl(${p.vaseHue??180} ${p.vaseSaturation??50}% ${p.vaseLightness??82}%)`;
-  q.fillRect(0,0,canvas.width,canvas.height);
-  q.globalCompositeOperation='destination-in';q.drawImage(image,0,0);
-  q.globalCompositeOperation='source-over';p.vaseImage=image;p.vaseCanvas=canvas;return canvas;
-}
-function paintFallback(g,p) {
-  const colors=p.kind==='radio'?['#252936','#8a887f','#c5b9a6']:['#342018','#8a542c','#bb8751'];
-  for(const b of p.parts){
-    g.save();g.translate(b.x,b.y);g.rotate(b.angle||0);
-    g.fillStyle=colors[0];g.fillRect(-b.w/2,-b.h/2,b.w,b.h);
-    g.fillStyle=colors[1];g.fillRect(-b.w/2+2,-b.h/2+2,Math.max(0,b.w-4),Math.max(0,b.h-4));
-    g.fillStyle=colors[2];g.fillRect(-b.w/2+3,-b.h/2+3,Math.max(0,b.w-6),2);g.restore();
-  }
+// A fragment shows the cut-out rectangle of the very same painting, so the
+// debris keeps the plank grain, leg shading or seat edge it was broken from.
+function drawFragment(g,p,kind){
+  const c=p.clip,fullW=p.w/c.w,fullH=p.h/c.h;
+  g.save();g.beginPath();g.rect(-p.w/2,-p.h/2,p.w,p.h);g.clip();
+  g.translate(fullW*(.5-c.x-c.w/2),fullH*(.5-c.y-c.h/2));
+  drawProceduralProp(g,{...p,kind,w:fullW,h:fullH});
+  g.restore();
 }
 export function drawProp(g,p) {
   if(!p||p.broken)return;
   g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.scale(p.facing||1,1);g.imageSmoothingEnabled=false;
   const kind=p.kind==='fragment'?p.sourceKind:p.kind;
-  const image=IMAGE_KINDS.includes(kind)?sprite(kind):null;
   if(p.kind==='fragment'&&kind==='vase'){
     // Individually sized, irregular ceramic chips instead of pre-cut boards.
     g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
     g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
     g.fillStyle=p.shardHighlight||'#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
-  }else if(['bat','guitar','pistol'].includes(p.kind))drawWeaponProp(g,p);
-  else if(image?.complete&&image.naturalWidth){
-    if(p.kind==='fragment'){
-      const c=p.clip;
-      g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
-    }else g.drawImage(kind==='vase'?vaseSprite(p,image):image,-p.w/2,-p.h/2,p.w,p.h);
-  }else if(kind==='microphone'||kind==='vase')drawProceduralProp(g,p);
-  else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
+  }else if(p.kind==='fragment')drawFragment(g,p,kind);
+  else if(['bat','guitar','pistol'].includes(p.kind))drawWeaponProp(g,p);
   else drawProceduralProp(g,p);
   if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
   g.restore();
@@ -218,7 +188,7 @@ export function drawPropPreview(canvas,kind) {
   const p=makeProp(kind,0,0,0,()=>.5),scale=Math.min((canvas.width-12)/p.w,(canvas.height-12)/p.h);
   const paint=()=>{g.clearRect(0,0,canvas.width,canvas.height);g.save();g.imageSmoothingEnabled=false;
     g.translate(canvas.width/2,canvas.height/2);g.scale(scale,scale);drawProp(g,p);drawPropFront(g,p);g.restore();};
-  paint();const image=IMAGE_KINDS.includes(kind)?sprite(kind):null;if(image&&!image.complete)image.addEventListener?.('load',paint,{once:true});
+  paint();
 }
 
 function configureBoundaries(game,world) {

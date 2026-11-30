@@ -26,7 +26,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.deepEqual(CHARACTER_LIST.filter(c => c.season === 'original').map(c => c.key), ['homelander', 'tubtrooper', 'negan', 'jane', 'chester']);
   const html = renderToStaticMarkup(createElement(SpawnMenu, { onPick() {}, onPickProp() {}, onOpenChange() {}, onAction() {}, renderBust() {} }));
   assert.match(html, /aria-label="Открыть меню"/); assert.match(html, /aria-label="Закрыть меню"/);
-  assert.match(html, /aria-expanded="false"/); assert.match(html, /\/icons\/menu\.png/);
+  assert.match(html, /aria-expanded="false"/); assert.match(html, /\/icons\/menu\.svg/);
   assert.match(html, /class="menuDrawer"[^>]*aria-hidden="true"[^>]*inert=""/);
   const sections = html.match(/<section class="characterSection"[\s\S]*?<\/section>/g) || [];
   assert.equal(sections.length, 6, 'three character sections and three item sections');
@@ -53,7 +53,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   }
   assert.doesNotMatch(html, /categoryFilter|characterFilters/);
   for (const [label, icon] of [['Персонажи', 'chars'], ['Предметы', 'entities'], ['Настройки', 'settings']]) {
-    assert.ok(html.includes(`aria-label="${label}"`)); assert.ok(html.includes(`/icons/${icon}.png`));
+    assert.ok(html.includes(`aria-label="${label}"`)); assert.ok(html.includes(`/icons/${icon}.svg`));
   }
   const tabs = html.match(/<button[^>]*role="tab"[^>]*>[\s\S]*?<\/button>/g) || [];
   assert.equal(tabs.length, 3);
@@ -71,7 +71,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.match(html, /id="panel-entities"[^>]*hidden=""/);
   assert.match(html, /id="panel-settings"[^>]*hidden=""[^>]*><\/div>/);
   const social = html.match(/<div class="socialIcons"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
-  for (const icon of ['chanel', 'bug', 'coffee']) assert.ok(social.includes(`/icons/${icon}.png`));
+  for (const icon of ['chanel', 'bug', 'coffee']) assert.ok(social.includes(`/icons/${icon}.svg`));
   assert.match(social, /<a[^>]*href="http:\/\/t\.me\/pibs\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*aria-label="Telegram"/);
   assert.equal((social.match(/aria-disabled="true"/g)||[]).length,2,'bug and coffee are inactive placeholders');
   assert.equal((social.match(/<a\s/g)||[]).length,1,'only Telegram opens a link');
@@ -88,8 +88,8 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   for (const obsolete of ['topBar', 'rosterHud', 'cameraControls', 'statTxt', 'drawSpeech', 'updateSpeech']) {
     assert.ok(!app.includes(obsolete) && !engine.includes(obsolete), `${obsolete} should be removed`);
   }
-  for (const icon of ['close', 'chars', 'entities', 'settings']) assert.ok(menu.includes(`/icons/${icon}.png`));
-  for (const icon of ['pause', 'play', 'sound']) assert.ok(app.includes(`/icons/${icon}.png`));
+  for (const icon of ['close', 'chars', 'entities', 'settings']) assert.ok(menu.includes(`/icons/${icon}.svg`));
+  for (const icon of ['pause', 'play', 'sound']) assert.ok(app.includes(`/icons/${icon}.svg`));
   assert.match(app, /aria-label=\{soundEnabled \? "Выключить звук" : "Включить звук"\}/);
   assert.match(css, /\.soundToggle\[aria-pressed="false"\]\s*\{[^}]*opacity:\s*\.38/s);
   assert.match(css, /\.socialIcon:hover img[^}]*opacity:\s*1/s);
@@ -130,7 +130,19 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   assert.match(engine, /layer\(q=>drawFighterBody\(q,f\)\)/);
   assert.match(engine, /drawFighterHead\(g,f\)/);
   assert.match(engine, /layer\(q=>drawFighterFrontArm\(q,f\)\)/);
-  for (const icon of ['menu', 'close', 'chars', 'entities', 'settings', 'pause', 'play', 'sound', 'original', 'breaking-good', 'chanel', 'bug', 'coffee']) {
+  // Interface glyphs are our own white pixel icons built from the matrices in
+  // tools/icons/pixel-icons.mjs; the committed SVG files must match that source.
+  const { ICONS } = await import('../tools/icons/pixel-icons.mjs');
+  const { toSvg } = await import('../tools/icons/build.mjs');
+  assert.deepEqual(Object.keys(ICONS).sort(), ['bug', 'chanel', 'chars', 'close', 'coffee', 'entities', 'menu', 'pause', 'play', 'settings', 'sound']);
+  for (const [name, icon] of Object.entries(ICONS)) {
+    const svg = await readFile(new URL(`../public/icons/${name}.svg`, import.meta.url), 'utf8');
+    assert.equal(svg, toSvg(icon, name), `${name}.svg is generated from its matrix (run npm run icons)`);
+    assert.match(svg, /viewBox="0 0 24 24" shape-rendering="crispEdges"/);
+    assert.match(svg, /fill="#fff"/, `${name} is a white icon`);
+    assert.equal((svg.match(/<path/g) || []).length, 1, `${name} is a single path`);
+  }
+  for (const icon of ['original', 'breaking-good']) {
     const png = await readFile(new URL(`../public/icons/${icon}.png`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${icon} is a real local PNG`);
   }

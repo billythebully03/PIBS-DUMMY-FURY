@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { LedSign, SIGN_TEXT, SIGN_DOTS } from '../src/game/sign.ts';
 
 // Exercise the actual game engine without requiring a browser or exposing its
 // internal classes in the production bundle. Canvas methods are instrumented so
@@ -60,12 +61,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -1354,7 +1355,18 @@ test('the lamp shade and rope render on a dedicated pixel-resolution layer', () 
   Game.render();
   assert.ok(Game.lampLayer.ctx.stats.fillRect - before >= Game.lamps.length * 10, 'the shade has stepped pixel detail');
   assert.ok(Game.lampLayer.ctx.stats.colors.has('#ffe0a0'));
-  assert.ok(Game.lampLayer.ctx.stats.stroke >= Game.lamps.length, 'the suspension rope is rendered on the same layer');
+  // The rope is split at the bridge: the ceiling run is on a layer behind the
+  // platform, the lower run shares the shade's layer.
+  assert.equal(Game.ropeLayer.scale, .5);
+  assert.ok(Game.ropeLayer.ctx.stats.stroke >= Game.lamps.length, 'the upper rope run is painted behind the bridge');
+  assert.ok(Game.lampLayer.ctx.stats.stroke >= Game.lamps.length, 'the lower rope run is painted in front of the bridge');
+  const painted = [], original = Game.ctx.drawImage;
+  try {
+    Game.ctx.drawImage = (...args) => { painted.push(args[0]); return original(...args); }; Game.render();
+    const order = c => painted.indexOf(c);
+    assert.ok(order(Game.bg.back) < order(Game.ropeLayer.canvas) && order(Game.ropeLayer.canvas) < order(Game.upperBG), 'ropes are composited between the wall and the bridge');
+    assert.ok(order(Game.upperBG) < order(Game.lampLayer.canvas), 'shades and lower ropes stay in front of the bridge');
+  } finally { Game.ctx.drawImage = original; }
   assert.equal(Game.detachLamp(Game.lamps[0]), false);
   Game.render();
   assert.ok(Game.lampLayer.ctx.stats.colors.has('#ffe0a0'), 'the fixture stays lit and attached');
@@ -2110,8 +2122,10 @@ test('the crowd cheers only a final KO and settles afterwards', () => {
   tick(.2);
   assert.equal(crowd.cheerCount, 0, 'a recoverable knockdown does not make the crowd cheer');
   Game.ko(b, a, { preserveRagdoll: true, pw: .7 });
-  assert.equal(crowd.cheerCount, 1); assert.ok(crowd.cheerLeft > 2);
-  tick(3);
+  assert.equal(crowd.cheerCount, 1); assert.ok(crowd.cheerLeft > 3, 'the celebration lasts longer than three seconds');
+  tick(3.2);
+  assert.ok(crowd.cheerLeft > 0, 'the crowd is still celebrating after three seconds');
+  tick(1);
   assert.equal(crowd.cheerLeft, 0);
   const c = fighter(700, -1, 'saul'); disableAI(c);
   Game.ko(c, a, { noStagger: true, pw: .7 });
@@ -4504,7 +4518,7 @@ test('both floors share one uninterrupted wall, sign glow and phase-aligned fenc
   const bg = makeBG(960, 540, 468, 1.5);
   assert.equal(bg.back.height, (540 - WORLD_TOP) * .5);
   assert.equal(bg.front.height, 540 * .5, 'the lower railing and floor are separate foreground');
-  assert.ok(bg.back.getContext('2d').stats.texts.some(t => t.text === 'DUMMY FURY'));
+  assert.ok(!bg.back.getContext('2d').stats.texts.some(t => t.text === 'DUMMY FURY'), 'the title is a live LED sign, not baked text');
   const lines = (top, bottom) => {
     const segments = []; let from;
     const ctx = {beginPath() {}, stroke() {}, moveTo(x,y) { from = [x,y]; }, lineTo(x,y) { segments.push([from, [x,y]]); }};
@@ -7079,7 +7093,7 @@ test('sound and pause reconcile out-of-order Web Audio operations and silence sc
   }finally{Snd.master=oldMaster;h.close();}
 });
 
-test('vases use continuous pastel hues, a cached textured sprite and matching ceramic shards', () => {
+test('vases use continuous pastel hues, code-painted ceramic and matching shards', () => {
   Game.init({sandbox:true,social:true});const hues=[];
   for(let i=0;i<40;i++){
     const p=Game.spawnPropAt(480,Game.gy-20,'vase');assert.ok(p);hues.push(p.vaseHue);
@@ -7089,17 +7103,78 @@ test('vases use continuous pastel hues, a cached textured sprite and matching ce
   assert.equal(new Set(hues).size,hues.length,'colors are not chosen from a fixed short palette');
   assert.ok(Math.min(...hues)<50&&Math.max(...hues)>300,'the full hue circle is available');
   const vase=Game.spawnPropAt(480,Game.gy-20,'vase'),g=makeCanvas().getContext('2d');
-  drawProp(g,vase);const image=createdImages.find(i=>i.src==='/scene/props/vase.png');assert.ok(image);
-  const saved={complete:image.complete,width:image.naturalWidth,height:image.naturalHeight};
-  try{
-    image.complete=true;image.naturalWidth=96;image.naturalHeight=144;drawProp(g,vase);
-    const tinted=vase.vaseCanvas;assert.ok(tinted);assert.deepEqual([tinted.width,tinted.height],[96,144]);
-    const stats=tinted.getContext('2d').stats;assert.ok(stats.composites.has('multiply')&&stats.composites.has('destination-in'));
-    assert.ok([...stats.colors].some(c=>c===`hsl(${vase.vaseHue} ${vase.vaseSaturation}% ${vase.vaseLightness}%)`));
-    drawProp(g,vase);assert.equal(vase.vaseCanvas,tinted,'the recoloring is cached for the life of the vase');
-  }finally{image.complete=saved.complete;image.naturalWidth=saved.width;image.naturalHeight=saved.height;}
+  drawProp(g,vase);
+  assert.ok(!createdImages.some(i=>String(i.src).includes('/scene/props/')),'no prop sprite is ever requested');
+  assert.ok(g.stats.fillRect>40,'the vase is painted from code');
+  assert.ok([...g.stats.colors].some(c=>typeof c==='string'&&c.startsWith(`hsl(${vase.vaseHue} ${vase.vaseSaturation}%`)),'the painting follows the vase hue');
   assert.ok(breakProp(Game,vase,450));assert.ok(Game.propDebris.length>=7);
   assert.ok(Game.propDebris.every(p=>p.shardColor.startsWith(`hsl(${vase.vaseHue} ${vase.vaseSaturation}%`)));
+  const shards=makeCanvas().getContext('2d');for(const d of Game.propDebris)drawProp(shards,d);
+  assert.ok(shards.stats.fill>=Game.propDebris.length,'every shard is painted as a ceramic chip');
+});
+
+test('every spawnable prop is painted from code, never loaded from a sprite file', () => {
+  Game.init({sandbox:true,social:true});
+  const before = createdImages.length;
+  for (const kind of ['table','chair','radio','microphone','vase','lamp','bat','guitar','pistol','plant','bath']) {
+    const p = Game.spawnPropAt(400, Game.gy - 30, kind); assert.ok(p, kind);
+    const g = makeCanvas().getContext('2d'); drawProp(g, p);
+    assert.ok(g.stats.fillRect + g.stats.fill + g.stats.drawImage > 0, `${kind} is painted`);
+    assert.ok(removeProp(Game, p), kind);
+  }
+  Game.render();
+  assert.ok(!createdImages.slice(before).some(i => String(i.src).includes('/scene/props/')), 'no /scene/props image is requested');
+});
+
+test('the LED sign flickers, drops letters and recovers without touching combat randomness', () => {
+  assert.equal(SIGN_TEXT, 'DUMMY FURY');
+  const calls = [], random = Math.random; Math.random = (...a) => { calls.push(a); return random(...a); };
+  try {
+    const sign = new LedSign(960, 777);
+    const glyphs = sign.levels().filter(l => l !== null);
+    assert.equal(glyphs.length, 9, 'two words of nine letters');
+    assert.ok(glyphs.every(l => l > .9), 'letters start lit');
+    const faulty = sign.letters.findIndex(l => l && l.faulty);
+    assert.ok(faulty >= 0);
+    const episodes = sign.letters.map(() => 0), runs = sign.letters.map(() => 0);
+    let minLevel = 1, maxLevel = 0;
+    for (let t = 0; t < 60 * 300; t++) {
+      sign.update(1 / 60);
+      sign.levels().forEach((level, i) => {
+        if (level === null) return;
+        minLevel = Math.min(minLevel, level); maxLevel = Math.max(maxLevel, level);
+        if (level < .35) { runs[i]++; if (runs[i] === 25) episodes[i]++; } else runs[i] = 0;
+      });
+    }
+    assert.ok(minLevel < .1 && maxLevel > .95, 'letters both drop out and burn bright');
+    const healthy = episodes.filter((_, i) => i !== faulty && sign.letters[i]);
+    assert.ok(healthy.every(n => n >= 3 && n <= 30),
+      `every letter goes dark for at least half a second, several times in five minutes: ${episodes}`);
+    assert.ok(episodes[faulty] > Math.max(...healthy), `the weak letter fails most often: ${episodes}`);
+    assert.equal(calls.length, 0, 'the sign keeps its own random stream');
+    const g = makeCanvas().getContext('2d'); sign.draw(g, 10, 20);
+    assert.ok(g.stats.fillRect >= SIGN_DOTS, `every lit cell of the dot matrix is painted: ${g.stats.fillRect}/${SIGN_DOTS}`);
+    assert.ok([...g.stats.colors].every(c => typeof c !== 'string' || /^rgb\(/.test(c)), 'dot colours come from the yellow ramp');
+  } finally { Math.random = random; }
+  // In the game the sign is a live layer painted right after the wall.
+  const painted = [], original = Game.ctx.drawImage;
+  try {
+    Game.ctx.drawImage = (...args) => { painted.push(args[0]); return original(...args); }; Game.render();
+    assert.ok(painted.includes(Game.signLayer.canvas), 'the sign layer is composited');
+    assert.ok(painted.indexOf(Game.bg.back) < painted.indexOf(Game.signLayer.canvas) && painted.indexOf(Game.signLayer.canvas) < painted.indexOf(Game.upperBG));
+    assert.ok(Game.signLayer.ctx.stats.fillRect >= SIGN_DOTS * .5);
+  } finally { Game.ctx.drawImage = original; }
+});
+
+test('the bridge lantern is a fixed hall fixture on the right: baked, lit and never a prop', () => {
+  const pos = bridgeLanternPos(Game.W);
+  assert.ok(pos.x > Game.W * .6, 'the lantern hangs over the right end of the bridge');
+  assert.ok(Game.upperBG.getContext('2d').stats.fillRect > 40, 'the lantern body is baked into the bridge background');
+  Game.init({sandbox:true,social:true});
+  assert.ok(!Game.props.some(p => p.kind === 'lamp'), 'the fixture is not a spawnable prop');
+  const before = Game.lampLayer.ctx.stats.fillRect;
+  Game.camera.targetY = Game.camera.y = BRIDGE_Y + 270; Game.render();
+  assert.ok(Game.lampLayer.ctx.stats.fillRect - before > 10, 'the live flame and glow are painted on the lamp layer');
 });
 
 test('hit blood jets scatter independently forwards and backwards and land on the correct floor', () => {

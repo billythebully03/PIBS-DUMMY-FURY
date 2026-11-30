@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Dummy Fury — значки интерфейса</title>
+<style>
+  body { margin: 0; padding: 24px; background: #15141a; color: #eee8e4; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 20px; color: #aaa5ab; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .card { margin: 0; padding: 14px; background: #1d1c23; border: 1px solid #2a2832; }
+  .sizes { display: flex; align-items: center; gap: 18px; min-height: 96px; }
+  svg { display: block; }
+  .toggle svg { width: 30px; height: 30px; }
+  .tab svg { width: 24px; height: 24px; }
+  .big svg { width: 96px; height: 96px; }
+  figcaption { display: flex; justify-content: space-between; margin-top: 10px; }
+  small { color: #aaa5ab; }
+  .light { margin-top: 22px; padding: 14px; background: #f4f1ee; color: #222; display: flex; gap: 22px; align-items: center; }
+  .light svg { width: 24px; height: 24px; }
+  .light svg path { fill: #15141a; }
+  .light small { color: #666; margin-right: 8px; }
+</style></head>
+<body>
+<h1>Значки интерфейса — 24×24, сборка из tools/icons/pixel-icons.mjs</h1>
+<p>Размеры как в игре: кнопки 30 px (меню/крестик/пауза/звук), вкладки 24 px, ссылки 22 px; справа — увеличенная копия.</p>
+<div class="grid">
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Меню</title>
+  <path fill="#fff" d="M3 4h18v1h-18zM3 5h18v1h-18zM3 6h18v1h-18zM3 10h18v1h-18zM3 11h18v1h-18zM3 12h18v1h-18zM3 16h18v1h-18zM3 17h18v1h-18zM3 18h18v1h-18z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Меню</title>
+  <path fill="#fff" d="M3 4h18v1h-18zM3 5h18v1h-18zM3 6h18v1h-18zM3 10h18v1h-18zM3 11h18v1h-18zM3 12h18v1h-18zM3 16h18v1h-18zM3 17h18v1h-18zM3 18h18v1h-18z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Меню</title>
+  <path fill="#fff" d="M3 4h18v1h-18zM3 5h18v1h-18zM3 6h18v1h-18zM3 10h18v1h-18zM3 11h18v1h-18zM3 12h18v1h-18zM3 16h18v1h-18zM3 17h18v1h-18zM3 18h18v1h-18z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>menu</b><small>Меню</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Закрыть</title>
+  <path fill="#fff" d="M1 2h3v1h-3zM20 2h3v1h-3zM2 3h3v1h-3zM19 3h3v1h-3zM3 4h3v1h-3zM18 4h3v1h-3zM4 5h3v1h-3zM17 5h3v1h-3zM5 6h3v1h-3zM16 6h3v1h-3zM6 7h3v1h-3zM15 7h3v1h-3zM7 8h3v1h-3zM14 8h3v1h-3zM8 9h3v1h-3zM13 9h3v1h-3zM9 10h6v1h-6zM10 11h4v1h-4zM10 12h4v1h-4zM9 13h6v1h-6zM8 14h3v1h-3zM13 14h3v1h-3zM7 15h3v1h-3zM14 15h3v1h-3zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM2 20h3v1h-3zM19 20h3v1h-3zM1 21h3v1h-3zM20 21h3v1h-3z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Закрыть</title>
+  <path fill="#fff" d="M1 2h3v1h-3zM20 2h3v1h-3zM2 3h3v1h-3zM19 3h3v1h-3zM3 4h3v1h-3zM18 4h3v1h-3zM4 5h3v1h-3zM17 5h3v1h-3zM5 6h3v1h-3zM16 6h3v1h-3zM6 7h3v1h-3zM15 7h3v1h-3zM7 8h3v1h-3zM14 8h3v1h-3zM8 9h3v1h-3zM13 9h3v1h-3zM9 10h6v1h-6zM10 11h4v1h-4zM10 12h4v1h-4zM9 13h6v1h-6zM8 14h3v1h-3zM13 14h3v1h-3zM7 15h3v1h-3zM14 15h3v1h-3zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM2 20h3v1h-3zM19 20h3v1h-3zM1 21h3v1h-3zM20 21h3v1h-3z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Закрыть</title>
+  <path fill="#fff" d="M1 2h3v1h-3zM20 2h3v1h-3zM2 3h3v1h-3zM19 3h3v1h-3zM3 4h3v1h-3zM18 4h3v1h-3zM4 5h3v1h-3zM17 5h3v1h-3zM5 6h3v1h-3zM16 6h3v1h-3zM6 7h3v1h-3zM15 7h3v1h-3zM7 8h3v1h-3zM14 8h3v1h-3zM8 9h3v1h-3zM13 9h3v1h-3zM9 10h6v1h-6zM10 11h4v1h-4zM10 12h4v1h-4zM9 13h6v1h-6zM8 14h3v1h-3zM13 14h3v1h-3zM7 15h3v1h-3zM14 15h3v1h-3zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM2 20h3v1h-3zM19 20h3v1h-3zM1 21h3v1h-3zM20 21h3v1h-3z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>close</b><small>Закрыть</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Пауза</title>
+  <path fill="#fff" d="M4 3h5v1h-5zM15 3h5v1h-5zM4 4h5v1h-5zM15 4h5v1h-5zM4 5h5v1h-5zM15 5h5v1h-5zM4 6h5v1h-5zM15 6h5v1h-5zM4 7h5v1h-5zM15 7h5v1h-5zM4 8h5v1h-5zM15 8h5v1h-5zM4 9h5v1h-5zM15 9h5v1h-5zM4 10h5v1h-5zM15 10h5v1h-5zM4 11h5v1h-5zM15 11h5v1h-5zM4 12h5v1h-5zM15 12h5v1h-5zM4 13h5v1h-5zM15 13h5v1h-5zM4 14h5v1h-5zM15 14h5v1h-5zM4 15h5v1h-5zM15 15h5v1h-5zM4 16h5v1h-5zM15 16h5v1h-5zM4 17h5v1h-5zM15 17h5v1h-5zM4 18h5v1h-5zM15 18h5v1h-5zM4 19h5v1h-5zM15 19h5v1h-5zM4 20h5v1h-5zM15 20h5v1h-5z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Пауза</title>
+  <path fill="#fff" d="M4 3h5v1h-5zM15 3h5v1h-5zM4 4h5v1h-5zM15 4h5v1h-5zM4 5h5v1h-5zM15 5h5v1h-5zM4 6h5v1h-5zM15 6h5v1h-5zM4 7h5v1h-5zM15 7h5v1h-5zM4 8h5v1h-5zM15 8h5v1h-5zM4 9h5v1h-5zM15 9h5v1h-5zM4 10h5v1h-5zM15 10h5v1h-5zM4 11h5v1h-5zM15 11h5v1h-5zM4 12h5v1h-5zM15 12h5v1h-5zM4 13h5v1h-5zM15 13h5v1h-5zM4 14h5v1h-5zM15 14h5v1h-5zM4 15h5v1h-5zM15 15h5v1h-5zM4 16h5v1h-5zM15 16h5v1h-5zM4 17h5v1h-5zM15 17h5v1h-5zM4 18h5v1h-5zM15 18h5v1h-5zM4 19h5v1h-5zM15 19h5v1h-5zM4 20h5v1h-5zM15 20h5v1h-5z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Пауза</title>
+  <path fill="#fff" d="M4 3h5v1h-5zM15 3h5v1h-5zM4 4h5v1h-5zM15 4h5v1h-5zM4 5h5v1h-5zM15 5h5v1h-5zM4 6h5v1h-5zM15 6h5v1h-5zM4 7h5v1h-5zM15 7h5v1h-5zM4 8h5v1h-5zM15 8h5v1h-5zM4 9h5v1h-5zM15 9h5v1h-5zM4 10h5v1h-5zM15 10h5v1h-5zM4 11h5v1h-5zM15 11h5v1h-5zM4 12h5v1h-5zM15 12h5v1h-5zM4 13h5v1h-5zM15 13h5v1h-5zM4 14h5v1h-5zM15 14h5v1h-5zM4 15h5v1h-5zM15 15h5v1h-5zM4 16h5v1h-5zM15 16h5v1h-5zM4 17h5v1h-5zM15 17h5v1h-5zM4 18h5v1h-5zM15 18h5v1h-5zM4 19h5v1h-5zM15 19h5v1h-5zM4 20h5v1h-5zM15 20h5v1h-5z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>pause</b><small>Пауза</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Продолжить</title>
+  <path fill="#fff" d="M4 2h2v1h-2zM4 3h4v1h-4zM4 4h5v1h-5zM4 5h7v1h-7zM4 6h8v1h-8zM4 7h10v1h-10zM4 8h11v1h-11zM4 9h13v1h-13zM4 10h14v1h-14zM4 11h16v1h-16zM4 12h16v1h-16zM4 13h14v1h-14zM4 14h13v1h-13zM4 15h11v1h-11zM4 16h10v1h-10zM4 17h8v1h-8zM4 18h7v1h-7zM4 19h5v1h-5zM4 20h4v1h-4zM4 21h2v1h-2z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Продолжить</title>
+  <path fill="#fff" d="M4 2h2v1h-2zM4 3h4v1h-4zM4 4h5v1h-5zM4 5h7v1h-7zM4 6h8v1h-8zM4 7h10v1h-10zM4 8h11v1h-11zM4 9h13v1h-13zM4 10h14v1h-14zM4 11h16v1h-16zM4 12h16v1h-16zM4 13h14v1h-14zM4 14h13v1h-13zM4 15h11v1h-11zM4 16h10v1h-10zM4 17h8v1h-8zM4 18h7v1h-7zM4 19h5v1h-5zM4 20h4v1h-4zM4 21h2v1h-2z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Продолжить</title>
+  <path fill="#fff" d="M4 2h2v1h-2zM4 3h4v1h-4zM4 4h5v1h-5zM4 5h7v1h-7zM4 6h8v1h-8zM4 7h10v1h-10zM4 8h11v1h-11zM4 9h13v1h-13zM4 10h14v1h-14zM4 11h16v1h-16zM4 12h16v1h-16zM4 13h14v1h-14zM4 14h13v1h-13zM4 15h11v1h-11zM4 16h10v1h-10zM4 17h8v1h-8zM4 18h7v1h-7zM4 19h5v1h-5zM4 20h4v1h-4zM4 21h2v1h-2z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>play</b><small>Продолжить</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Звук</title>
+  <path fill="#fff" d="M17 4h2v1h-2zM10 5h1v1h-1zM18 5h2v1h-2zM9 6h2v1h-2zM18 6h2v1h-2zM8 7h3v1h-3zM12 7h2v1h-2zM19 7h2v1h-2zM7 8h4v1h-4zM13 8h2v1h-2zM19 8h2v1h-2zM6 9h5v1h-5zM13 9h2v1h-2zM19 9h2v1h-2zM2 10h9v1h-9zM14 10h2v1h-2zM20 10h2v1h-2zM2 11h9v1h-9zM14 11h2v1h-2zM20 11h2v1h-2zM2 12h9v1h-9zM14 12h2v1h-2zM20 12h2v1h-2zM2 13h9v1h-9zM14 13h2v1h-2zM20 13h2v1h-2zM6 14h5v1h-5zM13 14h2v1h-2zM19 14h2v1h-2zM7 15h4v1h-4zM13 15h2v1h-2zM19 15h2v1h-2zM8 16h3v1h-3zM12 16h2v1h-2zM19 16h2v1h-2zM9 17h2v1h-2zM18 17h2v1h-2zM10 18h1v1h-1zM18 18h2v1h-2zM17 19h2v1h-2z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Звук</title>
+  <path fill="#fff" d="M17 4h2v1h-2zM10 5h1v1h-1zM18 5h2v1h-2zM9 6h2v1h-2zM18 6h2v1h-2zM8 7h3v1h-3zM12 7h2v1h-2zM19 7h2v1h-2zM7 8h4v1h-4zM13 8h2v1h-2zM19 8h2v1h-2zM6 9h5v1h-5zM13 9h2v1h-2zM19 9h2v1h-2zM2 10h9v1h-9zM14 10h2v1h-2zM20 10h2v1h-2zM2 11h9v1h-9zM14 11h2v1h-2zM20 11h2v1h-2zM2 12h9v1h-9zM14 12h2v1h-2zM20 12h2v1h-2zM2 13h9v1h-9zM14 13h2v1h-2zM20 13h2v1h-2zM6 14h5v1h-5zM13 14h2v1h-2zM19 14h2v1h-2zM7 15h4v1h-4zM13 15h2v1h-2zM19 15h2v1h-2zM8 16h3v1h-3zM12 16h2v1h-2zM19 16h2v1h-2zM9 17h2v1h-2zM18 17h2v1h-2zM10 18h1v1h-1zM18 18h2v1h-2zM17 19h2v1h-2z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Звук</title>
+  <path fill="#fff" d="M17 4h2v1h-2zM10 5h1v1h-1zM18 5h2v1h-2zM9 6h2v1h-2zM18 6h2v1h-2zM8 7h3v1h-3zM12 7h2v1h-2zM19 7h2v1h-2zM7 8h4v1h-4zM13 8h2v1h-2zM19 8h2v1h-2zM6 9h5v1h-5zM13 9h2v1h-2zM19 9h2v1h-2zM2 10h9v1h-9zM14 10h2v1h-2zM20 10h2v1h-2zM2 11h9v1h-9zM14 11h2v1h-2zM20 11h2v1h-2zM2 12h9v1h-9zM14 12h2v1h-2zM20 12h2v1h-2zM2 13h9v1h-9zM14 13h2v1h-2zM20 13h2v1h-2zM6 14h5v1h-5zM13 14h2v1h-2zM19 14h2v1h-2zM7 15h4v1h-4zM13 15h2v1h-2zM19 15h2v1h-2zM8 16h3v1h-3zM12 16h2v1h-2zM19 16h2v1h-2zM9 17h2v1h-2zM18 17h2v1h-2zM10 18h1v1h-1zM18 18h2v1h-2zM17 19h2v1h-2z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>sound</b><small>Звук</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Персонажи</title>
+  <path fill="#fff" d="M9 2h5v1h-5zM8 3h7v1h-7zM7 4h3v1h-3zM13 4h3v1h-3zM7 5h2v1h-2zM14 5h2v1h-2zM7 6h2v1h-2zM14 6h2v1h-2zM7 7h2v1h-2zM14 7h2v1h-2zM7 8h3v1h-3zM13 8h3v1h-3zM8 9h7v1h-7zM9 10h5v1h-5zM9 14h6v1h-6zM7 15h10v1h-10zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM3 20h2v1h-2zM19 20h2v1h-2z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Персонажи</title>
+  <path fill="#fff" d="M9 2h5v1h-5zM8 3h7v1h-7zM7 4h3v1h-3zM13 4h3v1h-3zM7 5h2v1h-2zM14 5h2v1h-2zM7 6h2v1h-2zM14 6h2v1h-2zM7 7h2v1h-2zM14 7h2v1h-2zM7 8h3v1h-3zM13 8h3v1h-3zM8 9h7v1h-7zM9 10h5v1h-5zM9 14h6v1h-6zM7 15h10v1h-10zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM3 20h2v1h-2zM19 20h2v1h-2z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Персонажи</title>
+  <path fill="#fff" d="M9 2h5v1h-5zM8 3h7v1h-7zM7 4h3v1h-3zM13 4h3v1h-3zM7 5h2v1h-2zM14 5h2v1h-2zM7 6h2v1h-2zM14 6h2v1h-2zM7 7h2v1h-2zM14 7h2v1h-2zM7 8h3v1h-3zM13 8h3v1h-3zM8 9h7v1h-7zM9 10h5v1h-5zM9 14h6v1h-6zM7 15h10v1h-10zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM3 20h2v1h-2zM19 20h2v1h-2z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>chars</b><small>Персонажи</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Предметы</title>
+  <path fill="#fff" d="M2 3h20v1h-20zM2 4h8v1h-8zM14 4h8v1h-8zM2 5h8v1h-8zM14 5h8v1h-8zM2 6h20v1h-20zM4 9h16v1h-16zM4 10h16v1h-16zM4 11h2v1h-2zM18 11h2v1h-2zM4 12h2v1h-2zM18 12h2v1h-2zM4 13h2v1h-2zM18 13h2v1h-2zM4 14h2v1h-2zM18 14h2v1h-2zM4 15h2v1h-2zM18 15h2v1h-2zM4 16h2v1h-2zM18 16h2v1h-2zM4 17h2v1h-2zM18 17h2v1h-2zM4 18h2v1h-2zM18 18h2v1h-2zM4 19h16v1h-16zM4 20h16v1h-16z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Предметы</title>
+  <path fill="#fff" d="M2 3h20v1h-20zM2 4h8v1h-8zM14 4h8v1h-8zM2 5h8v1h-8zM14 5h8v1h-8zM2 6h20v1h-20zM4 9h16v1h-16zM4 10h16v1h-16zM4 11h2v1h-2zM18 11h2v1h-2zM4 12h2v1h-2zM18 12h2v1h-2zM4 13h2v1h-2zM18 13h2v1h-2zM4 14h2v1h-2zM18 14h2v1h-2zM4 15h2v1h-2zM18 15h2v1h-2zM4 16h2v1h-2zM18 16h2v1h-2zM4 17h2v1h-2zM18 17h2v1h-2zM4 18h2v1h-2zM18 18h2v1h-2zM4 19h16v1h-16zM4 20h16v1h-16z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Предметы</title>
+  <path fill="#fff" d="M2 3h20v1h-20zM2 4h8v1h-8zM14 4h8v1h-8zM2 5h8v1h-8zM14 5h8v1h-8zM2 6h20v1h-20zM4 9h16v1h-16zM4 10h16v1h-16zM4 11h2v1h-2zM18 11h2v1h-2zM4 12h2v1h-2zM18 12h2v1h-2zM4 13h2v1h-2zM18 13h2v1h-2zM4 14h2v1h-2zM18 14h2v1h-2zM4 15h2v1h-2zM18 15h2v1h-2zM4 16h2v1h-2zM18 16h2v1h-2zM4 17h2v1h-2zM18 17h2v1h-2zM4 18h2v1h-2zM18 18h2v1h-2zM4 19h16v1h-16zM4 20h16v1h-16z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>entities</b><small>Предметы</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Настройки</title>
+  <path fill="#fff" d="M9 2h6v1h-6zM9 3h6v1h-6zM4 4h3v1h-3zM9 4h6v1h-6zM17 4h3v1h-3zM5 5h3v1h-3zM9 5h6v1h-6zM16 5h3v1h-3zM6 6h12v1h-12zM7 7h10v1h-10zM6 8h12v1h-12zM2 9h8v1h-8zM14 9h8v1h-8zM2 10h7v1h-7zM15 10h7v1h-7zM2 11h7v1h-7zM15 11h7v1h-7zM2 12h7v1h-7zM15 12h7v1h-7zM2 13h7v1h-7zM15 13h7v1h-7zM2 14h8v1h-8zM14 14h8v1h-8zM6 15h12v1h-12zM7 16h10v1h-10zM6 17h12v1h-12zM5 18h3v1h-3zM9 18h6v1h-6zM16 18h3v1h-3zM4 19h3v1h-3zM9 19h6v1h-6zM17 19h3v1h-3zM9 20h6v1h-6zM9 21h6v1h-6z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Настройки</title>
+  <path fill="#fff" d="M9 2h6v1h-6zM9 3h6v1h-6zM4 4h3v1h-3zM9 4h6v1h-6zM17 4h3v1h-3zM5 5h3v1h-3zM9 5h6v1h-6zM16 5h3v1h-3zM6 6h12v1h-12zM7 7h10v1h-10zM6 8h12v1h-12zM2 9h8v1h-8zM14 9h8v1h-8zM2 10h7v1h-7zM15 10h7v1h-7zM2 11h7v1h-7zM15 11h7v1h-7zM2 12h7v1h-7zM15 12h7v1h-7zM2 13h7v1h-7zM15 13h7v1h-7zM2 14h8v1h-8zM14 14h8v1h-8zM6 15h12v1h-12zM7 16h10v1h-10zM6 17h12v1h-12zM5 18h3v1h-3zM9 18h6v1h-6zM16 18h3v1h-3zM4 19h3v1h-3zM9 19h6v1h-6zM17 19h3v1h-3zM9 20h6v1h-6zM9 21h6v1h-6z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Настройки</title>
+  <path fill="#fff" d="M9 2h6v1h-6zM9 3h6v1h-6zM4 4h3v1h-3zM9 4h6v1h-6zM17 4h3v1h-3zM5 5h3v1h-3zM9 5h6v1h-6zM16 5h3v1h-3zM6 6h12v1h-12zM7 7h10v1h-10zM6 8h12v1h-12zM2 9h8v1h-8zM14 9h8v1h-8zM2 10h7v1h-7zM15 10h7v1h-7zM2 11h7v1h-7zM15 11h7v1h-7zM2 12h7v1h-7zM15 12h7v1h-7zM2 13h7v1h-7zM15 13h7v1h-7zM2 14h8v1h-8zM14 14h8v1h-8zM6 15h12v1h-12zM7 16h10v1h-10zM6 17h12v1h-12zM5 18h3v1h-3zM9 18h6v1h-6zM16 18h3v1h-3zM4 19h3v1h-3zM9 19h6v1h-6zM17 19h3v1h-3zM9 20h6v1h-6zM9 21h6v1h-6z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>settings</b><small>Настройки</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Telegram</title>
+  <path fill="#fff" d="M3 4h1v1h-1zM3 5h3v1h-3zM3 6h5v1h-5zM3 7h7v1h-7zM3 8h10v1h-10zM3 9h12v1h-12zM3 10h14v1h-14zM10 11h9v1h-9zM17 12h5v1h-5zM10 13h9v1h-9zM3 14h14v1h-14zM3 15h12v1h-12zM3 16h10v1h-10zM3 17h7v1h-7zM3 18h5v1h-5zM3 19h3v1h-3zM3 20h1v1h-1z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Telegram</title>
+  <path fill="#fff" d="M3 4h1v1h-1zM3 5h3v1h-3zM3 6h5v1h-5zM3 7h7v1h-7zM3 8h10v1h-10zM3 9h12v1h-12zM3 10h14v1h-14zM10 11h9v1h-9zM17 12h5v1h-5zM10 13h9v1h-9zM3 14h14v1h-14zM3 15h12v1h-12zM3 16h10v1h-10zM3 17h7v1h-7zM3 18h5v1h-5zM3 19h3v1h-3zM3 20h1v1h-1z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Telegram</title>
+  <path fill="#fff" d="M3 4h1v1h-1zM3 5h3v1h-3zM3 6h5v1h-5zM3 7h7v1h-7zM3 8h10v1h-10zM3 9h12v1h-12zM3 10h14v1h-14zM10 11h9v1h-9zM17 12h5v1h-5zM10 13h9v1h-9zM3 14h14v1h-14zM3 15h12v1h-12zM3 16h10v1h-10zM3 17h7v1h-7zM3 18h5v1h-5zM3 19h3v1h-3zM3 20h1v1h-1z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>chanel</b><small>Telegram</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Ошибка</title>
+  <path fill="#fff" d="M6 1h2v1h-2zM16 1h2v1h-2zM8 2h2v1h-2zM14 2h2v1h-2zM10 3h4v1h-4zM2 4h2v1h-2zM9 4h6v1h-6zM20 4h2v1h-2zM3 5h2v1h-2zM9 5h6v1h-6zM19 5h2v1h-2zM4 6h2v1h-2zM9 6h6v1h-6zM18 6h2v1h-2zM5 7h2v1h-2zM9 7h8v1h-8zM19 7h2v1h-2zM6 8h12v1h-12zM7 9h10v1h-10zM7 10h10v1h-10zM7 11h10v1h-10zM2 12h20v1h-20zM2 13h20v1h-20zM7 14h10v1h-10zM6 15h12v1h-12zM5 16h14v1h-14zM4 17h2v1h-2zM7 17h10v1h-10zM18 17h2v1h-2zM3 18h2v1h-2zM8 18h8v1h-8zM19 18h2v1h-2zM2 19h2v1h-2zM10 19h4v1h-4zM20 19h2v1h-2z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Ошибка</title>
+  <path fill="#fff" d="M6 1h2v1h-2zM16 1h2v1h-2zM8 2h2v1h-2zM14 2h2v1h-2zM10 3h4v1h-4zM2 4h2v1h-2zM9 4h6v1h-6zM20 4h2v1h-2zM3 5h2v1h-2zM9 5h6v1h-6zM19 5h2v1h-2zM4 6h2v1h-2zM9 6h6v1h-6zM18 6h2v1h-2zM5 7h2v1h-2zM9 7h8v1h-8zM19 7h2v1h-2zM6 8h12v1h-12zM7 9h10v1h-10zM7 10h10v1h-10zM7 11h10v1h-10zM2 12h20v1h-20zM2 13h20v1h-20zM7 14h10v1h-10zM6 15h12v1h-12zM5 16h14v1h-14zM4 17h2v1h-2zM7 17h10v1h-10zM18 17h2v1h-2zM3 18h2v1h-2zM8 18h8v1h-8zM19 18h2v1h-2zM2 19h2v1h-2zM10 19h4v1h-4zM20 19h2v1h-2z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Ошибка</title>
+  <path fill="#fff" d="M6 1h2v1h-2zM16 1h2v1h-2zM8 2h2v1h-2zM14 2h2v1h-2zM10 3h4v1h-4zM2 4h2v1h-2zM9 4h6v1h-6zM20 4h2v1h-2zM3 5h2v1h-2zM9 5h6v1h-6zM19 5h2v1h-2zM4 6h2v1h-2zM9 6h6v1h-6zM18 6h2v1h-2zM5 7h2v1h-2zM9 7h8v1h-8zM19 7h2v1h-2zM6 8h12v1h-12zM7 9h10v1h-10zM7 10h10v1h-10zM7 11h10v1h-10zM2 12h20v1h-20zM2 13h20v1h-20zM7 14h10v1h-10zM6 15h12v1h-12zM5 16h14v1h-14zM4 17h2v1h-2zM7 17h10v1h-10zM18 17h2v1h-2zM3 18h2v1h-2zM8 18h8v1h-8zM19 18h2v1h-2zM2 19h2v1h-2zM10 19h4v1h-4zM20 19h2v1h-2z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>bug</b><small>Ошибка</small></figcaption>
+    </figure>
+    <figure class="card">
+      <div class="sizes">
+        <span class="toggle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Поддержать</title>
+  <path fill="#fff" d="M7 3h2v1h-2zM12 3h2v1h-2zM8 4h2v1h-2zM13 4h2v1h-2zM8 5h2v1h-2zM13 5h2v1h-2zM7 6h2v1h-2zM12 6h2v1h-2zM4 9h2v1h-2zM14 9h2v1h-2zM4 10h2v1h-2zM14 10h6v1h-6zM4 11h2v1h-2zM14 11h6v1h-6zM4 12h12v1h-12zM20 12h2v1h-2zM4 13h12v1h-12zM20 13h2v1h-2zM4 14h2v1h-2zM14 14h2v1h-2zM20 14h2v1h-2zM4 15h2v1h-2zM14 15h2v1h-2zM20 15h2v1h-2zM4 16h2v1h-2zM14 16h6v1h-6zM4 17h2v1h-2zM14 17h6v1h-6zM4 18h12v1h-12zM4 19h12v1h-12z"/>
+</svg>
+</span><span class="tab"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Поддержать</title>
+  <path fill="#fff" d="M7 3h2v1h-2zM12 3h2v1h-2zM8 4h2v1h-2zM13 4h2v1h-2zM8 5h2v1h-2zM13 5h2v1h-2zM7 6h2v1h-2zM12 6h2v1h-2zM4 9h2v1h-2zM14 9h2v1h-2zM4 10h2v1h-2zM14 10h6v1h-6zM4 11h2v1h-2zM14 11h6v1h-6zM4 12h12v1h-12zM20 12h2v1h-2zM4 13h12v1h-12zM20 13h2v1h-2zM4 14h2v1h-2zM14 14h2v1h-2zM20 14h2v1h-2zM4 15h2v1h-2zM14 15h2v1h-2zM20 15h2v1h-2zM4 16h2v1h-2zM14 16h6v1h-6zM4 17h2v1h-2zM14 17h6v1h-6zM4 18h12v1h-12zM4 19h12v1h-12z"/>
+</svg>
+</span><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Поддержать</title>
+  <path fill="#fff" d="M7 3h2v1h-2zM12 3h2v1h-2zM8 4h2v1h-2zM13 4h2v1h-2zM8 5h2v1h-2zM13 5h2v1h-2zM7 6h2v1h-2zM12 6h2v1h-2zM4 9h2v1h-2zM14 9h2v1h-2zM4 10h2v1h-2zM14 10h6v1h-6zM4 11h2v1h-2zM14 11h6v1h-6zM4 12h12v1h-12zM20 12h2v1h-2zM4 13h12v1h-12zM20 13h2v1h-2zM4 14h2v1h-2zM14 14h2v1h-2zM20 14h2v1h-2zM4 15h2v1h-2zM14 15h2v1h-2zM20 15h2v1h-2zM4 16h2v1h-2zM14 16h6v1h-6zM4 17h2v1h-2zM14 17h6v1h-6zM4 18h12v1h-12zM4 19h12v1h-12z"/>
+</svg>
+</span>
+      </div>
+      <figcaption><b>coffee</b><small>Поддержать</small></figcaption>
+    </figure></div>
+<div class="light"><small>на светлом</small><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Меню</title>
+  <path fill="#fff" d="M3 4h18v1h-18zM3 5h18v1h-18zM3 6h18v1h-18zM3 10h18v1h-18zM3 11h18v1h-18zM3 12h18v1h-18zM3 16h18v1h-18zM3 17h18v1h-18zM3 18h18v1h-18z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Закрыть</title>
+  <path fill="#fff" d="M1 2h3v1h-3zM20 2h3v1h-3zM2 3h3v1h-3zM19 3h3v1h-3zM3 4h3v1h-3zM18 4h3v1h-3zM4 5h3v1h-3zM17 5h3v1h-3zM5 6h3v1h-3zM16 6h3v1h-3zM6 7h3v1h-3zM15 7h3v1h-3zM7 8h3v1h-3zM14 8h3v1h-3zM8 9h3v1h-3zM13 9h3v1h-3zM9 10h6v1h-6zM10 11h4v1h-4zM10 12h4v1h-4zM9 13h6v1h-6zM8 14h3v1h-3zM13 14h3v1h-3zM7 15h3v1h-3zM14 15h3v1h-3zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM2 20h3v1h-3zM19 20h3v1h-3zM1 21h3v1h-3zM20 21h3v1h-3z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Пауза</title>
+  <path fill="#fff" d="M4 3h5v1h-5zM15 3h5v1h-5zM4 4h5v1h-5zM15 4h5v1h-5zM4 5h5v1h-5zM15 5h5v1h-5zM4 6h5v1h-5zM15 6h5v1h-5zM4 7h5v1h-5zM15 7h5v1h-5zM4 8h5v1h-5zM15 8h5v1h-5zM4 9h5v1h-5zM15 9h5v1h-5zM4 10h5v1h-5zM15 10h5v1h-5zM4 11h5v1h-5zM15 11h5v1h-5zM4 12h5v1h-5zM15 12h5v1h-5zM4 13h5v1h-5zM15 13h5v1h-5zM4 14h5v1h-5zM15 14h5v1h-5zM4 15h5v1h-5zM15 15h5v1h-5zM4 16h5v1h-5zM15 16h5v1h-5zM4 17h5v1h-5zM15 17h5v1h-5zM4 18h5v1h-5zM15 18h5v1h-5zM4 19h5v1h-5zM15 19h5v1h-5zM4 20h5v1h-5zM15 20h5v1h-5z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Продолжить</title>
+  <path fill="#fff" d="M4 2h2v1h-2zM4 3h4v1h-4zM4 4h5v1h-5zM4 5h7v1h-7zM4 6h8v1h-8zM4 7h10v1h-10zM4 8h11v1h-11zM4 9h13v1h-13zM4 10h14v1h-14zM4 11h16v1h-16zM4 12h16v1h-16zM4 13h14v1h-14zM4 14h13v1h-13zM4 15h11v1h-11zM4 16h10v1h-10zM4 17h8v1h-8zM4 18h7v1h-7zM4 19h5v1h-5zM4 20h4v1h-4zM4 21h2v1h-2z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Звук</title>
+  <path fill="#fff" d="M17 4h2v1h-2zM10 5h1v1h-1zM18 5h2v1h-2zM9 6h2v1h-2zM18 6h2v1h-2zM8 7h3v1h-3zM12 7h2v1h-2zM19 7h2v1h-2zM7 8h4v1h-4zM13 8h2v1h-2zM19 8h2v1h-2zM6 9h5v1h-5zM13 9h2v1h-2zM19 9h2v1h-2zM2 10h9v1h-9zM14 10h2v1h-2zM20 10h2v1h-2zM2 11h9v1h-9zM14 11h2v1h-2zM20 11h2v1h-2zM2 12h9v1h-9zM14 12h2v1h-2zM20 12h2v1h-2zM2 13h9v1h-9zM14 13h2v1h-2zM20 13h2v1h-2zM6 14h5v1h-5zM13 14h2v1h-2zM19 14h2v1h-2zM7 15h4v1h-4zM13 15h2v1h-2zM19 15h2v1h-2zM8 16h3v1h-3zM12 16h2v1h-2zM19 16h2v1h-2zM9 17h2v1h-2zM18 17h2v1h-2zM10 18h1v1h-1zM18 18h2v1h-2zM17 19h2v1h-2z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Персонажи</title>
+  <path fill="#fff" d="M9 2h5v1h-5zM8 3h7v1h-7zM7 4h3v1h-3zM13 4h3v1h-3zM7 5h2v1h-2zM14 5h2v1h-2zM7 6h2v1h-2zM14 6h2v1h-2zM7 7h2v1h-2zM14 7h2v1h-2zM7 8h3v1h-3zM13 8h3v1h-3zM8 9h7v1h-7zM9 10h5v1h-5zM9 14h6v1h-6zM7 15h10v1h-10zM6 16h3v1h-3zM15 16h3v1h-3zM5 17h3v1h-3zM16 17h3v1h-3zM4 18h3v1h-3zM17 18h3v1h-3zM3 19h3v1h-3zM18 19h3v1h-3zM3 20h2v1h-2zM19 20h2v1h-2z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Предметы</title>
+  <path fill="#fff" d="M2 3h20v1h-20zM2 4h8v1h-8zM14 4h8v1h-8zM2 5h8v1h-8zM14 5h8v1h-8zM2 6h20v1h-20zM4 9h16v1h-16zM4 10h16v1h-16zM4 11h2v1h-2zM18 11h2v1h-2zM4 12h2v1h-2zM18 12h2v1h-2zM4 13h2v1h-2zM18 13h2v1h-2zM4 14h2v1h-2zM18 14h2v1h-2zM4 15h2v1h-2zM18 15h2v1h-2zM4 16h2v1h-2zM18 16h2v1h-2zM4 17h2v1h-2zM18 17h2v1h-2zM4 18h2v1h-2zM18 18h2v1h-2zM4 19h16v1h-16zM4 20h16v1h-16z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Настройки</title>
+  <path fill="#fff" d="M9 2h6v1h-6zM9 3h6v1h-6zM4 4h3v1h-3zM9 4h6v1h-6zM17 4h3v1h-3zM5 5h3v1h-3zM9 5h6v1h-6zM16 5h3v1h-3zM6 6h12v1h-12zM7 7h10v1h-10zM6 8h12v1h-12zM2 9h8v1h-8zM14 9h8v1h-8zM2 10h7v1h-7zM15 10h7v1h-7zM2 11h7v1h-7zM15 11h7v1h-7zM2 12h7v1h-7zM15 12h7v1h-7zM2 13h7v1h-7zM15 13h7v1h-7zM2 14h8v1h-8zM14 14h8v1h-8zM6 15h12v1h-12zM7 16h10v1h-10zM6 17h12v1h-12zM5 18h3v1h-3zM9 18h6v1h-6zM16 18h3v1h-3zM4 19h3v1h-3zM9 19h6v1h-6zM17 19h3v1h-3zM9 20h6v1h-6zM9 21h6v1h-6z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Telegram</title>
+  <path fill="#fff" d="M3 4h1v1h-1zM3 5h3v1h-3zM3 6h5v1h-5zM3 7h7v1h-7zM3 8h10v1h-10zM3 9h12v1h-12zM3 10h14v1h-14zM10 11h9v1h-9zM17 12h5v1h-5zM10 13h9v1h-9zM3 14h14v1h-14zM3 15h12v1h-12zM3 16h10v1h-10zM3 17h7v1h-7zM3 18h5v1h-5zM3 19h3v1h-3zM3 20h1v1h-1z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Ошибка</title>
+  <path fill="#fff" d="M6 1h2v1h-2zM16 1h2v1h-2zM8 2h2v1h-2zM14 2h2v1h-2zM10 3h4v1h-4zM2 4h2v1h-2zM9 4h6v1h-6zM20 4h2v1h-2zM3 5h2v1h-2zM9 5h6v1h-6zM19 5h2v1h-2zM4 6h2v1h-2zM9 6h6v1h-6zM18 6h2v1h-2zM5 7h2v1h-2zM9 7h8v1h-8zM19 7h2v1h-2zM6 8h12v1h-12zM7 9h10v1h-10zM7 10h10v1h-10zM7 11h10v1h-10zM2 12h20v1h-20zM2 13h20v1h-20zM7 14h10v1h-10zM6 15h12v1h-12zM5 16h14v1h-14zM4 17h2v1h-2zM7 17h10v1h-10zM18 17h2v1h-2zM3 18h2v1h-2zM8 18h8v1h-8zM19 18h2v1h-2zM2 19h2v1h-2zM10 19h4v1h-4zM20 19h2v1h-2z"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Поддержать</title>
+  <path fill="#fff" d="M7 3h2v1h-2zM12 3h2v1h-2zM8 4h2v1h-2zM13 4h2v1h-2zM8 5h2v1h-2zM13 5h2v1h-2zM7 6h2v1h-2zM12 6h2v1h-2zM4 9h2v1h-2zM14 9h2v1h-2zM4 10h2v1h-2zM14 10h6v1h-6zM4 11h2v1h-2zM14 11h6v1h-6zM4 12h12v1h-12zM20 12h2v1h-2zM4 13h12v1h-12zM20 13h2v1h-2zM4 14h2v1h-2zM14 14h2v1h-2zM20 14h2v1h-2zM4 15h2v1h-2zM14 15h2v1h-2zM20 15h2v1h-2zM4 16h2v1h-2zM14 16h6v1h-6zM4 17h2v1h-2zM14 17h6v1h-6zM4 18h12v1h-12zM4 19h12v1h-12z"/>
+</svg>
+</div>
+</body></html>

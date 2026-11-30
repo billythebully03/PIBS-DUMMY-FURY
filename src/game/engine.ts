@@ -11,6 +11,8 @@ import { laserCutGeometry, splitArticulated, updateArticulated } from './severed
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
 import { BAT_LENGTH, BAT_HEIGHT, getBatSprite, drawGuitarShape } from './weaponArt';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
+import { LedSign, SIGN_WIDTH, SIGN_BOARD } from './sign';
+import { drawLantern } from './propArt';
 
 /* ============================ UTILS ============================ */
 const TAU=Math.PI*2, rad=d=>d*Math.PI/180;
@@ -5340,15 +5342,37 @@ class HangingLamp{
 function makeLamps(W){
   return [.2,.5,.8].map(f=>new HangingLamp(f+rnd(-.018,.018),rnd(130,165),W));
 }
-function drawLamp(g,lamp){
-  // The rope and stepped shade are drawn on the same low-resolution layer as
-  // the fighters, so moving and rotating lamps stay visibly pixelated.
-  g.save();g.strokeStyle='#44434a';g.lineWidth=3;g.lineCap='butt';g.beginPath();
-  g.moveTo(lamp.anchorX,lamp.anchorY);
-  if(lamp.detached)g.lineTo(lamp.anchorX,WORLD_TOP+28);
-  else g.lineTo(lamp.x,lamp.y);
-  g.stroke();
-  g.translate(lamp.x,lamp.y);g.rotate(lamp.detached?lamp.angle:-lamp.theta*.3);
+// The suspension rope is split where it passes the bridge: the upper run is
+// painted behind the platform, the lower run hangs in front of it. Both share
+// one gradient, so the rope reads as a single line that fades into the dark
+// towards the ceiling instead of staying a flat grey for its whole length.
+const BRIDGE_TOP=BRIDGE_Y-4, BRIDGE_BOTTOM=BRIDGE_Y+23;
+function ropePoint(lamp,y){
+  const t=(y-lamp.anchorY)/((lamp.y-lamp.anchorY)||1);
+  return {x:lamp.anchorX+(lamp.x-lamp.anchorX)*t,y};
+}
+function strokeRope(g,lamp,from,to){
+  const grad=g.createLinearGradient(lamp.x,lamp.y,lamp.anchorX,lamp.anchorY);
+  grad.addColorStop(0,'#5c5a63');grad.addColorStop(.4,'#3b3942');grad.addColorStop(.78,'rgba(24,23,30,.5)');grad.addColorStop(1,'rgba(18,17,24,0)');
+  g.save();g.strokeStyle=grad;g.lineWidth=3;g.lineCap='butt';g.beginPath();g.moveTo(from.x,from.y);g.lineTo(to.x,to.y);g.stroke();g.restore();
+}
+// `part` is 'upper' (ceiling → bridge, behind the platform) or 'lower'
+// (bridge → shade, in front of it). A torn-out fixture leaves a short stub.
+function drawLampRope(g,lamp,part){
+  if(lamp.detached){
+    if(part!=='upper')return;
+    g.save();g.strokeStyle='#2b2a31';g.lineWidth=3;g.lineCap='butt';g.beginPath();
+    g.moveTo(lamp.anchorX,lamp.anchorY);g.lineTo(lamp.anchorX,WORLD_TOP+28);g.stroke();g.restore();return;
+  }
+  if(lamp.y<=BRIDGE_BOTTOM){if(part==='upper')strokeRope(g,lamp,{x:lamp.anchorX,y:lamp.anchorY},{x:lamp.x,y:lamp.y});return;}
+  if(lamp.anchorY>=BRIDGE_TOP){if(part==='lower')strokeRope(g,lamp,{x:lamp.anchorX,y:lamp.anchorY},{x:lamp.x,y:lamp.y});return;}
+  if(part==='upper')strokeRope(g,lamp,{x:lamp.anchorX,y:lamp.anchorY},ropePoint(lamp,BRIDGE_TOP));
+  else strokeRope(g,lamp,ropePoint(lamp,BRIDGE_BOTTOM),{x:lamp.x,y:lamp.y});
+}
+export function drawLamp(g,lamp){
+  // The stepped shade is drawn on the same low-resolution layer as the
+  // fighters, so moving and rotating lamps stay visibly pixelated.
+  g.save();g.translate(lamp.x,lamp.y);g.rotate(lamp.detached?lamp.angle:-lamp.theta*.3);
   g.fillStyle='#17171d';
   g.fillRect(-9,-3,18,3);g.fillRect(-12,0,24,3);g.fillRect(-15,3,30,3);
   g.fillRect(-18,6,36,3);g.fillRect(-21,9,42,6);g.fillRect(-24,15,48,6);
@@ -5360,6 +5384,27 @@ function drawLamp(g,lamp){
   if(!lamp.detached){g.fillStyle='#fff1c5';g.fillRect(-9,18,18,3);}
   g.restore();
 }
+// The bridge lantern hangs from the upper railing on the right. It belongs to
+// the hall: not a prop, so nobody can grab, carry or switch it. Its body is
+// baked into the background; only the flame and its breathing glow are live.
+export const BRIDGE_LANTERN={x:.72,hookY:-78,scale:1.7,originY:-75};
+function bridgeLanternPos(W){const L=BRIDGE_LANTERN,x=W*L.x;return {x,top:BRIDGE_Y+L.originY,scale:L.scale};}
+export function drawBridgeLantern(g,W,time){
+  const {x,top,scale}=bridgeLanternPos(W);
+  g.save();g.translate(x-14*scale,top);g.scale(scale,scale);
+  // Flame and glass are repainted over the cold glass of the baked body.
+  const flick=Math.sin(time*9.1)*.6+Math.sin(time*23.7+1.3)*.4+Math.sin(time*3.3)*.5;
+  const lit=['#fff1c4','#ffd98a','#f0b45c'];
+  px_(g,7,10,14,6,lit[0]);px_(g,7,16,14,8,lit[1]);px_(g,7,24,14,10,lit[2]);px_(g,8,11,2,22,'#fff8dc');
+  const tip=Math.round(flick);
+  px_(g,13,18-tip,2,2,'#ff9d3c');px_(g,12,20,4,9+tip,'#ff9d3c');px_(g,13,21,2,8,'#ffe08a');px_(g,13,23+Math.max(0,tip),2,4,'#fff7d6');
+  g.restore();
+  const cx=x,cy=top+22*scale,r=150,a=.16+.035*flick;
+  const glow=g.createRadialGradient(cx,cy,4,cx,cy,r);
+  glow.addColorStop(0,`rgba(255,205,130,${a.toFixed(3)})`);glow.addColorStop(.45,`rgba(255,190,115,${(a*.35).toFixed(3)})`);glow.addColorStop(1,'rgba(255,185,110,0)');
+  g.fillStyle=glow;g.fillRect(cx-r,cy-r,r*2,r*2);
+}
+function px_(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h);}
 /* ============================ BACKGROUND ============================ */
 // Both halves use the same world-coordinate grid, including at y=0.
 function drawFence(g,W,y0,y1){
@@ -5385,10 +5430,17 @@ function makeBG(W,H,gy,S){
     for(let xx=-off;xx<W;xx+=60)x.strokeRect(xx,y,60,22);
   }
   for(let i=0;i<300;i++){x.fillStyle=`rgba(${rnd(60,130)|0},${rnd(25,50)|0},${rnd(25,45)|0},${rnd(.03,.1)})`;x.fillRect(rnd(W),rnd(WORLD_TOP,gy-60),rnd(10,60),rnd(6,22));}
-  const neon=x.createRadialGradient(W/2,65,10,W/2,65,230);
-  neon.addColorStop(0,'rgba(255,35,60,.09)');neon.addColorStop(.55,'rgba(255,35,60,.025)');neon.addColorStop(1,'rgba(255,35,60,0)');
-  x.fillStyle=neon;x.fillRect(W/2-230,-165,460,460);
-  x.save();x.font="900 56px 'Russo One',Impact,sans-serif";x.textAlign='center';x.shadowColor='#ff2a44';x.shadowBlur=28;x.strokeStyle='#ff4a5e';x.lineWidth=3;x.strokeText('DUMMY FURY',W/2,110);x.fillStyle='rgba(255,120,130,.25)';x.fillText('DUMMY FURY',W/2,110);x.restore();
+  // A faint warm halo behind the LED title board; the yellow letters are live
+  // (sign.ts) and painted onto the sign layer in front of this panel.
+  const signCX=W/2,signCY=SIGN_BOARD.top+(SIGN_BOARD.bottom-SIGN_BOARD.top)/2;
+  const neon=x.createRadialGradient(signCX,signCY,10,signCX,signCY,260);
+  neon.addColorStop(0,'rgba(255,214,90,.10)');neon.addColorStop(.55,'rgba(255,205,80,.03)');neon.addColorStop(1,'rgba(255,205,80,0)');
+  x.fillStyle=neon;x.fillRect(signCX-260,signCY-260,520,520);
+  const sw=SIGN_WIDTH,sx=signCX-sw/2,sb=SIGN_BOARD,bw=sw+sb.pad*2,bh=sb.bottom-sb.top;
+  x.fillStyle='rgba(9,8,13,.86)';x.fillRect(sx-sb.pad,sb.top,bw,bh);
+  x.fillStyle='#2b2633';x.fillRect(sx-sb.pad,sb.top,bw,2);x.fillRect(sx-sb.pad,sb.bottom-2,bw,2);
+  x.fillRect(sx-sb.pad,sb.top,2,bh);x.fillRect(sx+sw+sb.pad-2,sb.top,2,bh);
+  x.fillStyle='#4b4554';for(const [bx,by] of [[sx-sb.pad+4,sb.top+4],[sx+sw+sb.pad-7,sb.top+4],[sx-sb.pad+4,sb.bottom-7],[sx+sw+sb.pad-7,sb.bottom-7]])x.fillRect(bx,by,3,3);
   // Keep the chain-link, railing and floor on a transparent foreground so
   // animated spectators remain behind the enclosure.
   const front=document.createElement('canvas');front.width=c.width;front.height=Math.ceil(H*px);
@@ -5406,7 +5458,7 @@ function makeBG(W,H,gy,S){
   for(let i=0;i<500;i++){x.fillStyle=`rgba(255,255,255,${rnd(.01,.04)})`;x.fillRect(rnd(W),rnd(ft,H),rnd(1,3),1);}
   return {back:c,front};
 }
-function makeUpperBG(W,S){
+export function makeUpperBG(W,S){
   const h=-WORLD_TOP,px=S/BODY_PIXEL,c=document.createElement('canvas');
   c.width=Math.ceil(W*px);c.height=Math.ceil(h*px);
   const g=c.getContext('2d');g.imageSmoothingEnabled=false;g.scale(px,px);g.translate(0,-WORLD_TOP);
@@ -5416,8 +5468,6 @@ function makeUpperBG(W,S){
   // Actual ceiling and dark steel trusses, from which the lamp ropes hang.
   g.fillStyle='#090a0e';g.fillRect(0,WORLD_TOP,W,18);
   g.fillStyle='#202128';g.fillRect(0,WORLD_TOP+16,W,6);
-  for(let x=32;x<W;x+=150){g.fillStyle='#14151c';g.fillRect(x,WORLD_TOP+22,8,100);
-    g.strokeStyle='#191a22';g.lineWidth=4;g.beginPath();g.moveTo(x,WORLD_TOP+24);g.lineTo(x+120,WORLD_TOP+105);g.stroke();}
   g.fillStyle='#101116';g.fillRect(22,WORLD_TOP+18,10,h);g.fillRect(W-32,WORLD_TOP+18,10,h);
   // A wall-to-wall bridge in the upper third. Its 470-unit headroom reaches
   // the ceiling, more than enough for a full standing fighter.
@@ -5430,17 +5480,16 @@ function makeUpperBG(W,S){
   g.strokeStyle='#303138';g.lineWidth=5;g.beginPath();g.moveTo(32,y-75);g.lineTo(W-32,y-75);g.stroke();
   g.strokeStyle='#16171d';g.lineWidth=4;g.beginPath();g.moveTo(32,y-35);g.lineTo(W-32,y-35);g.stroke();
   for(let x=42;x<W-30;x+=95){g.fillStyle='#25262c';g.fillRect(x,y-76,5,76);g.fillStyle='#47454a';g.fillRect(x,y-75,2,4);}
-  // Bridge-mounted work lights and their confined, warm illumination.
-  for(const x of [W*.28,W*.72]){
-    const lightY=y-52,r=150,light=g.createRadialGradient(x,lightY,0,x,lightY,r);
-    light.addColorStop(0,'rgba(255,207,135,.18)');
-    light.addColorStop(.35,'rgba(255,207,135,.075)');
-    light.addColorStop(.7,'rgba(255,207,135,.014)');light.addColorStop(1,'rgba(255,207,135,0)');
-    g.fillStyle=light;g.fillRect(x-r,lightY-r,r*2,r*2);
-    g.fillStyle='#0d0e13';g.fillRect(x-14,y-82,28,10);
-    g.fillStyle='#cebc91';g.fillRect(x-10,y-78,20,4);
-    g.fillStyle='#fff2c8';g.fillRect(x-7,y-77,14,2);
-  }
+  // One old kerosene lantern on a hook over the right end of the bridge. It is
+  // part of the hall rather than a prop; only its flame is animated at runtime.
+  {const {x,top,scale}=bridgeLanternPos(W),hook=BRIDGE_Y+BRIDGE_LANTERN.hookY;
+    g.fillStyle='#55525c';g.fillRect(x-1,hook-3,3,9);g.fillRect(x-4,hook+5,9,2);g.fillRect(x-5,hook+7,3,2);g.fillRect(x+3,hook+7,3,2);
+    // Cold glass: the lit glass and flame are painted live over it.
+    g.save();g.translate(x-14*scale,top);g.scale(scale,scale);drawLantern(g,false);g.restore();
+    // A baked spill of warm light on the railing and the wall behind it.
+    const glowY=top+22*scale,spill=g.createRadialGradient(x,glowY,4,x,glowY,190);
+    spill.addColorStop(0,'rgba(255,204,126,.14)');spill.addColorStop(.4,'rgba(255,196,116,.05)');spill.addColorStop(1,'rgba(255,190,110,0)');
+    g.fillStyle=spill;g.fillRect(x-190,glowY-190,380,380);}
   return c;
 }
 function makeVignette(W,H,S){
@@ -5581,6 +5630,9 @@ const Game={
     this.dctx=this.dc.getContext('2d');
     this.resize();
     this.audience=new Audience(this.W,this.gy);
+    // Seeded without Math.random: a decorative sign must never shift the
+    // seeded sequence that drives the fighters and the lamps.
+    this.sign=new LedSign(this.W,((Date.now()^(this.W*2654435761))>>>0)||1);
     this.lamps=makeLamps(this.W);
     this.camera.x=this.W/2;
     this.fx.decal=this.dctx;
@@ -5671,6 +5723,8 @@ const Game={
       return {canvas:c,ctx:g,scale,offsetY:0};
     };
     this.audienceLayer=makeLayer(bodyScale);
+    this.ropeLayer=makeLayer(bodyScale);
+    this.signLayer=makeLayer(bodyScale);
     this.lampLayer=makeLayer(bodyScale);
     this.bodyLayer=makeLayer(bodyScale);
     this.goreLayer=makeLayer(bodyScale);this.goreKey=null;
@@ -6246,6 +6300,7 @@ const Game={
     if(this.socialMode)updateSandboxEffects(this,dt);
     this.fx.update(dt);
     if(this.audience)this.audience.update(worldReal);
+    if(this.sign)this.sign.update(worldReal);
     if(!this.special)this.updateCamera(worldReal);
     this.updateShake(0);
   },
@@ -6265,15 +6320,22 @@ const Game={
     const camera=this.camera;
     if(camera){ctx.translate(W/2,H/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);}
     const viewY=camera?clamp(camera.y-H/2,WORLD_TOP,0):0;
-    for(const layer of [this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
+    for(const layer of [this.ropeLayer,this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
     ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
+    // The LED title is live: letters flicker and drop out, see sign.ts.
+    if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_BOARD.top+SIGN_BOARD.pad);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
+    // Upper rope runs belong behind the platform; the bridge then hides them.
+    clearPixelLayer(this.ropeLayer);
+    for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
+    ctx.drawImage(this.ropeLayer.canvas,0,viewY,W,H);
     ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
     clearPixelLayer(this.audienceLayer);
     if(this.audience)this.audience.draw(this.audienceLayer.ctx);
     ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
     ctx.drawImage(this.bg.front,0,0,W,H);
     clearPixelLayer(this.lampLayer);
-    for(const lamp of this.lamps)drawLamp(this.lampLayer.ctx,lamp);
+    for(const lamp of this.lamps){drawLampRope(this.lampLayer.ctx,lamp,'lower');drawLamp(this.lampLayer.ctx,lamp);}
+    if(viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-140)drawBridgeLantern(this.lampLayer.ctx,W,this.time);
     ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
     ctx.drawImage(this.dc,0,0,W,H);
     const blood=this.fx.bloodField;

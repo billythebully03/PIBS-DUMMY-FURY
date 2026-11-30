@@ -42,7 +42,7 @@ export class Audience {
     for (const p of this.people) { p.x *= ratio; p.headY += dy; }
     this.width = width; this.ground = ground;
   }
-  cheer() { this.cheerLeft = 2.6; this.cheerCount++; }
+  cheer() { this.cheerLeft = 3.4; this.cheerCount++; }
   startWalker() {
     const options = this.people.filter(p => p.row === 1 && !p.walkLeft);
     if (!options.length) return false;

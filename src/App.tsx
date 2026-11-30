@@ -74,13 +74,13 @@ export default function App() {
         aria-pressed={paused}
         onClick={togglePause}
       >
-        <img src={paused ? "/icons/play.png" : "/icons/pause.png"} alt=""
+        <img src={paused ? "/icons/play.svg" : "/icons/pause.svg"} alt=""
           onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
           onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
       </button>
       <button className="soundToggle" type="button" aria-label={soundEnabled ? "Выключить звук" : "Включить звук"}
         aria-pressed={soundEnabled} data-fallback="♫" onClick={toggleSound}>
-        <img src="/icons/sound.png" alt=""
+        <img src="/icons/sound.svg" alt=""
           onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
           onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
       </button>

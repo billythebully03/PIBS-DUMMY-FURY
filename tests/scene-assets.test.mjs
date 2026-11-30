@@ -47,28 +47,3 @@ test('local pixel scene assets include a transparent car rather than a baked che
   }
   assert.deepEqual([desert.readUInt32BE(16),desert.readUInt32BE(20)], [344,192]);
 });
-
-test('the reference microphone has real transparency around its stand and boom', async () => {
-  const png = await readFile(new URL('../public/scene/props/microphone.png', import.meta.url));
-  const { w, h, alpha } = rgbaPixels(png);
-  assert.deepEqual([w,h], [126,329]);
-  for (const [x,y] of [[0,0],[125,0],[0,328],[125,328],[40,80],[90,160]]) {
-    assert.equal(alpha(x,y),0,`background ${x},${y} must be transparent, not a checkerboard`);
-  }
-  for (const [x,y] of [[110,10],[70,80],[63,160],[63,240],[40,300]]) {
-    assert.ok(alpha(x,y)>200,`microphone detail ${x},${y} is present`);
-  }
-});
-
-test('the detailed ceramic vase has clean transparency with no green-screen fringe', async () => {
-  const png=await readFile(new URL('../public/scene/props/vase.png',import.meta.url));
-  const {w,h,alpha,rgba}=rgbaPixels(png);assert.deepEqual([w,h],[96,144]);
-  for(const [x,y] of [[0,0],[95,0],[0,143],[95,143]])assert.equal(alpha(x,y),0);
-  for(const [x,y] of [[48,2],[48,20],[48,70],[48,130]])assert.equal(alpha(x,y),255);
-  let solid=0,green=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const [r,g,b,a]=rgba(x,y);if(a>64){solid++;if(g>r*1.2&&g>b*1.2&&g>90)green++;}
-  }
-  assert.ok(solid>5000,'the actual ceramic artwork is present');
-  assert.equal(green,0,'the removed background cannot tint the edge green');
-});

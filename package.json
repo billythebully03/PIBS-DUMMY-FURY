@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "icons": "node tools/icons/build.mjs",
+    "props": "node tools/props-preview.mjs",
     "test": "node --test"
   },
   "dependencies": {

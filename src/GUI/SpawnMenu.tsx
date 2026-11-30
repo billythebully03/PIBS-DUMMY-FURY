@@ -52,9 +52,9 @@ const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "breaking-good", label: "Брекинг Гуд" },
 ];
 const TABS = [
-  { key: "characters", label: "Персонажи", icon: "/icons/chars.png" },
-  { key: "entities", label: "Предметы", icon: "/icons/entities.png" },
-  { key: "settings", label: "Настройки", icon: "/icons/settings.png" },
+  { key: "characters", label: "Персонажи", icon: "/icons/chars.svg" },
+  { key: "entities", label: "Предметы", icon: "/icons/entities.svg" },
+  { key: "settings", label: "Настройки", icon: "/icons/settings.svg" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 export type MenuAction = "clearAll" | "clearBodies" | "clearBlood" | "restoreMap";
@@ -200,12 +200,12 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
       <button ref={openButton} className="pickerToggle pickerOpen" type="button" aria-label="Открыть меню" data-fallback="☰"
         aria-expanded={open} aria-hidden={open} aria-controls="characterMenu" tabIndex={open ? -1 : 0}
         onClick={() => changeOpen(true)}>
-        <img src="/icons/menu.png" alt="" onError={iconFailed} onLoad={iconLoaded} />
+        <img src="/icons/menu.svg" alt="" onError={iconFailed} onLoad={iconLoaded} />
       </button>
       <div className="menuDrawer" aria-hidden={!open} inert={!open}>
         <button ref={closeButton} className="pickerToggle pickerClose" type="button" aria-label="Закрыть меню" data-fallback="×"
           aria-expanded={open} aria-controls="characterMenu" onClick={() => changeOpen(false)}>
-          <img src="/icons/close.png" alt="" onError={iconFailed} onLoad={iconLoaded} />
+          <img src="/icons/close.svg" alt="" onError={iconFailed} onLoad={iconLoaded} />
         </button>
         <section id="characterMenu" className="characterMenu" aria-label="Меню песочницы">
           <div className="menuTabs" role="tablist" aria-label="Разделы меню">
@@ -268,13 +268,13 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
           <div className="menuActions" role="group" aria-label="Очистка и восстановление">
             <div className="socialIcons" aria-label="Полезные ссылки">
               <a className="socialIcon" href="http://t.me/pibs/" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
-                <img src="/icons/chanel.png" alt="" />
+                <img src="/icons/chanel.svg" alt="" />
               </a>
               <button className="socialIcon" type="button" aria-label="Сообщить об ошибке" aria-disabled="true">
-                <img src="/icons/bug.png" alt="" />
+                <img src="/icons/bug.svg" alt="" />
               </button>
               <button className="socialIcon" type="button" aria-label="Поддержать проект" aria-disabled="true">
-                <img src="/icons/coffee.png" alt="" />
+                <img src="/icons/coffee.svg" alt="" />
               </button>
             </div>
             {ACTIONS.map((action) => (
