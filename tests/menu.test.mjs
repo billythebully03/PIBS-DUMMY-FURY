@@ -59,7 +59,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','microphone','vase','lamp','pan','bat','guitar','extinguisher']);
+  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','microphone','dynamite','vase','lamp','pan','bat','guitar','extinguisher']);
   for(const [i,key,label] of [[3,'all','Все'],[4,'furniture','Мебель'],[5,'other','Прочее']]){
     const section=sections[i],items=ENTITY_LIST.filter(item=>key==='all'||item.category===key);
     assert.match(section,new RegExp(`aria-labelledby="section-entities-${key}"`));
