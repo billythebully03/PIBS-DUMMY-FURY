@@ -46,3 +46,15 @@ test('local pixel scene assets include a transparent car rather than a baked che
   }
   assert.deepEqual([desert.readUInt32BE(16),desert.readUInt32BE(20)], [344,192]);
 });
+
+test('the reference microphone has real transparency around its stand and boom', async () => {
+  const png = await readFile(new URL('../public/scene/props/microphone.png', import.meta.url));
+  const { w, h, alpha } = rgbaPixels(png);
+  assert.deepEqual([w,h], [126,329]);
+  for (const [x,y] of [[0,0],[125,0],[0,328],[125,328],[40,80],[90,160]]) {
+    assert.equal(alpha(x,y),0,`background ${x},${y} must be transparent, not a checkerboard`);
+  }
+  for (const [x,y] of [[110,10],[70,80],[63,160],[63,240],[40,300]]) {
+    assert.ok(alpha(x,y)>200,`microphone detail ${x},${y} is present`);
+  }
+});

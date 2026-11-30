@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CARRY_KINDS, WEAPON_KINDS, MICROPHONE_RADIUS, propBounds, dynamiteFusePoint, grabCarried, dropCarried } from './props';
+import { CARRY_KINDS, WEAPON_KINDS, MICROPHONE_RADIUS, propBounds, grabCarried, dropCarried, equipCarried, canCarry } from './props';
 import { setRadio } from './radio';
 
 export type Behavior = 'good' | 'passive' | 'aggressive' | 'evil';
@@ -47,16 +47,15 @@ export function initSocial(f,behavior='passive'){
   f.behavior=isBehavior(behavior)?behavior:'passive';f.behaviorIconTime=5;
   f.socialDecision=between(f,.8,2.5);f.socialGoal=null;f.combatTarget=null;f.combatTimeout=0;
   f.socialPartner=null;f.socialTimer=0;f.seatProp=null;f.bathProp=null;f.radioTarget=null;f.socialSpeechTimer=0;
-  f.micTarget=null;f.listeningMic=null;f.listenBlend=0;f.igniteTarget=null;
-  f.fearTime=0;f.blastAlert=null;f.blastEscapeClimb=false;
+  f.micTarget=null;f.listeningMic=null;f.listenBlend=0;
   f.friends=new Set();f.enemies=new Set();f.socialTruce=new Map();f.socialMemory=new Map();
   // Stagger perception across NPCs without consuming the combat RNG stream.
   f.activityCooldown=Object.create(null);f.calmUntil=0;f.threatCheck=.1+(f.ambientSeed>>>0)/4294967296*.2;f.memoryCheck=2;
   f.focusUntil=0;f.combatLastContact=null;f.friendFlash=0;f.friendNotice=null;
   f.angerTime=0;f.highlightTime=0;f.wetTime=0;f.carriedProp=null;f.pickupProp=null;
-  f.foamSlow=0;f.foamCoat=0;f.sprayCooldown=0;f.weaponDecision=0;
+  f.weaponDecision=0;
 }
-function isSocialState(state){return ['social_chat','social_dance','dance_exit','social_broadcast','social_listen','sit_enter','social_sit','sit_exit','radio_use','prop_pickup','bath_enter','social_bath','bath_exit','dynamite_ignite'].includes(state);}
+function isSocialState(state){return ['social_chat','social_dance','dance_exit','social_broadcast','social_listen','sit_enter','social_sit','sit_exit','radio_use','prop_pickup','bath_enter','social_bath','bath_exit'].includes(state);}
 export function endSocial(f,withPartner=true){
   if(!f)return;
   const partner=f.socialPartner;f.socialPartner=null;f.chatSession=null;
@@ -67,7 +66,7 @@ export function endSocial(f,withPartner=true){
     f.bathProp.occupiedBy=null;
     if(f.state==='social_bath'||f.state==='bath_exit'||(f.state==='bath_enter'&&f.st>1.3))f.wetTime=12;
   }
-  f.seatProp=null;f.bathProp=null;f.radioTarget=null;f.pickupProp=null;f.igniteTarget=null;f.socialGoal=null;
+  f.seatProp=null;f.bathProp=null;f.radioTarget=null;f.pickupProp=null;f.socialGoal=null;
   if(isSocialState(f.state)){f.state='idle';f.st=0;f.vx=0;f.vy=0;}
   if(withPartner&&partner?.socialPartner===f){partner.socialPartner=null;endSocial(partner,false);}
 }
@@ -138,7 +137,7 @@ function combatUrgency(game,f,o){
   if(!validTarget(game,f,o))return -1;
   const distance=Math.abs(o.x-f.x),near=clamp(1-distance/600,0,1);
   const directed=attackingPerson(o)===f?1:0;
-  const active=(o.state==='attack'||o.state==='spray'||o.state==='shove')?1:0;
+  const active=(o.state==='attack'||o.state==='shove')?1:0;
   const recent=clamp(1-(game.time-(f.socialMemory?.get(o)?.lastConflict??-Infinity))/5,0,1);
   return near*.5+directed*.45+active*.15+recent*.25+(f.combatTarget===o ? .35 : 0);
 }
@@ -202,9 +201,16 @@ function retreatFromThreat(f,source,duration){
 }
 export function noticeSocialHit(game,victim,attacker){
   if(!game.socialMode||!validTarget(game,victim,attacker)||!usable(victim))return;
-  // An argument's preliminary shoves are a bounded exchange, not yet a
-  // full-on fight. The ordinary hit path still animates the shove itself.
-  if(attacker.socialGoal?.kind==='scuffle'&&attacker.socialGoal.target===victim){
+  // An argument's preliminary shoves, including one possible reply, are a
+  // bounded exchange rather than an immediate fight. Decide the reply only
+  // once, and only when a real shove actually connects.
+  const attackingGoal=attacker.socialGoal,receivingGoal=victim.socialGoal;
+  if(attacker.state==='shove'&&attackingGoal?.target===victim&&receivingGoal?.target===attacker&&
+     ((attackingGoal.kind==='scuffle'&&receivingGoal.kind==='argument_wait')||
+      (attackingGoal.kind==='argument_wait'&&attackingGoal.counterInFlight&&receivingGoal.kind==='scuffle'))){
+    if(receivingGoal.kind==='argument_wait'&&!receivingGoal.replyDecided){
+      receivingGoal.replyDecided=true;receivingGoal.counterQueued=random(victim)<.42;
+    }
     victim.angerTime=3;recordConflict(game,victim,attacker);return;
   }
   endSocial(victim);if(victim.carriedProp&&!WEAPON_KINDS.includes(victim.carriedProp.kind))dropCarried(victim);
@@ -247,7 +253,7 @@ function observeThreats(game,f,dt){
     const direct=victim===f,friendInDanger=friends(f,victim);
     const radius=direct?430:friendInDanger?440:230;
     if(distance>radius)continue;
-    const active=['attack','spray','shove'].includes(source.state);
+    const active=['attack','shove'].includes(source.state);
     const score=(direct?1:friendInDanger ? .9 : .35)+clamp(1-distance/radius,0,1)*.35+(active ? .2 : 0);
     if(score>bestScore){bestScore=score;best={source,victim,direct,friendInDanger,distance,active};}
   }
@@ -272,14 +278,14 @@ function observeThreats(game,f,dt){
   // A passive person never initiates an attack just for seeing a threat.
   // They can stop a leisure activity, or flee when badly hurt / cornered by
   // an armed attacker. Peaceful strangers need not all react identically.
-  const shouldRetreat=direct?(occupied||f.hp<35||(armed&&distance<180&&random(f)<.25)||source.state==='spray'):
+  const shouldRetreat=direct?(occupied||f.hp<35||(armed&&distance<180&&random(f)<.25)):
     distance<200&&(occupied||(active&&random(f)<.28));
   if(shouldRetreat)retreatFromThreat(f,source,between(f,2.2,3.7));
 }
 export function socialOpponent(game,f,dt){
   if(f.behaviorIconTime>0&&f.visible)f.behaviorIconTime=Math.max(0,f.behaviorIconTime-dt);
   f.friendFlash=Math.max(0,(f.friendFlash||0)-dt);f.angerTime=Math.max(0,(f.angerTime||0)-dt);
-  f.highlightTime=Math.max(0,(f.highlightTime||0)-dt);f.sprayCooldown=Math.max(0,(f.sprayCooldown||0)-dt);
+  f.highlightTime=Math.max(0,(f.highlightTime||0)-dt);
   if(f.carriedProp){
     f.carryTime=(f.carryTime||0)-dt;
     if(f.carryTime<=0&&!f.combatTarget&&['idle','run'].includes(f.state))dropCarried(f);
@@ -437,7 +443,7 @@ function startRadioUse(game,f,p,on){
   f.state='radio_use';f.st=0;f.vx=0;f.dir=p.x>=f.x?1:-1;return true;
 }
 function startPickup(game,f,p,combat=false){
-  if(!(combat?usable(f)&&['idle','run'].includes(f.state):ready(f))||f.carriedProp||!p||p.holder||!CARRY_KINDS.includes(p.kind)||f.skin==='hector')return false;
+  if(!(combat?usable(f)&&['idle','run'].includes(f.state):ready(f))||!p||p.holder||!canCarry(f,p)||f.skin==='hector')return false;
   f.activityCooldown.pickup=game.time+20;
   f.socialGoal=null;f.pickupProp=p;f.state='prop_pickup';f.st=0;f.vx=0;f.dir=p.x>=f.x?1:-1;return true;
 }
@@ -496,9 +502,9 @@ function socialChoices(game,f){
   const bath=game.props.filter(p=>availableBath(game,p,f)&&Math.abs(p.x-f.x)<450)
     .sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
   if(bath&&f.skin!=='hector'&&!f.carriedProp&&open('bath')&&random(f)<.08)add('bath',bath,.4);
-  const pick=game.props.filter(p=>CARRY_KINDS.includes(p.kind)&&!p.holder&&!p.broken&&sameFloor(f,p)&&Math.abs(p.x-f.x)<380)
+  const pick=game.props.filter(p=>CARRY_KINDS.includes(p.kind)&&canCarry(f,p)&&!p.holder&&!p.broken&&sameFloor(f,p)&&Math.abs(p.x-f.x)<380)
     .sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
-  if(pick&&!f.carriedProp&&open('pickup')&&random(f)<.07)add('pickup',pick,.38);
+  if(pick&&open('pickup')&&random(f)<.07)add('pickup',pick,.38);
   if(nearby&&open('chat')&&Math.abs(nearby.x-f.x)<550&&random(f)<(friends(f,nearby) ? .78 : .48)){
     const familiarity=Math.max(0,f.socialMemory?.get(nearby)?.affinity||0);
     add('chat',nearby,.45+(friends(f,nearby) ? .19 : 0)+familiarity*.1);
@@ -632,15 +638,9 @@ export function updateSocialAI(game,f,dt){
   }
   if(f.state==='prop_pickup'){
     if(!f.pickupProp||!game.props.includes(f.pickupProp)||f.pickupProp.broken){endSocial(f);return true;}
-    if(f.st>=.4&&!f.carriedProp){if(!grabCarried(game,f,f.pickupProp)){endSocial(f);return true;}}
+    if(f.st>=.4&&f.pickupProp.holder!==f){if(!grabCarried(game,f,f.pickupProp)){endSocial(f);return true;}}
     const duration=f.pickupProp.kind==='radio'?1.3:.8;
     if(f.st>=duration){f.state='idle';f.st=0;f.pickupProp=null;}
-    return true;
-  }
-  if(f.state==='dynamite_ignite'){
-    const p=f.igniteTarget;
-    if(!p||!game.props.includes(p)||p.broken||(!p.armed&&Math.abs(p.x-f.x)>82)){endSocial(f);return true;}
-    if(f.st>=1.05)endSocial(f);
     return true;
   }
   if(f.state==='radio_use'){
@@ -673,12 +673,25 @@ export function updateSocialAI(game,f,dt){
       if(Math.abs(d)<25){f.socialGoal=null;f.vx*=.4;return true;}
       f.dir=Math.sign(d);f.ctrl.mx=f.dir;f.ctrl.run=true;return true;
     }else if(goal.kind==='argument_wait'){
-      if(!usable(goal.target)||goal.target.socialGoal?.kind!=='scuffle')f.socialGoal=null;
-      else f.dir=goal.target.x>=f.x?1:-1;
+      const o=goal.target;
+      if(!canMeet(game,f,o)||!sameFloor(f,o)||o.socialGoal?.kind!=='scuffle'||o.socialGoal.target!==f){f.socialGoal=null;return true;}
+      const delta=o.x-f.x,dist=Math.abs(delta);f.dir=delta>=0?1:-1;
+      // This branch is reached only after the stagger has ended. Give the
+      // original shover time to finish their animation, then step back in.
+      if(goal.counterInFlight)goal.counterInFlight=false;
+      if(goal.counterQueued){
+        if(dist>98){f.ctrl.mx=f.dir;return true;}
+        if(f.state==='idle'&&o.state==='idle'&&o.canBeHit()&&f.shoveCD<=0&&f.startShove(o)){
+          goal.counterQueued=false;goal.counterInFlight=true;
+        }
+      }
       return true;
     }else if(goal.kind==='scuffle'){
       const o=goal.target;if(!validTarget(game,f,o)||!sameFloor(f,o)){f.socialGoal=null;return true;}
       const delta=o.x-f.x,dist=Math.abs(delta);f.dir=delta>=0?1:-1;
+      // Do not steal the turn from someone recovering and approaching to reply.
+      if(o.socialGoal?.kind==='argument_wait'&&o.socialGoal.target===f&&
+         (o.socialGoal.counterQueued||o.socialGoal.counterInFlight))return true;
       if(goal.shoves<=0){if(f.state==='idle')finishScuffle(game,f,o);return true;}
       // Approach comfortably inside the 105-unit shove reach. Stopping at
       // 108 leaves a narrow dead zone where the next shove never starts.
@@ -705,11 +718,9 @@ export function updateSocialAI(game,f,dt){
       const p=goal.target;
       const valid=goal.kind==='chat'?canChat(game,f,p,!!goal.forced)&&ready(p):
         goal.kind==='seat'?availableChair(game,p,f):goal.kind==='bath'?availableBath(game,p,f):
-        goal.kind==='pickup'?p&&game.props.includes(p)&&!p.broken&&!p.holder&&!f.carriedProp:
+        goal.kind==='pickup'?p&&game.props.includes(p)&&!p.broken&&!p.holder&&canCarry(f,p):
         goal.kind==='break'?p&&p.kind==='vase'&&game.props.includes(p)&&!p.broken&&!p.holder:
         goal.kind==='water'?p&&p.kind==='bath'&&game.props.includes(p):
-        goal.kind==='ignite'?p&&p.kind==='dynamite'&&game.props.includes(p)&&!p.broken&&!p.armed&&!p.holder&&
-          !game.fighters.some(o=>o!==f&&usable(o)&&((o.socialGoal?.kind==='ignite'&&o.socialGoal.target===p)||(o.state==='dynamite_ignite'&&o.igniteTarget===p))):
         goal.kind==='broadcast'?openMicrophone(game,p,f):goal.kind==='listen'?!!activeSpeaker(game,p):
         goal.kind==='lamp'?p&&p.kind==='lamp'&&game.props.includes(p)&&!p.broken&&(!p.holder||usable(p.holder)):radioActive(game,p);
       if(!valid||!sameFloor(f,p)){f.socialGoal=null;return true;}
@@ -719,12 +730,6 @@ export function updateSocialAI(game,f,dt){
         // Approach the front of the seat, not its centre. Holding this side
         // while approaching prevents a tiny overshoot from flipping the NPC.
         desired=clamp(p.x+(p.facing||1)*(p.w/2+20),f.minX+3,f.maxX-3);range=20;
-      }else if(goal.kind==='ignite'){
-        const side=goal.side??(f.x<=p.x?-1:1),tip=dynamiteFusePoint(p);goal.side=side;
-        // Approach a raised fuse a little closer so the same arm can actually
-        // reach it. Keep the chosen side stable while the prop settles.
-        const spacing=42-14*clamp((f.gy-tip.y-65)/100,0,1);
-        desired=clamp(tip.x+side*spacing,f.minX+2,f.maxX-2);range=12;
       }else if(goal.kind==='chat'){
         // Do not stop just short of the minimum hand-gesture distance.
         desired=chatSpot(game,f,p);range=2;
@@ -759,10 +764,6 @@ export function updateSocialAI(game,f,dt){
       if(goal.kind==='seat'){if(!trySeat(game,f,p))f.socialGoal=null;}
       else if(goal.kind==='bath'){if(!tryBath(game,f,p))f.socialGoal=null;}
       else if(goal.kind==='pickup'){if(!startPickup(game,f,p))f.socialGoal=null;}
-      else if(goal.kind==='ignite'){
-        f.socialGoal=null;f.igniteTarget=p;f.igniteLit=false;f.state='dynamite_ignite';f.st=0;
-        f.vx=0;f.dir=p.x>=f.x?1:-1;
-      }
       else if(goal.kind==='chat')startChat(game,f,p,!!goal.forced);
       else if(goal.kind==='dance')startDance(game,f,p);
       else if(goal.kind==='broadcast')startBroadcast(game,f,p);
@@ -793,35 +794,36 @@ export function updateSocialAI(game,f,dt){
 export function avoidSocialCrowd(game,f,dt){
   if(!usable(f)||!['idle','run'].includes(f.state))return;
   const direction=Math.sign(f.ctrl.mx||f.vx);if(!direction)return;
-  for(const other of game.fighters){
-    if(other===f||!usable(other)||!sameFloor(f,other)||
-       !['social_dance','social_chat','social_broadcast','social_listen'].includes(other.state))continue;
-    const ahead=(other.x-f.x)*direction;
+  const activities=game.fighters.filter(other=>other!==f&&usable(other)&&sameFloor(f,other)&&
+    ['social_dance','social_chat','social_broadcast','social_listen','sit_enter','social_sit','sit_exit',
+      'bath_enter','social_bath','bath_exit'].includes(other.state));
+  const blocked=dir=>activities.some(other=>{
+    const ahead=(other.x-f.x)*dir;
     // Someone placed directly on top of an activity may walk outward.
-    if(ahead<1||ahead>100+Math.max(0,f.vx*direction)*dt+4)continue;
-    f.vx=0;f.ctrl.run=false;
-    if(f.socialGoal)f.ctrl.mx=0;
-    else {f.dir=-direction;f.ctrl.mx=-direction;}
-    return;
+    return ahead>=1&&ahead<=100+Math.max(0,f.vx*dir)*dt+4;
+  });
+  if(!blocked(direction))return;
+  f.vx=0;f.ctrl.run=false;
+  if(f.socialGoal){
+    // A command waits for room instead of silently reversing its destination.
+    f.ctrl.mx=0;return;
   }
+  // Stop and wait before taking another route. Persist the choice in the
+  // wandering brain; otherwise it reasserts the old direction next frame or
+  // paces rapidly between two adjacent activities.
+  f.ctrl.mx=0;
+  f.autopilot.wanderResumeDir=blocked(-direction)?0:-direction;
+  f.autopilot.wanderAction='stand';f.autopilot.wanderT=between(f,1.1,1.8);
 }
 // A fighter who is already in a fight can make one bounded trip to a nearby
 // weapon, rather than trying again every frame or pursuing it into a wall.
-export function startSpray(f,target=null){
-  if(!usable(f)||f.carriedProp?.kind!=='extinguisher'||!['idle','run'].includes(f.state)||f.sprayCooldown>0)return false;
-  if(target)f.dir=target.x>=f.x?1:-1;
-  f.state='spray';f.st=0;f.vx=0;f.sprayEmit=0;f.sprayCooldown=between(f,4.5,7);return true;
-}
 export function updateCombatSocial(game,f,opponent,dt){
   if(f.state==='prop_pickup'){updateSocialAI(game,f,dt);return true;}
-  if(f.state==='spray'){clearControls(f);return true;}
-  if(f.carriedProp?.kind==='extinguisher'&&f.state==='idle'&&f.sprayCooldown<=0&&sameFloor(f,opponent)&&
-     Math.abs(f.x-opponent.x)>85&&Math.abs(f.x-opponent.x)<370&&random(f)<dt*1.4&&startSpray(f,opponent))return true;
-  if(!['idle','run'].includes(f.state)||f.carriedProp||f.skin==='hector')return false;
+  if(!['idle','run'].includes(f.state)||f.skin==='hector'||(f.carriedProp&&!f.weaponPlan?.forced))return false;
   if(['negan','chester','salamanca_axe'].includes(f.skin)&&!f.batLost&&!f.weaponPlan?.forced)return false;
   let plan=f.weaponPlan;
   f.weaponDecision=(f.weaponDecision||0)-dt;
-  if(plan&&(!game.props.includes(plan.prop)||plan.prop.holder||plan.prop.broken||plan.until<game.time||!sameFloor(f,plan.prop))){f.weaponPlan=null;plan=null;}
+  if(plan&&(!game.props.includes(plan.prop)||plan.prop.holder||plan.prop.broken||!canCarry(f,plan.prop)||plan.until<game.time||!sameFloor(f,plan.prop))){f.weaponPlan=null;plan=null;}
   if(!plan&&f.weaponDecision<=0){
     f.weaponDecision=between(f,4,7);
     const p=game.props.filter(p=>WEAPON_KINDS.includes(p.kind)&&!p.holder&&!p.broken&&sameFloor(f,p)&&Math.abs(p.x-f.x)<350)
@@ -840,7 +842,8 @@ export function commandSocial(game,actor,target,action){
     if(friends(actor,target)){actor.friends.delete(target);target.friends.delete(actor);actor.friendNotice=null;target.friendNotice=null;}
     return beginAggression(game,actor,target,true);
   }
-  if(action==='drop')return actor.carriedProp===target&&!!dropCarried(actor);
+  if(action==='drop')return target.holder===actor&&!!dropCarried(actor,target);
+  if(action==='equip')return equipCarried(actor,target);
   if(action==='stopBroadcast'){
     if(actor.micTarget!==target||actor.state!=='social_broadcast')return false;
     endSocial(actor);return true;
@@ -854,7 +857,7 @@ export function commandSocial(game,actor,target,action){
     // An explicit weapon pickup is compatible with combat; leisure actions
     // are not allowed to erase a fight (nor the opponent's memory of it).
     if(action==='pickup'&&WEAPON_KINDS.includes(target.kind)&&game.props.includes(target)&&
-       !target.broken&&!target.holder&&!actor.carriedProp&&actor.skin!=='hector'){
+       !target.broken&&!target.holder&&canCarry(actor,target)&&actor.skin!=='hector'){
       actor.weaponPlan={prop:target,until:game.time+8,forced:true};return true;
     }
     return false;
@@ -871,14 +874,9 @@ export function commandSocial(game,actor,target,action){
     }
     endSocial(actor);reserveGoal(actor,'listen',target,{forced:true});return true;
   }
-  if(action==='ignite'){
-    if(target.kind!=='dynamite'||!game.props.includes(target)||target.broken||target.holder||target.armed||
-       game.fighters.some(o=>o!==actor&&usable(o)&&((o.socialGoal?.kind==='ignite'&&o.socialGoal.target===target)||(o.state==='dynamite_ignite'&&o.igniteTarget===target))))return false;
-    endSocial(actor);reserveGoal(actor,'ignite',target,{forced:true});return true;
-  }
   if(action==='seat'||action==='bath'||action==='pickup'||action==='water'||action==='break'){
     const ok=action==='seat'?availableChair(game,target,actor):action==='bath'?availableBath(game,target,actor):
-      action==='pickup'?CARRY_KINDS.includes(target.kind)&&game.props.includes(target)&&!target.holder&&!actor.carriedProp:
+      action==='pickup'?CARRY_KINDS.includes(target.kind)&&game.props.includes(target)&&!target.holder&&canCarry(actor,target):
       action==='break'?target.kind==='vase'&&game.props.includes(target)&&!target.broken&&!target.holder:
       target.kind==='bath'&&game.props.includes(target);
     if(!ok)return false;
@@ -902,13 +900,14 @@ function drawMood(g,x,y,angry=false){
   // Use the player's own good-behaviour icon for all happy/relaxed moods.
   // The tiny fallback is only used while the local image is unavailable.
   x=Math.round(x/2)*2;y=Math.round(y/2)*2;
-  const image=!angry&&iconFor('good');
+  const image=iconFor(angry?'evil':'good');
   if(image?.complete&&image.naturalWidth){g.drawImage(image,x-11,y-19,22,22);return;}
-  g.fillStyle=angry?'#e16b66':'#efd274';g.fillRect(x-9,y-17,18,16);
-  g.fillStyle=angry?'#ffb0a0':'#ffe8a0';g.fillRect(x-7,y-16,14,3);
+  // For an argument never substitute a hand-drawn face for the supplied icon.
+  if(angry)return;
+  g.fillStyle='#efd274';g.fillRect(x-9,y-17,18,16);
+  g.fillStyle='#ffe8a0';g.fillRect(x-7,y-16,14,3);
   g.fillStyle='#453234';g.fillRect(x-5,y-12,3,3);g.fillRect(x+2,y-12,3,3);
-  if(angry){g.fillRect(x-6,y-14,4,2);g.fillRect(x+2,y-14,4,2);g.fillRect(x-3,y-5,6,2);}
-  else {g.fillRect(x-5,y-6,2,2);g.fillRect(x+3,y-6,2,2);g.fillRect(x-3,y-4,6,2);}
+  g.fillRect(x-5,y-6,2,2);g.fillRect(x+3,y-6,2,2);g.fillRect(x-3,y-4,6,2);
 }
 export function drawSocialEffects(g,game){
   for(const mic of game.props)if(mic.kind==='microphone'&&activeSpeaker(game,mic)){
@@ -929,7 +928,7 @@ export function drawSocialEffects(g,game){
   }
   game.friendLinks=[];
   for(const f of game.fighters){
-    if(!usable(f)||!f.rig||(f.fearTime||0)>0)continue;
+    if(!usable(f)||!f.rig)continue;
     const x=f.rig.head.x,y=f.rig.head.y-48;
     if(f.state==='social_bath'||(f.state==='social_sit'&&f.seatRelaxed&&!f.listeningMic)){
       g.save();drawMood(g,x,y-3);g.restore();continue;
@@ -971,7 +970,7 @@ export function drawSocialEffects(g,game){
 }
 export function drawBehaviorIcons(g,game){
   for(const f of game.fighters){
-    if(!usable(f)||!f.rig||(f.fearTime||0)>0||!(f.behaviorIconTime>0)||f.state==='social_bath'||
+    if(!usable(f)||!f.rig||!(f.behaviorIconTime>0)||f.state==='social_bath'||
        (f.state==='social_sit'&&f.seatRelaxed&&!f.listeningMic)||f.friendFlash>0||f.angerTime>0)continue;
     const image=iconFor(f.behavior),x=f.rig.head.x,y=f.rig.head.y-48;
     g.save();g.globalAlpha=.38+.62*(.5+.5*Math.sin((5-f.behaviorIconTime)*5));

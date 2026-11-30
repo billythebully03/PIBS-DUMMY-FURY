@@ -137,27 +137,7 @@ function drawPan(g,p){
   px(g,52,19,2,2,'#c4c6b9');px(g,56,19,2,2,'#a8ada3');
   g.restore();
 }
-function drawDynamite(g,p){
-  g.save();g.scale(p.w/48,p.h/42);g.translate(-24,-21);
-  // Three individually shaded paper sticks, bound together with two bands.
-  // The fuse belongs to the centre stick, not to the floating countdown.
-  for(const [x,top,bottom,body,shine] of [[3,11,38,'#ac3029','#ed6250'],[17,8,39,'#c43b30','#f07859'],[31,11,38,'#9d2826','#df5547']]){
-    px(g,x+2,top-2,10,2,'#302020');px(g,x,top,14,bottom-top,'#302020');
-    px(g,x+1,top+1,12,bottom-top-2,body);px(g,x+2,top+2,4,bottom-top-5,shine);
-    px(g,x+10,top+2,2,bottom-top-5,'#742321');px(g,x+2,bottom-3,10,2,'#60201f');
-    px(g,x+3,top,8,2,'#eaa581');
-  }
-  px(g,3,20,42,5,'#2a2420');px(g,5,21,38,2,'#766446');
-  px(g,4,31,40,4,'#292320');px(g,6,31,36,1,'#a28a64');
-  px(g,22,5,3,4,'#33281e');px(g,24,3,4,3,'#80633d');px(g,27,1,3,3,'#b49a68');
-  if(p.armed){
-    const flicker=Math.sin((p.fuseAge||0)*32)>0?1:0;
-    px(g,27,0,4,4,'#f18b32');px(g,28-flicker,-2,3,4,'#ffe28b');
-  }
-  g.restore();
-}
 export function drawProceduralProp(g,p){
-  if(p.kind==='dynamite')return drawDynamite(g,p);
   if(p.kind==='lamp')return drawTableLamp(g,p);
   if(p.kind==='plant')return drawPlant(g,p);
   if(p.kind==='microphone')return drawMicrophone(g,p);
@@ -172,12 +152,6 @@ export function drawProceduralProp(g,p){
     px(g,25,68,50,13,'#a65c66');px(g,29,79,42,12,'#76404c');px(g,34,90,32,6,'#30232a');
     px(g,28,49,44,4,'#e2a49c');px(g,35,54,4,4,'#f2c5ab');px(g,43,55,4,4,'#e8b5a9');px(g,51,54,4,4,'#f2c5ab');px(g,59,55,4,4,'#d79a91');
     px(g,32,5,36,4,'#dca0a0');px(g,39,6,20,3,'#52313a');
-  }else if(p.kind==='extinguisher'){
-    px(g,28,20,45,72,'#281f22');px(g,33,17,35,76,'#6f2025');px(g,33,24,31,61,'#b93432');
-    px(g,37,25,9,57,'#df5b49');px(g,60,25,7,55,'#8b2527');px(g,34,48,31,19,'#eee1c5');
-    px(g,39,52,21,3,'#a5322f');px(g,39,58,18,3,'#777368');px(g,39,63,13,2,'#777368');
-    px(g,43,10,15,9,'#403a37');px(g,31,6,35,5,'#302d2c');px(g,35,3,26,3,'#b1a690');
-    px(g,61,10,18,5,'#302d2c');px(g,75,12,5,24,'#302d2c');px(g,72,31,9,4,'#b4aaa0');
   }
   g.restore();
 }

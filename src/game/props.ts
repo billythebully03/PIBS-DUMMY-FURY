@@ -6,13 +6,21 @@ import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
-export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'dynamite' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
-export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'dynamite', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
-export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','extinguisher'];
-export const WEAPON_KINDS = ['pan','bat','guitar','extinguisher'];
+export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'knife' | 'pistol' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'knife', 'pistol', 'plant', 'bath'] as const;
+export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','knife','pistol'];
+export const WEAPON_KINDS = ['pan','bat','guitar','knife','pistol'];
+export const weaponSlot=kind=>['knife','pistol'].includes(kind)?'holster':['bat','guitar','pan'].includes(kind)?'back':null;
+export function canCarry(f,p){
+  if(!f||!p||!CARRY_KINDS.includes(p.kind))return false;
+  const slot=weaponSlot(p.kind),current=f.carriedProp;
+  if(!slot)return !current;
+  if(current&&!WEAPON_KINDS.includes(current.kind))return false;
+  return !f.weaponSlots?.[slot]&&(!current||weaponSlot(current.kind)!==slot);
+}
 // Shared by the chair orientation and the speaker/listener AI.
 export const MICROPHONE_RADIUS = 420;
-const IMAGE_KINDS = ['table','chair','radio'];
+const IMAGE_KINDS = ['table','chair','radio','microphone'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
 const { Engine, Bodies, Body, Composite, Events, Sleeping } = Matter;
@@ -51,8 +59,8 @@ function makeParts(kind,w,h) {
   return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
-  const sizes={radio:[96,60],microphone:[68,200],dynamite:[48,42],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
-    guitar:[132,48],extinguisher:[46,92],plant:[82,112],bath:[230,100]};
+  const sizes={radio:[96,60],microphone:[68,175],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
+    guitar:[132,48],knife:[50,20],pistol:[48,32],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
   else if(kind==='chair'){w=72+random()*5;h=96+random()*5;}
@@ -65,6 +73,7 @@ function makeProp(kind,x,y,floor,random=Math.random) {
     parts:makeParts(kind,w,h),broken:false,holder:null,occupiedBy:null,
     impactLock:0,thrownBy:null,throwTime:0,hitIds:new Set(),frameDX:0,frameDY:0,
     playing:false,pending:false,noteTimer:0,on:false,flowers:kind==='plant'&&random()<.5,
+    ammo:kind==='pistol'?8:undefined,magazineSize:kind==='pistol'?8:undefined,
     waterOn:false,hot:true,waterLevel:.65,warmth:0,waterTime:0
   };
 }
@@ -72,12 +81,6 @@ export function propBounds(p) {
   const c=Math.abs(Math.cos(p.angle||0)),s=Math.abs(Math.sin(p.angle||0));
   const ex=(p.w*c+p.h*s)/2,ey=(p.h*c+p.w*s)/2;
   return {left:p.x-ex,right:p.x+ex,top:p.y-ey,bottom:p.y+ey,ex,ey};
-}
-// The drawn fuse tip in world coordinates, including a fallen or flipped
-// bundle's transform. Used by both the reaching hand and the ignition check.
-export function dynamiteFusePoint(p){
-  const x=(p.facing||1)*p.w/12,y=-p.h*20/42,a=p.angle||0;
-  return {x:p.x+x*Math.cos(a)-y*Math.sin(a),y:p.y+x*Math.sin(a)+y*Math.cos(a)};
 }
 // The nearest microphone takes precedence over a table, on the same floor.
 // Re-evaluating after physics also handles a stand being moved or removed; an
@@ -137,7 +140,7 @@ export function removeProp(game,p){
   }
   if(p.holder){
     const owner=p.holder;
-    if(owner.carriedProp===p)dropCarried(owner);
+    if(owner.carriedProp===p||Object.values(owner.weaponSlots||{}).includes(p))dropCarried(owner,p);
     if(owner.heldProp===p)owner.heldProp=null;
     p.holder=null;
   }
@@ -166,13 +169,14 @@ export function drawProp(g,p) {
     g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
     g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
     g.fillStyle='#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
-  }else if(p.kind==='bat'||p.kind==='guitar')drawWeaponProp(g,p);
+  }else if(['bat','guitar','knife','pistol'].includes(p.kind))drawWeaponProp(g,p);
   else if(image?.complete&&image.naturalWidth){
     if(p.kind==='fragment'){
       const c=p.clip;
       g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
     }else g.drawImage(image,-p.w/2,-p.h/2,p.w,p.h);
-  }else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
+  }else if(kind==='microphone')drawProceduralProp(g,p);
+  else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
   else {
     if(p.kind==='pan'&&p.holder&&p.weaponFlip<0)g.scale(1,-1);
     drawProceduralProp(g,p);
@@ -343,10 +347,10 @@ export function updateProps(game,dt){
     p.frameX=p.x;p.frameY=p.y;
     if(p.holder){
       const f=p.holder,chair=p.kind==='chair'&&f.state==='chair_throw'&&f.heldProp===p;
-      const carrying=CARRY_KINDS.includes(p.kind)&&f.carriedProp===p;
+      const carrying=CARRY_KINDS.includes(p.kind)&&(f.carriedProp===p||Object.values(f.weaponSlots||{}).includes(p));
       if(!game.fighters.includes(f)||f.hp<=0||(!chair&&!carrying)){
         if(f.heldProp===p)releaseChair(f,false);
-        else if(f.carriedProp===p)dropCarried(f);
+        else if(carrying)dropCarried(f,p);
         else p.holder=null;
       }
     }
@@ -389,70 +393,100 @@ export function disposeProps(game){
   game.radioNotes=[];
 }
 
+export function carriedWeapons(f){
+  return Object.values(f?.weaponSlots||{}).filter(p=>p&&p.holder===f);
+}
 export function grabCarried(game,f,p){
-  if(!f||!p||!game.props.includes(p)||p.broken||p.holder||f.carriedProp||!CARRY_KINDS.includes(p.kind)||
+  if(!f||!p||!game.props.includes(p)||p.broken||p.holder||!canCarry(f,p)||
      Math.abs(f.gy-p.floor)>30||Math.abs(f.x-p.x)>100)return false;
-  // Preserve the contact point: lifting starts at the real object instead of
-  // teleporting it straight from the floor to the hand or shoulder.
+  // Preserve the contact point for the actual lifting animation.
   p.pickupFrom=f.state==='prop_pickup'?{x:p.x,y:p.y,angle:p.angle||0}:null;
-  p.holder=f;p.thrownBy=null;p.vx=p.vy=p.spin=0;f.carriedProp=p;
+  p.holder=f;p.thrownBy=null;p.vx=p.vy=p.spin=0;
+  const slot=weaponSlot(p.kind);
+  if(slot){f.weaponSlots ||= {back:null,holster:null};f.weaponSlots[slot]=p;}
+  f.carriedProp=p;f.gunDraw=0;f.gunAimZone=null;
   f.carryTime=12+(f.ambientRandom?.()??Math.random())*12;
   if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
   positionCarried(f);return true;
 }
-export function dropCarried(f){
-  const p=f?.carriedProp;if(!p)return null;
-  const a=f.atk;
-  const usingItem=f.state==='attack'&&a&&!f.boxing&&(
-    (p.kind==='bat'&&a.bat&&!a.guitar&&!a.pan&&!a.extinguisher&&!a.axe)||
-    (p.kind==='guitar'&&a.guitar)||(p.kind==='pan'&&a.pan)||(p.kind==='extinguisher'&&a.extinguisher));
-  if(usingItem){f.state=f.y>0?'air':'idle';f.st=0;f.atk=null;f.queued=false;}
-  p.holder=null;f.carriedProp=null;p.pickupFrom=null;p.carriedStowed=false;p.floor=f.gy;p.angle=0;p.facing=1;p.weaponFlip=1;
-  if(f.state==='prop_pickup'){f.pickupProp=null;f.state='idle';f.st=0;}
-  p.x=clamp(f.x+f.dir*42,f.minX+p.w/2,f.maxX-p.w/2);
+export function equipCarried(f,p){
+  if(!f||!p||p.holder!==f||!weaponSlot(p.kind)||!carriedWeapons(f).includes(p)||
+     !['idle','run'].includes(f.state))return false;
+  if(f.carriedProp!==p){f.carriedProp=p;f.gunDraw=0;f.gunAimZone=null;positionCarried(f);}
+  return true;
+}
+export function dropCarried(f,item=f?.carriedProp){
+  const p=item;if(!f||!p||p.holder!==f)return null;
+  const active=f.carriedProp===p,a=f.atk;
+  const usingItem=active&&f.state==='attack'&&a&&!f.boxing&&(
+    (p.kind==='bat'&&a.bat&&!a.guitar&&!a.pan&&!a.axe)||
+    (p.kind==='guitar'&&a.guitar)||(p.kind==='pan'&&a.pan)||(p.kind==='knife'&&a.knife));
+  if(usingItem||(active&&p.kind==='pistol'&&['pistol_fire','pistol_reload'].includes(f.state))){
+    f.state=f.y>0?'air':'idle';f.st=0;f.atk=null;f.queued=false;f.gunShotPending=false;
+  }
+  const slot=weaponSlot(p.kind);if(slot&&f.weaponSlots?.[slot]===p)f.weaponSlots[slot]=null;
+  p.holder=null;
+  if(active){f.carriedProp=carriedWeapons(f)[0]||null;f.gunDraw=0;f.gunAimZone=null;}
+  p.pickupFrom=null;p.carriedStowed=false;p.floor=f.gy;p.angle=0;p.facing=1;p.weaponFlip=1;
+  if(f.state==='prop_pickup'&&f.pickupProp===p){f.pickupProp=null;f.state='idle';f.st=0;}
+  p.x=clamp(f.x+f.dir*(active?42:-24),f.minX+p.w/2,f.maxX-p.w/2);
   p.y=Math.min(f.gy-p.h/2,(f.rig?.wN.y??f.gy-100));
   p.vx=(f.vx||0)*.35;p.vy=-25;p.spin=f.dir*.35;
   return p;
 }
-export function stowsCarriedWeapon(f){
-  if(!['bat','guitar','pan'].includes(f?.carriedProp?.kind))return false;
+export function dropAllCarried(f){
+  const items=new Set([f?.carriedProp,...carriedWeapons(f)]);
+  for(const p of items)if(p)dropCarried(f,p);
+}
+export function stowsCarriedWeapon(f,p=f?.carriedProp){
+  const slot=weaponSlot(p?.kind);if(!slot)return false;
+  if(p!==f.carriedProp)return true;
+  if(p.kind==='pistol')return !(f.gunDraw>.001&&['idle','run','pistol_fire','pistol_reload'].includes(f.state));
   if(f.state==='attack'&&!f.boxing)return false;
-  // In an actual fight the found weapon uses the same ready grip as its
-  // original. During leisure and actions using the hands it goes behind the
-  // body, just like the signature bat or guitar.
+  // Small weapons rest at the hip; larger ones go on the back. Both are
+  // ready in combat, while social actions keep the hands free.
   return !((f.peaceful===false||f.combatTarget)&&['idle','run','hop','air','dash'].includes(f.state));
 }
-export function positionCarried(f){
-  const p=f?.carriedProp,R=f?.rig;if(!p||!R)return;
+function positionItem(f,p){
+  const R=f.rig;if(!p||!R)return;
   p.floor=f.gy;p.vx=p.vy=p.spin=0;
-  const stowed=stowsCarriedWeapon(f);p.carriedStowed=stowed;
+  const stowed=stowsCarriedWeapon(f,p);p.carriedStowed=stowed;
   let x,y,angle,facing=1,flip=1;
   if(p.kind==='radio'){
-    // The sprite's centre rests over the back of the shoulder (the rig's
-    // shoulder joint is at the neck centre in this side view). Keep the box
-    // behind the face instead of making the head appear inside the speakers.
     x=R.sh.x-f.dir*30;y=R.sh.y-p.h*.32;angle=0;facing=f.dir;
+  }else if(stowed&&weaponSlot(p.kind)==='holster'){
+    // Barrel/blade down beside the rear hip, never over the face or hands.
+    x=R.pel.x-f.dir*22;y=R.pel.y+6;angle=Math.PI/2;flip=f.dir;
   }else if(stowed){
     const dx=R.pel.x-R.sh.x,dy=R.pel.y-R.sh.y,a=Math.atan2(dy,dx);
     const offset=p.kind==='bat'?50:p.kind==='guitar'?44:p.w*.38;
     x=R.sh.x-f.dir*13+Math.cos(a)*offset;y=R.sh.y-8+Math.sin(a)*offset;
     angle=a;flip=f.dir;
+  }else if(p.kind==='pistol'){
+    const v=R.gunDir||{x:f.dir,y:0},a=Math.atan2(v.y,v.x),hand=R.wN;
+    // The grip point is eight pixels behind the sprite centre. The weapon is
+    // painted before the near arm, so that hand covers the grip, not vice versa.
+    const hx=hand.x+v.x*8,hy=hand.y+v.y*8;
+    const u=ease(clamp(((f.gunDraw||0)-.2)/.8,0,1));
+    x=lerp(R.pel.x-f.dir*22,hx,u);y=lerp(R.pel.y+6,hy,u);
+    const from=Math.PI/2,da=Math.atan2(Math.sin(a-from),Math.cos(a-from));
+    angle=from+da*u;flip=f.dir;
+  }else if(p.kind==='knife'){
+    const dx=R.wN.x-R.eN.x,dy=R.wN.y-R.eN.y,l=Math.hypot(dx,dy)||1;
+    x=R.wN.x+dx/l*15;y=R.wN.y+dy/l*15;angle=Math.atan2(dy,dx);flip=f.dir;
   }else if(WEAPON_KINDS.includes(p.kind)&&R.bd&&!f.boxing){
-    // Identical handle origins and two-hand direction to the original art.
-    const v=R.bd,offset=p.kind==='bat'?54-16:p.kind==='guitar'?48-30:p.kind==='pan'?34:p.w*.3;
+    const v=R.bd,offset=p.kind==='bat'?54-16:p.kind==='guitar'?48-30:34;
     x=R.wN.x+v.x*offset;y=R.wN.y+v.y*offset;
     angle=Math.atan2(v.y,v.x);flip=v.x<0?-1:1;
   }else{
     x=R.wN.x+f.dir*(p.kind==='lamp'?3:p.w*.27);
-    y=R.wN.y-(p.kind==='lamp'?p.h*.34:p.kind==='extinguisher'?p.h*.25:0);
-    angle=p.kind==='lamp'||p.kind==='extinguisher'?0:f.dir*.22;facing=f.dir;
+    y=R.wN.y-(p.kind==='lamp'?p.h*.34:0);
+    angle=p.kind==='lamp'?0:f.dir*.22;facing=f.dir;
   }
   if(p.pickupFrom&&f.state==='prop_pickup'){
     const start=p.pickupFrom,duration=p.kind==='radio'?.9:.4;
     const u=ease((f.st-.4)/duration);
     if(p.kind==='radio'){
-      // First bring the box around the back at chest height, below the head;
-      // then lift it onto the shoulder. The head is always the front layer.
       const middle={x:R.sh.x-f.dir*p.w*.5,y:R.sh.y+p.h*.48};
       if(u<.55){const t=ease(u/.55);x=lerp(start.x,middle.x,t);y=lerp(start.y,middle.y,t);}
       else {const t=ease((u-.55)/.45);x=lerp(middle.x,x,t);y=lerp(middle.y,y,t);}
@@ -460,6 +494,11 @@ export function positionCarried(f){
     const da=Math.atan2(Math.sin(angle-start.angle),Math.cos(angle-start.angle));angle=start.angle+da*u;
   }else p.pickupFrom=null;
   p.x=x;p.y=y;p.angle=angle;p.facing=facing;p.weaponFlip=flip;
+}
+export function positionCarried(f){
+  if(!f?.rig)return;
+  const items=new Set([f.carriedProp,...carriedWeapons(f)]);
+  for(const p of items)if(p)positionItem(f,p);
 }
 
 export function strikeProp(game,f,attack,maxDistance=Infinity){

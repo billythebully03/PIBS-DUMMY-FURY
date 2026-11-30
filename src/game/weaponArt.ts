@@ -63,6 +63,49 @@ export function drawGuitarShape(g,damage=0,flex=0){
   g.restore();g.restore();
 }
 
+// Small found weapons use the same hard-edged, restrained palette as the
+// fighters and larger props. Their silhouettes follow the supplied chef's
+// knife and compact semiautomatic pistol, rather than generic icons.
+function drawKnife(g,p){
+  const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  g.save();g.scale(p.w/25,p.h/10);g.translate(-12.5,-5);
+  // Black, slightly curved handle with three steel rivets and a full tang.
+  px(0,4,9,4,'#18191b');px(1,3,7,5,'#222426');px(1,4,7,3,'#35373a');
+  px(2,4,1,1,'#b6b9b5');px(4,5,1,1,'#c5c7c1');px(6,4,1,1,'#b6b9b5');
+  px(1,7,6,1,'#0c1012');px(8,3,2,5,'#292e31');px(8,3,1,4,'#a3aaa8');
+  // Broad chef's blade: dark outline, satin face and a sharpened stepped edge.
+  for(let x=10;x<25;x++){
+    const top=x<21?2:2+Math.floor((x-20)/2);
+    const bottom=x<13?8:x<18?7:x<22?6:x<24?5:4;
+    if(bottom<top)continue;
+    px(x,top,1,bottom-top+1,'#293036');
+    if(bottom-top>1){px(x,top+1,1,bottom-top-1,'#b2b8b6');px(x,top+1,1,1,'#e2e2d6');}
+    if(bottom-top>2)px(x,bottom-1,1,1,'#d4d6cf');
+  }
+  px(10,3,8,1,'#ebebe1');px(10,6,7,1,'#8d9696');
+  g.restore();
+}
+function drawPistol(g,p){
+  const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  g.save();g.scale(p.w/24,p.h/16);g.translate(-12,-8);
+  // Rear and front sights, dark slide, bevel, ejection port and muzzle.
+  px(5,1,3,2,'#121519');px(20,1,2,2,'#121519');
+  px(3,2,20,6,'#14171b');px(4,2,19,1,'#5d6365');
+  px(4,3,18,3,'#43494c');px(4,6,18,1,'#2a3034');px(22,3,1,4,'#202428');
+  px(11,3,5,2,'#272d30');px(12,3,4,1,'#6a6d6a');
+  for(const x of [5,6,7,8])px(x,3,1,3,x%2?'#282d30':'#697071');
+  // Frame and squared trigger guard; the opening remains transparent-dark.
+  px(3,7,13,2,'#181c20');px(4,7,10,1,'#51585a');
+  px(10,8,5,1,'#282e31');px(14,9,1,3,'#1a1e21');
+  px(10,11,5,1,'#24292c');px(10,9,1,2,'#282d30');px(12,9,1,2,'#3e4446');
+  // Angled stippled grip and a flush magazine base, matching the reference.
+  px(4,8,5,2,'#1a1e21');px(3,10,6,2,'#22272b');px(2,12,6,3,'#1b2023');
+  px(3,10,4,4,'#3b4142');px(3,14,5,1,'#363c3d');px(2,15,6,1,'#101417');
+  for(const [x,y] of [[4,10],[6,10],[3,12],[5,12],[7,12],[4,13],[6,14]])px(x,y,1,1,'#59605e');
+  px(7,8,2,1,'#707673');
+  g.restore();
+}
+
 // Called in a prop's local coordinates. A held prop is placed so that these
 // exact handle origins coincide with the original fighters' animated grip.
 export function drawWeaponProp(g,p){
@@ -73,6 +116,7 @@ export function drawWeaponProp(g,p){
     if(image)g.drawImage(image,-BAT_LENGTH/2,-BAT_HEIGHT/2,BAT_LENGTH,BAT_HEIGHT);
   }else if(p.kind==='guitar'){
     g.translate(-48,0);drawGuitarShape(g,p.guitarDamage||0,p.guitarFlex||0);
-  }
+  }else if(p.kind==='knife')drawKnife(g,p);
+  else if(p.kind==='pistol')drawPistol(g,p);
   g.restore();
 }
