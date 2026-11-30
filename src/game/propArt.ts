@@ -120,38 +120,24 @@ function drawMicrophone(g,p){
   for(let x=11;x<24;x+=3){px(g,x,6,1,4,'#333b3d');px(g,x+1,7,1,2,'#abb0a7');}
   g.restore();
 }
-function drawPan(g,p){
-  g.save();g.scale(p.w/100,p.h/35);g.translate(-50,-17.5);
-  // A long, riveted grip and the stepped oval lip, interior and thick bottom
-  // of a cast-iron pan; it reads as a skillet even at the small menu scale.
-  px(g,2,15,52,7,'#17181b');px(g,5,14,43,8,'#25262a');
-  px(g,6,15,40,2,'#77736d');px(g,6,18,40,3,'#444441');
-  px(g,7,20,39,1,'#292a2c');px(g,9,16,4,2,'#151719');
-  px(g,43,15,11,6,'#8e918c');px(g,46,16,7,2,'#c2c2b5');
-  px(g,51,10,42,2,'#1b1d20');px(g,48,12,48,3,'#1b1d20');
-  px(g,47,15,50,9,'#1b1d20');px(g,49,24,46,3,'#1b1d20');px(g,53,27,38,2,'#1b1d20');
-  px(g,51,13,42,2,'#a6aaa4');px(g,49,15,46,7,'#676e6d');
-  px(g,51,16,42,5,'#3a4143');px(g,54,16,35,2,'#555c5b');
-  px(g,56,17,24,1,'#858d88');px(g,50,22,44,3,'#4c5353');
-  px(g,53,25,38,2,'#303638');px(g,54,26,31,1,'#737b76');
-  px(g,52,19,2,2,'#c4c6b9');px(g,56,19,2,2,'#a8ada3');
-  g.restore();
-}
 export function drawProceduralProp(g,p){
   if(p.kind==='lamp')return drawTableLamp(g,p);
   if(p.kind==='plant')return drawPlant(g,p);
   if(p.kind==='microphone')return drawMicrophone(g,p);
-  if(p.kind==='pan')return drawPan(g,p);
   if(p.kind==='bath')return drawBathBack(g,p);
   const w=p.w,h=p.h;
   g.save();g.scale(w/100,h/100);g.translate(-50,-50);
   if(p.kind==='vase'){
-    px(g,31,4,38,8,'#262027');px(g,35,11,30,11,'#754753');px(g,38,19,24,9,'#aa6870');
-    px(g,27,26,46,9,'#35232b');px(g,22,34,56,36,'#35232b');px(g,26,30,48,43,'#a65c66');
-    px(g,31,32,36,37,'#c48184');px(g,31,32,8,30,'#e4aaa2');px(g,62,34,10,34,'#7e4553');
-    px(g,25,68,50,13,'#a65c66');px(g,29,79,42,12,'#76404c');px(g,34,90,32,6,'#30232a');
-    px(g,28,49,44,4,'#e2a49c');px(g,35,54,4,4,'#f2c5ab');px(g,43,55,4,4,'#e8b5a9');px(g,51,54,4,4,'#f2c5ab');px(g,59,55,4,4,'#d79a91');
-    px(g,32,5,36,4,'#dca0a0');px(g,39,6,20,3,'#52313a');
+    // A matching pastel fallback while the detailed local ceramic sprite loads.
+    const hue=p.vaseHue??180,sat=p.vaseSaturation??50,light=p.vaseLightness??82;
+    const shade=n=>`hsl(${hue} ${sat}% ${Math.max(20,Math.min(96,light+n))}%)`;
+    px(g,31,4,38,8,shade(-42));px(g,35,11,30,11,shade(-20));px(g,38,19,24,9,shade(-10));
+    px(g,27,26,46,9,shade(-42));px(g,22,34,56,36,shade(-42));px(g,26,30,48,43,shade(-15));
+    px(g,31,32,36,37,shade(-4));px(g,31,32,8,30,shade(10));px(g,62,34,10,34,shade(-23));
+    px(g,25,68,50,13,shade(-15));px(g,29,79,42,12,shade(-25));px(g,34,90,32,6,shade(-45));
+    px(g,28,49,44,4,shade(4));px(g,35,54,4,4,shade(14));px(g,43,55,4,4,shade(8));
+    px(g,51,54,4,4,shade(14));px(g,59,55,4,4,shade(2));
+    px(g,32,5,36,4,shade(8));px(g,39,6,20,3,shade(-32));
   }
   g.restore();
 }

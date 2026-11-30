@@ -11,7 +11,11 @@ const SILENCE = 'data:audio/wav;base64,UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 function radioAudio(game, radio) {
   if (radio.audio) return radio.audio;
   const makeAudio = game.audioFactory || (() => typeof Audio === 'undefined' ? null : new Audio());
-  try { return radio.audio = makeAudio(); } catch { return null; }
+  try {
+    const audio = radio.audio = makeAudio();
+    if (audio) audio.muted = game.soundEnabled === false;
+    return audio;
+  } catch { return null; }
 }
 export function primeRadio(game, radio) {
   if (!radio || radio.kind !== 'radio' || radio.broken || !game.props.includes(radio) ||
@@ -68,7 +72,7 @@ export function setRadio(game, radio, on) {
     radio.pending = false; radio.playing = false; radio.pausedByGame = false; radio.audioError = true;
     try { audio.pause(); } catch { /* already disposed */ }
   };
-  audio.src = radio.track; audio.loop = true; audio.volume = .65; audio.preload = 'auto';
+  audio.src = radio.track; audio.loop = true; audio.volume = .65; audio.muted = game.soundEnabled === false; audio.preload = 'auto';
   if (game.paused) radio.pausedByGame = true;
   else playRadio(game, radio, audio, version);
   return true;

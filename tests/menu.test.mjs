@@ -59,7 +59,7 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.equal(tabs.length, 3);
   assert.ok(tabs.every(tab => /<img /.test(tab) && !/<span/.test(tab)), 'tabs have accessible names but show icons only');
   assert.doesNotMatch(html, /class="menuHeader"/);
-  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','microphone','vase','lamp','pan','bat','guitar','knife','pistol']);
+  assert.deepEqual(ENTITY_LIST.map(item => item.key), ['table','chair','bath','plant','radio','microphone','vase','lamp','bat','guitar','pistol']);
   for(const [i,key,label] of [[3,'all','Все'],[4,'furniture','Мебель'],[5,'other','Прочее']]){
     const section=sections[i],items=ENTITY_LIST.filter(item=>key==='all'||item.category===key);
     assert.match(section,new RegExp(`aria-labelledby="section-entities-${key}"`));
@@ -71,9 +71,10 @@ test('the Russian drawer has three vertically ordered sections, season chevrons 
   assert.match(html, /id="panel-entities"[^>]*hidden=""/);
   assert.match(html, /id="panel-settings"[^>]*hidden=""[^>]*><\/div>/);
   const social = html.match(/<div class="socialIcons"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
-  assert.match(social, /aria-hidden="true"/);
   for (const icon of ['chanel', 'bug', 'coffee']) assert.ok(social.includes(`/icons/${icon}.png`));
-  assert.doesNotMatch(social, /<button|<a\s|onclick/i, 'the icons are decorative, not functional controls');
+  assert.match(social, /<a[^>]*href="http:\/\/t\.me\/pibs\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*aria-label="Telegram"/);
+  assert.equal((social.match(/aria-disabled="true"/g)||[]).length,2,'bug and coffee are inactive placeholders');
+  assert.equal((social.match(/<a\s/g)||[]).length,1,'only Telegram opens a link');
   assert.ok(html.indexOf('class="socialIcons"') < html.indexOf('class="menuAction"'));
   for (const label of ['Очистить всё', 'Убрать тела', 'Очистить кровь', 'Восстановить карту']) assert.ok(html.includes(label));
   assert.equal((html.match(/class="menuAction"/g) || []).length, 4);
@@ -88,7 +89,10 @@ test('the simple borderless drawer, responsive controls and real game busts use 
     assert.ok(!app.includes(obsolete) && !engine.includes(obsolete), `${obsolete} should be removed`);
   }
   for (const icon of ['close', 'chars', 'entities', 'settings']) assert.ok(menu.includes(`/icons/${icon}.png`));
-  for (const icon of ['pause', 'play']) assert.ok(app.includes(`/icons/${icon}.png`));
+  for (const icon of ['pause', 'play', 'sound']) assert.ok(app.includes(`/icons/${icon}.png`));
+  assert.match(app, /aria-label=\{soundEnabled \? "Выключить звук" : "Включить звук"\}/);
+  assert.match(css, /\.soundToggle\[aria-pressed="false"\]\s*\{[^}]*opacity:\s*\.38/s);
+  assert.match(css, /\.socialIcon:hover img[^}]*opacity:\s*1/s);
   assert.match(css, /\.menuDrawer\s*\{[^}]*left:\s*0/s);
   assert.match(css, /\.characterMenu\s*\{[^}]*left:\s*0[^}]*border:\s*0/s);
   assert.match(css, /\.pickerClose\s*\{[^}]*left:\s*calc\(100%\s*-\s*var\(--handle-width\)\s*\+\s*6px\)/s);
@@ -126,7 +130,7 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   assert.match(engine, /layer\(q=>drawFighterBody\(q,f\)\)/);
   assert.match(engine, /drawFighterHead\(g,f\)/);
   assert.match(engine, /layer\(q=>drawFighterFrontArm\(q,f\)\)/);
-  for (const icon of ['menu', 'close', 'chars', 'entities', 'settings', 'pause', 'play', 'original', 'breaking-good', 'chanel', 'bug', 'coffee']) {
+  for (const icon of ['menu', 'close', 'chars', 'entities', 'settings', 'pause', 'play', 'sound', 'original', 'breaking-good', 'chanel', 'bug', 'coffee']) {
     const png = await readFile(new URL(`../public/icons/${icon}.png`, import.meta.url));
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${icon} is a real local PNG`);
   }

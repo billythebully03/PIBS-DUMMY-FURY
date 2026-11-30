@@ -38,10 +38,8 @@ export const ENTITY_LIST: { key: PropKind; label: string; color: string; categor
   { key: "microphone", label: "Микрофон", color: "#AEB9B7", category: "other" },
   { key: "vase", label: "Ваза", color: "#CF9093", category: "other" },
   { key: "lamp", label: "Лампа", color: "#E9C58F", category: "other" },
-  { key: "pan", label: "Сковородка", color: "#B6B5B1", category: "other" },
   { key: "bat", label: "Бита", color: "#C59162", category: "other" },
   { key: "guitar", label: "Гитара", color: "#D35E58", category: "other" },
-  { key: "knife", label: "Нож", color: "#B9C0BA", category: "other" },
   { key: "pistol", label: "Пистолет", color: "#626A6A", category: "other" },
 ];
 const ENTITY_SECTIONS = [
@@ -53,7 +51,6 @@ const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "original", label: "Ориджиналс" },
   { key: "breaking-good", label: "Брекинг Гуд" },
 ];
-const SOCIAL_ICONS = ["chanel", "bug", "coffee"] as const;
 const TABS = [
   { key: "characters", label: "Персонажи", icon: "/icons/chars.png" },
   { key: "entities", label: "Предметы", icon: "/icons/entities.png" },
@@ -249,7 +246,7 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
                     </CollapsibleSection>
                   );
                 })}
-                {item.key === "entities" && <p className="menuHint">Удерживай предмет, чтобы развернуть или удалить его. Удерживай персонажа и веди линию к предмету или другому персонажу</p>}
+                {item.key === "entities" && <p className="menuHint">ПКМ по предмету или персонажу открывает меню; на телефоне удерживай предмет. Придержи персонажа и веди линию к цели</p>}
                 {item.key === "entities" && ENTITY_SECTIONS.map(section => (
                   <CollapsibleSection key={section.key} id={`entities-${section.key}`} label={section.label}>
                     <div className="characterGrid">
@@ -269,8 +266,16 @@ export default function SpawnMenu({ onPick, onPickProp, onOpenChange, onAction, 
             ))}
           </div>
           <div className="menuActions" role="group" aria-label="Очистка и восстановление">
-            <div className="socialIcons" aria-hidden="true">
-              {SOCIAL_ICONS.map((icon) => <img key={icon} src={`/icons/${icon}.png`} alt="" />)}
+            <div className="socialIcons" aria-label="Полезные ссылки">
+              <a className="socialIcon" href="http://t.me/pibs/" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+                <img src="/icons/chanel.png" alt="" />
+              </a>
+              <button className="socialIcon" type="button" aria-label="Сообщить об ошибке" aria-disabled="true">
+                <img src="/icons/bug.png" alt="" />
+              </button>
+              <button className="socialIcon" type="button" aria-label="Поддержать проект" aria-disabled="true">
+                <img src="/icons/coffee.png" alt="" />
+              </button>
             </div>
             {ACTIONS.map((action) => (
               <button key={action.key} className="menuAction" type="button" onClick={() => onAction(action.key)}>{action.label}</button>

@@ -9,6 +9,17 @@ const Q = 3;
 const STRIDE = 1024, ROW_ORIGIN = 512;
 const MAX_GROUPS = 260;
 const MAX_CELLS = 12000;
+// Small, irregular pixel masks remove local patches of dried blood. Rotation
+// and reflection are chosen separately for every stamp, so drying does not
+// sweep uniformly along the outline or erase the pool in a fixed order.
+const DRY_SPRITES = [
+  [[0,0],[1,0],[0,1],[1,1],[-1,1]],
+  [[0,0],[-1,0],[1,0],[2,0],[0,1]],
+  [[0,0],[0,1],[1,1],[1,2],[-1,0]],
+  [[0,0],[1,0],[2,0],[1,-1],[2,1],[3,1]],
+  [[0,0],[-1,0],[0,-1],[1,-1],[1,0],[0,1]],
+  [[0,0],[1,0],[0,1],[-1,1],[0,2],[1,2]],
+];
 // The upper deck has negative world y; reserve half the row space for it.
 const key = (x, y) => x * STRIDE + y + ROW_ORIGIN;
 const column = k => Math.floor(k / STRIDE);
@@ -153,21 +164,34 @@ export class BloodField {
         ?neighbors(k).some(n=>!group.cells.has(n))
         :neighbors(k).some(n=>group.dryHoles.has(n)));
       if (!candidates.length&&group.dryMode==='inside') {
-        const cells=[...group.cells],cx=cells.reduce((s,k)=>s+column(k),0)/cells.length;
-        const cy=cells.reduce((s,k)=>s+row(k),0)/cells.length;
-        cells.sort((a,b)=>Math.hypot(column(a)-cx,row(a)-cy)-Math.hypot(column(b)-cx,row(b)-cy));
-        candidates=cells.slice(0,Math.max(1,Math.ceil(cells.length*.035)));
+        // Start a hole at a random interior point, not always at the centre.
+        const inside=[...group.cells].filter(k=>neighbors(k).every(n=>group.cells.has(n)));
+        const choices=inside.length?inside:[...group.cells];
+        if(choices.length)candidates=[choices[Math.floor(this.random()*choices.length)]];
       }
-      // A seeded shuffle leaves an irregular shoreline (or spreading holes),
-      // instead of making the whole puddle fade as one transparent rectangle.
-      for(let i=candidates.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
-      count=Math.min(count,candidates.length);
-      for(let i=0;i<count;i++){
-        const k=candidates[i];group.cells.delete(k);if(this.cells.get(k)===group)this.cells.delete(k);
-        if(group.dryMode==='inside')group.dryHoles.add(k);changed=true;
+      count=Math.min(count,group.cells.size);
+      let removed=0;
+      while(removed<count&&candidates.length){
+        const index=Math.floor(this.random()*candidates.length),anchor=candidates[index];
+        candidates[index]=candidates[candidates.length-1];candidates.pop();
+        if(!group.cells.has(anchor))continue;
+        const sprite=DRY_SPRITES[Math.floor(this.random()*DRY_SPRITES.length)];
+        const turn=Math.floor(this.random()*4),flip=this.random()<.5?-1:1;
+        const ax=column(anchor),ay=row(anchor);
+        for(const [sx,sy] of sprite){
+          let dx=sx*flip,dy=sy;
+          for(let t=0;t<turn;t++)[dx,dy]=[-dy,dx];
+          const k=key(ax+dx,ay+dy);
+          if(removed>=count||!group.cells.has(k))continue;
+          group.cells.delete(k);if(this.cells.get(k)===group)this.cells.delete(k);
+          if(group.dryMode==='inside')group.dryHoles.add(k);
+          removed++;changed=true;
+        }
       }
+      // Keep unused credit when a small hole has only a few frontier pixels.
+      group.dryCredit+=count-removed;
       const previousMass=group.mass;
-      group.mass=Math.max(0,group.mass-count*Math.max(.01,group.mass/(group.cells.size+count||1)));
+      group.mass=Math.max(0,group.mass-removed*Math.max(.01,group.mass/(group.cells.size+removed||1)));
       if(previousMass>0)group.venousMass=(group.venousMass||0)*group.mass/previousMass;
       if(!group.cells.size)this.groups.delete(group);
     }
