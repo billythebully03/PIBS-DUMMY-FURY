@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CARRY_KINDS, WEAPON_KINDS, MICROPHONE_RADIUS, propBounds, grabCarried, dropCarried, equipCarried, canCarry } from './props';
+import { CARRY_KINDS, WEAPON_KINDS, MICROPHONE_RADIUS, RADIO_PICKUP_GRAB_AT, RADIO_PICKUP_LIFT_DURATION, propBounds, grabCarried, dropCarried, equipCarried, canCarry } from './props';
 import { setRadio } from './radio';
 
 export type Behavior = 'good' | 'passive' | 'aggressive' | 'evil';
@@ -121,10 +121,12 @@ function directedThreat(game,f){
 }
 function canChat(game,f,o,forced=false){
   if(!canMeet(game,f,o)||!usable(f)||!sameFloor(f,o)||f.combatTarget||o.combatTarget||
-     f.enemies?.has(o)||o.enemies?.has(f)||f.calmUntil>game.time||o.calmUntil>game.time||
+     f.enemies?.has(o)||o.enemies?.has(f)||
+     (f.socialMemory?.get(o)?.ignoreUntil||0)>game.time||(o.socialMemory?.get(f)?.ignoreUntil||0)>game.time||
+     f.calmUntil>game.time||o.calmUntil>game.time||
      directedThreat(game,f)||directedThreat(game,o))return false;
-  if(['flee','scuffle','feint','argument_wait'].includes(f.socialGoal?.kind)||
-     ['flee','scuffle','feint','argument_wait'].includes(o.socialGoal?.kind))return false;
+  if(['flee','stand_clear','scuffle','feint','argument_wait'].includes(f.socialGoal?.kind)||
+     ['flee','stand_clear','scuffle','feint','argument_wait'].includes(o.socialGoal?.kind))return false;
   if(!forced){
     if((f.socialMemory?.get(o)?.lastTalk??-Infinity)+9>game.time)return false;
     if(o.socialGoal&&!(o.socialGoal.kind==='chat'&&o.socialGoal.target===f))return false;
@@ -186,18 +188,61 @@ function finishFight(game,f,o){
   if(usable(f)&&usable(o)&&sameFloor(f,o)&&['idle','run'].includes(f.state))
     f.socialGoal={kind:'flee',from:o,remaining:2.2};
 }
-function retreatFromThreat(f,source,duration){
-  if(f.socialGoal?.kind==='flee')return;
-  // When there is time, leave a seat/tub through its normal transition
-  // instead of teleporting out of furniture. A hit can still interrupt it.
+function retreatFromThreat(f,source,duration,calm=false,victim=null){
+  if(['flee','stand_clear'].includes(f.socialGoal?.kind))return;
+  // Leave furniture through its ordinary exit, even when standing clear of a
+  // fight. Only an immediate threat to this person uses the hurried retreat.
   if(f.state==='social_sit'){
     const u=f.seatRelaxed?clamp((f.st-1)/1.2,0,1):0;
     f.seatExitRelax=u*u*(3-2*u);f.state='sit_exit';f.st=0;
   }else if(f.state==='social_bath'){
     f.state='bath_exit';f.st=0;
   }else if(!['sit_exit','bath_exit'].includes(f.state))endSocial(f);
-  f.socialGoal={kind:'flee',from:source,remaining:duration};
+  f.socialGoal={kind:calm?'stand_clear':'flee',from:source,victim,remaining:duration};
   f.socialDecision=Math.max(f.socialDecision||0,3);
+}
+// Social judgment belongs to the observer and the instigator, not to the
+// victim. Repeated strikes extend avoidance but do not re-roll a response on
+// every frame or turn an unrelated witness into another combatant.
+function condemn(game,observer,source,victim,severity=1){
+  const m=memory(observer,source);m.lastWitness=game.time;
+  if(game.time-(m.lastCondemn??-Infinity)>3){
+    m.affinity=clamp(m.affinity-(friends(observer,source) ? .12 : .27)*severity,-1,1);
+    m.lastCondemn=game.time;observer.angerTime=Math.max(observer.angerTime||0,1.4);
+  }
+  m.ignoreUntil=Math.max(m.ignoreUntil||0,game.time+20);
+}
+function witnessFight(game,observer,source,victim,misconduct=false){
+  if(!usable(observer)||observer===source||observer===victim||observer.combatTarget||
+     !sameFloor(observer,source)||Math.abs(observer.x-source.x)>440||
+     ['spawn','ragdoll','getup','hit','bullet_react','stagger_fall','push_stagger'].includes(observer.state))return;
+  const m=memory(observer,source);
+  if(misconduct)condemn(game,observer,source,victim);
+  if(m.witnessVictim===victim&&(m.witnessDecisionUntil||0)>game.time){
+    m.witnessDecisionUntil=game.time+25;
+    const center=(source.x+victim.x)/2;
+    if(m.witnessResponse==='clear'&&Math.abs(observer.x-center)<210&&
+       !['flee','stand_clear'].includes(observer.socialGoal?.kind))
+      retreatFromThreat(observer,source,between(observer,3.5,6),true,victim);
+    return;
+  }
+  // Only a relationship or an existing grudge is a reason to intervene;
+  // even then, nine out of ten witnesses stand clear rather than pile on.
+  const motive=(friends(observer,victim)||observer.enemies?.has(source))&&
+    !friends(observer,source)&&!game.areAllies(observer,source)&&validTarget(game,observer,source);
+  const intervene=motive&&random(observer)<.10;
+  m.witnessVictim=victim;m.witnessDecisionUntil=game.time+25;m.witnessResponse=intervene?'help':'clear';
+  if(intervene){beginAggression(game,observer,source,true);return;}
+  retreatFromThreat(observer,source,between(observer,3.5,6),true,victim);
+}
+function witnessesMisconduct(game,source,victim,severity=1){
+  for(const other of game.fighters){
+    if(other===victim||other===source||!usable(other)||!sameFloor(other,source)||Math.abs(other.x-source.x)>440)continue;
+    // Insults and humiliation have the same persistent social consequence as a
+    // witnessed assault, even before the first punch is thrown.
+    if(severity!==1)condemn(game,other,source,victim,severity);
+    witnessFight(game,other,source,victim,severity===1);
+  }
 }
 export function noticeSocialHit(game,victim,attacker){
   if(!game.socialMode||!validTarget(game,victim,attacker)||!usable(victim))return;
@@ -211,7 +256,8 @@ export function noticeSocialHit(game,victim,attacker){
     if(receivingGoal.kind==='argument_wait'&&!receivingGoal.replyDecided){
       receivingGoal.replyDecided=true;receivingGoal.counterQueued=random(victim)<.42;
     }
-    victim.angerTime=3;recordConflict(game,victim,attacker);return;
+    victim.angerTime=3;recordConflict(game,victim,attacker);
+    witnessesMisconduct(game,attacker,victim);return;
   }
   endSocial(victim);if(victim.carriedProp&&!WEAPON_KINDS.includes(victim.carriedProp.kind))dropCarried(victim);
   recordConflict(game,victim,attacker,true);
@@ -219,31 +265,14 @@ export function noticeSocialHit(game,victim,attacker){
   victim.socialTruce?.delete(attacker);attacker.socialTruce?.delete(victim);
   if(setFight(victim,attacker,game))victim.combatLastContact=game.time;
   if(validTarget(game,attacker,victim)&&setFight(attacker,victim,game))attacker.combatLastContact=game.time;
-  for(const other of game.fighters){
-    if(other===victim||other===attacker||!usable(other)||other.combatTarget||!sameFloor(other,victim)||
-       ['spawn','ragdoll','getup','hit','stagger_fall','push_stagger'].includes(other.state)||Math.abs(other.x-victim.x)>440)continue;
-    const witnessed=memory(other,attacker);witnessed.lastWitness=game.time;
-    witnessed.affinity=clamp(witnessed.affinity-.08,-1,1);
-    other.calmUntil=Math.max(other.calmUntil||0,game.time+3);
-    if(friends(other,victim)){beginAggression(game,other,attacker,true);continue;}
-    if(friends(other,attacker)){
-      // A friend of the aggressor may support them, but never hurts a friend.
-      if(!game.areAllies(other,victim)&&random(other)<.55)beginAggression(game,other,victim,true);
-      continue;
-    }
-    if(other.enemies?.has(attacker)&&!other.enemies?.has(victim)&&random(other)<.45){beginAggression(game,other,attacker,true);continue;}
-    // Strangers mostly keep their distance; goodness alone is not a reason
-    // to attack an unrelated person.
-    if((other.behavior==='good'||other.behavior==='passive')&&random(other)<.43)
-      retreatFromThreat(other,attacker,between(other,1.8,3.4));
-  }
+  witnessesMisconduct(game,attacker,victim);
 }
 export function socialCombatPair(a,b){return !!(a.combatTarget===b||b.combatTarget===a);}
 function observeThreats(game,f,dt){
   f.threatCheck=(f.threatCheck||0)-dt;
   if(f.threatCheck>0||!usable(f))return;
   f.threatCheck=between(f,.18,.32);
-  if(['spawn','ragdoll','getup','hit','push_stagger','stagger_fall'].includes(f.state))return;
+  if(['spawn','ragdoll','getup','hit','bullet_react','push_stagger','stagger_fall'].includes(f.state))return;
   let best=null,bestScore=0;
   for(const source of game.fighters){
     if(!validTarget(game,f,source)||!sameFloor(f,source)||
@@ -253,7 +282,7 @@ function observeThreats(game,f,dt){
     const direct=victim===f,friendInDanger=friends(f,victim);
     const radius=direct?430:friendInDanger?440:230;
     if(distance>radius)continue;
-    const active=['attack','shove'].includes(source.state);
+    const active=['attack','shove','pistol_fire'].includes(source.state);
     const score=(direct?1:friendInDanger ? .9 : .35)+clamp(1-distance/radius,0,1)*.35+(active ? .2 : 0);
     if(score>bestScore){bestScore=score;best={source,victim,direct,friendInDanger,distance,active};}
   }
@@ -262,9 +291,10 @@ function observeThreats(game,f,dt){
   f.lastThreat=source;f.lastThreatAt=game.time;
   memory(f,source).lastWitness=game.time;
   f.calmUntil=Math.max(f.calmUntil||0,game.time+(direct?4:2.5));
-  // A friend is defended even if a hostile has not landed the first hit yet.
-  if(friendInDanger&&!friends(f,source)&&!game.areAllies(f,source)){
-    beginAggression(game,f,source,true);return;
+  if(!direct){
+    // One stable choice for this fight: calmly make space, or occasionally
+    // defend a friend. Merely noticing combat never means panic.
+    witnessFight(game,f,source,victim,active);return;
   }
   const recentlyHurt=game.time-(f.socialMemory?.get(source)?.lastHurt??-Infinity)<15;
   if(direct&&recentlyHurt){beginAggression(game,f,source,true);return;}
@@ -272,7 +302,7 @@ function observeThreats(game,f,dt){
     beginAggression(game,f,source,true);return;
   }
   if(f.behavior!=='good'&&f.behavior!=='passive')return;
-  const occupied=isSocialState(f.state)||!!(f.socialGoal&&!['flee','scuffle','feint','argument_wait'].includes(f.socialGoal.kind));
+  const occupied=isSocialState(f.state)||!!(f.socialGoal&&!['flee','stand_clear','scuffle','feint','argument_wait'].includes(f.socialGoal.kind));
   const armed=WEAPON_KINDS.includes(source.carriedProp?.kind)||
     (['negan','chester','salamanca_axe'].includes(source.skin)&&!source.batLost);
   // A passive person never initiates an attack just for seeing a threat.
@@ -288,7 +318,7 @@ export function socialOpponent(game,f,dt){
   f.highlightTime=Math.max(0,(f.highlightTime||0)-dt);
   if(f.carriedProp){
     f.carryTime=(f.carryTime||0)-dt;
-    if(f.carryTime<=0&&!f.combatTarget&&['idle','run'].includes(f.state))dropCarried(f);
+    if(f.carryTime<=0&&!WEAPON_KINDS.includes(f.carriedProp.kind)&&!f.combatTarget&&['idle','run'].includes(f.state))dropCarried(f);
   }
   for(const [other,until] of f.socialTruce||[])if(until<=game.time||!game.fighters.includes(other))f.socialTruce.delete(other);
   f.memoryCheck=(f.memoryCheck||0)-dt;
@@ -543,6 +573,7 @@ function emitBlah(game,f,text='Blah'){
 }
 function startScuffle(game,a,b){
   endSocial(a);endSocial(b);recordConflict(game,a,b);a.angerTime=b.angerTime=3.4;
+  witnessesMisconduct(game,a,b,.8);
   if(random(a)<.26){b.socialGoal={kind:'flee',from:a,remaining:between(b,2,3.5)};return;}
   reserveGoal(a,'scuffle',b,{shoves:2+Math.floor(random(a)*2),remaining:13});
   reserveGoal(b,'argument_wait',a,{remaining:13});
@@ -584,7 +615,7 @@ function updateChat(game,f){
 export function updateSocialAI(game,f,dt){
   clearControls(f);
   if(!usable(f))return true;
-  if(['ragdoll','getup','spawn','hit','push_stagger','stagger_fall','run_hit_stop','hector_crawl','hector_remount'].includes(f.state))return true;
+  if(['ragdoll','getup','spawn','hit','bullet_react','push_stagger','stagger_fall','run_hit_stop','hector_crawl','hector_remount'].includes(f.state))return true;
   if(f.state==='lamp_hang'||f.state==='lamp_jump'||f.state==='air'||f.state==='hop'){
     f.autopilot.update(dt,f,null,[f]);return true;
   }
@@ -638,8 +669,8 @@ export function updateSocialAI(game,f,dt){
   }
   if(f.state==='prop_pickup'){
     if(!f.pickupProp||!game.props.includes(f.pickupProp)||f.pickupProp.broken){endSocial(f);return true;}
-    if(f.st>=.4&&f.pickupProp.holder!==f){if(!grabCarried(game,f,f.pickupProp)){endSocial(f);return true;}}
-    const duration=f.pickupProp.kind==='radio'?1.3:.8;
+    if(f.st>=RADIO_PICKUP_GRAB_AT&&f.pickupProp.holder!==f){if(!grabCarried(game,f,f.pickupProp)){endSocial(f);return true;}}
+    const duration=f.pickupProp.kind==='radio'?RADIO_PICKUP_GRAB_AT+RADIO_PICKUP_LIFT_DURATION:.8;
     if(f.st>=duration){f.state='idle';f.st=0;f.pickupProp=null;}
     return true;
   }
@@ -662,7 +693,19 @@ export function updateSocialAI(game,f,dt){
     if(!goal)return true; // a new combat objective took precedence
     goal.remaining-=dt;
     if(goal.remaining<=0){f.socialGoal=null;goal=null;}
-    else if(goal.kind==='flee'){
+    else if(goal.kind==='stand_clear'){
+      if(!usable(goal.from)||!sameFloor(f,goal.from)){f.socialGoal=null;return true;}
+      if(goal.destination===undefined){
+        const center=usable(goal.victim)&&sameFloor(f,goal.victim)?(goal.from.x+goal.victim.x)/2:goal.from.x;
+        const away=f.x>=center?1:-1;
+        // Never cross through the fight just because a wall is nearby.
+        goal.destination=clamp(center+away*280,f.minX+20,f.maxX-20);
+        if((goal.destination-f.x)*away<0)goal.destination=f.x;
+      }
+      const d=goal.destination-f.x;
+      if(Math.abs(d)<18){f.socialGoal=null;f.vx*=.4;return true;}
+      f.dir=Math.sign(d);f.ctrl.mx=f.dir;f.ctrl.run=false;return true;
+    }else if(goal.kind==='flee'){
       if(!usable(goal.from)||!sameFloor(f,goal.from)){f.socialGoal=null;return true;}
       if(goal.destination===undefined){
         const away=f.x>=goal.from.x?1:-1;

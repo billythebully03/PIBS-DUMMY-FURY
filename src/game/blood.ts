@@ -6,12 +6,13 @@
  * coordinates; the same field is used for both rendering and foot contacts.
  */
 const Q = 3;
-const STRIDE = 1024;
+const STRIDE = 1024, ROW_ORIGIN = 512;
 const MAX_GROUPS = 260;
 const MAX_CELLS = 12000;
-const key = (x, y) => x * STRIDE + y;
+// The upper deck has negative world y; reserve half the row space for it.
+const key = (x, y) => x * STRIDE + y + ROW_ORIGIN;
 const column = k => Math.floor(k / STRIDE);
-const row = k => k - column(k) * STRIDE;
+const row = k => k - column(k) * STRIDE - ROW_ORIGIN;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const seedNow = () => {
   if (globalThis.crypto?.getRandomValues) {
@@ -36,15 +37,23 @@ export class BloodField {
     // A couple of isolated flecks, even a large impact fleck, cannot splash.
     return !!group && group.drops >= 3 && group.cells.size >= 18;
   }
-  hasPuddles() { for (const group of this.groups) if (this.isPuddle(group)) return true; return false; }
+  hasPuddles(floor = null) {
+    for (const group of this.groups) {
+      if (!this.isPuddle(group)) continue;
+      const first = group.cells.values().next().value;
+      if (floor === null || Math.abs(row(first) * Q - floor) < 64) return true;
+    }
+    return false;
+  }
   merge(into, from) {
     if (!from || from === into || !this.groups.has(from)) return;
     for (const k of from.cells) { into.cells.add(k); this.cells.set(k, into); }
     into.drops += from.drops; into.mass += from.mass;
+    into.venousMass = (into.venousMass || 0) + (from.venousMass || 0);
     this.groups.delete(from);
   }
   addCell(group, x, y) {
-    if (y < 0 || y >= STRIDE) return;
+    if (y + ROW_ORIGIN < 0 || y + ROW_ORIGIN >= STRIDE) return;
     const k = key(x, y), existing = this.cells.get(k);
     if (existing && existing !== group) this.merge(group, existing);
     // Adjacent patches also become the same puddle, without an internal seam.
@@ -62,11 +71,11 @@ export class BloodField {
       if (y !== by) { y += Math.sign(by - y); this.addCell(group, x, y); }
     }
   }
-  add(x, y, kind = 'drip', size = 1) {
+  add(x, y, kind = 'drip', size = 1, venous = false, floor = this.ground) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const cx = Math.round(clamp(x, 0, this.width) / Q);
     // Most blood reaches the foreground of the floor, not the back wall.
-    const cy = Math.round(clamp(y, this.ground - 3, this.ground + 33) / Q);
+    const cy = Math.round(clamp(y, floor - 3, floor + 33) / Q);
     const small = kind === 'drip' || kind === 'splash' ? [[0,0],[1,0]] : [[-1,0],[0,0],[1,0],[0,1]];
     if (kind === 'hit' && size > 3) small.push([-1,1], [1,1]);
 
@@ -81,7 +90,7 @@ export class BloodField {
       if (!old || d < old.d) nearby.set(owner, { d, ax: cx + sx, ay: cy + sy, bx: cx + sx + dx, by: cy + sy + dy });
     }
     const candidates = [...nearby.keys()].sort((a, b) => b.cells.size - a.cells.size);
-    const group = candidates[0] || { cells: new Set(), drops: 0, mass: 0,
+    const group = candidates[0] || { cells: new Set(), drops: 0, mass: 0, venousMass: 0,
       age:0, dryAfter:this.range(20,30), dryMode:this.random()<.5?'edge':'inside',
       dryClock:0, dryCredit:0, dryHoles:new Set(), dryStartSize:0 };
     if (!candidates.length) this.groups.add(group);
@@ -97,6 +106,7 @@ export class BloodField {
       group.dryStartSize=0;group.dryHoles.clear();
     }
     group.mass += amount;
+    if (venous) group.venousMass = (group.venousMass || 0) + amount;
 
     // Swelling is driven by deposits *near this location*, not by the total
     // mass of an already-connected pool. Otherwise every new fleck on a large
@@ -156,7 +166,9 @@ export class BloodField {
         const k=candidates[i];group.cells.delete(k);if(this.cells.get(k)===group)this.cells.delete(k);
         if(group.dryMode==='inside')group.dryHoles.add(k);changed=true;
       }
+      const previousMass=group.mass;
       group.mass=Math.max(0,group.mass-count*Math.max(.01,group.mass/(group.cells.size+count||1)));
+      if(previousMass>0)group.venousMass=(group.venousMass||0)*group.mass/previousMass;
       if(!group.cells.size)this.groups.delete(group);
     }
     if(changed){this.version++;if(!this.groups.size)this.sources.clear();}
@@ -209,50 +221,53 @@ export class BloodField {
       this.cells.has(key(x, y - 1)) && this.cells.has(key(x, y + 1));
   }
   drawBase(g) {
-    // Fill the union in two paths rather than alpha-blending individual cells.
-    // Fractional device scales otherwise produce a checkerboard of seams.
-    g.fillStyle = '#5e0916'; g.beginPath();
-    for (const group of this.groups) for (const k of group.cells)
-      g.rect(column(k) * Q, row(k) * Q, Q, Q);
-    g.fill();
-    g.fillStyle = '#790e1b'; g.beginPath();
-    for (const group of this.groups) for (const k of group.cells) if (this.isInterior(k))
-      g.rect(column(k) * Q, row(k) * Q, Q, Q);
-    g.fill();
-    // A few stable, gently lighter patches add depth to the blood itself.
-    // They are cached independently of the animated reflections.
-    g.fillStyle = '#83121e'; g.beginPath();
-    for (const group of this.groups) for (const k of group.cells) {
-      if (!this.isInterior(k)) continue;
-      const x = column(k), y = row(k);
-      const hash = (Math.imul(Math.floor(x / 3), 73856093) ^ Math.imul(Math.floor(y / 2), 19349663)) >>> 0;
-      if (hash % 7 < 2) g.rect(x * Q, y * Q, Q, Q);
+    // Batch by liquid type, preserving one seamless boundary for each joined
+    // pool. Mixed deposits blend by volume instead of acquiring stamp edges.
+    const dark = group => (group.venousMass || 0) > group.mass * .5;
+    for (const venous of [false, true]) {
+      const groups=[...this.groups].filter(group=>dark(group)===venous);
+      if (!groups.length) continue;
+      g.fillStyle = venous ? '#350510' : '#5e0916'; g.beginPath();
+      for (const group of groups) for (const k of group.cells)
+        g.rect(column(k) * Q, row(k) * Q, Q, Q);
+      g.fill();
+      g.fillStyle = venous ? '#4a0816' : '#790e1b'; g.beginPath();
+      for (const group of groups) for (const k of group.cells) if (this.isInterior(k))
+        g.rect(column(k) * Q, row(k) * Q, Q, Q);
+      g.fill();
+      g.fillStyle = venous ? '#570c1b' : '#83121e'; g.beginPath();
+      for (const group of groups) for (const k of group.cells) {
+        if (!this.isInterior(k)) continue;
+        const x = column(k), y = row(k);
+        const hash = (Math.imul(Math.floor(x / 3), 73856093) ^ Math.imul(Math.floor(y / 2), 19349663)) >>> 0;
+        if (hash % 7 < 2) g.rect(x * Q, y * Q, Q, Q);
+      }
+      g.fill();
     }
-    g.fill();
   }
-  drawReflectionMask(g, scale) {
+  drawReflectionMask(g, scale, offsetY = 0) {
     // Only actual puddle interiors reflect. Align each cell to whole layer
     // pixels so the cached mask cannot introduce translucent colour bands.
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#fff'; g.beginPath();
     for (const group of this.groups) if (this.isPuddle(group)) for (const k of group.cells) {
       if (!this.isInterior(k)) continue;
-      const x = column(k) * Q, y = row(k) * Q;
+      const x = column(k) * Q, y = row(k) * Q - offsetY;
       const left = Math.round(x * scale), top = Math.round(y * scale);
       g.rect(left, top, Math.round((x + Q) * scale) - left, Math.round((y + Q) * scale) - top);
     }
     g.fill(); g.restore();
   }
-  drawReflections(g, fighters, time, mask, paintFighter) {
-    if (!mask || !this.hasPuddles()) return;
+  drawReflections(g, fighters, time, mask, paintFighter, floor = this.ground) {
+    if (!mask || !this.hasPuddles(floor)) return;
     g.save();
-    // Mirror the real animated artwork rather than a stick-figure substitute.
+    // Mirror the real animated artwork on the fighter's own floor.
     for (const f of fighters) {
-      if (!f.rig || !f.visible || (f.state === 'spawn' && f.sp === 0)) continue;
+      if (!f.rig || !f.visible || Math.abs((f.gy ?? floor) - floor) >= 30 || (f.state === 'spawn' && f.sp === 0)) continue;
       const ripple = Math.sin(time * 2.1 + f.x * .025) * 1.1;
       const depth = .11 + Math.sin(time * 1.7 + f.x * .018) * .004;
       g.save();
-      g.translate(ripple, this.ground + 2 + this.ground * depth);
+      g.translate(ripple, floor + 2 + floor * depth);
       g.scale(1, -depth);
       paintFighter(g, f);
       g.restore();
