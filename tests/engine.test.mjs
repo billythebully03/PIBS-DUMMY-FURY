@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { LedSign, SIGN_TEXT, SIGN_DOTS } from '../src/game/sign.ts';
+import { LedSign, SIGN_TEXT, SIGN_LETTERS, SIGN_WIDTH, SIGN_TOP } from '../src/game/sign.ts';
 
 // Exercise the actual game engine without requiring a browser or exposing its
 // internal classes in the production bundle. Canvas methods are instrumented so
@@ -61,12 +61,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos, PROP_KINDS, createBrain, updateBrain, readSituation, maybeBit, playBit, bitActive, roomFor, commitFor, stillCommitted, breakCommit, ROLES, SITUATIONS };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects, drawLampRope, bridgeLanternPos, PROP_KINDS, createBrain, updateBrain, readSituation, maybeBit, playBit, bitActive, roomFor, commitFor, stillCommitted, breakCommit, ROLES, SITUATIONS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -4837,59 +4837,36 @@ test('the NPC navigates a chair and a table with a real jump, not the removed pu
   }
 });
 
-test('a strong strike releases sprite-matched pieces at the contact, preserving rotation and momentum', () => {
+test('a strong strike shoves and spins solid furniture instead of breaking it', () => {
   for(const upper of [false,true])for(const kind of ['table','chair']){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
     const f=putOnFloor(fighter(330,1,'jane'),upper);disableAI(f);
-    const object=propOnFloor(kind,450,floor,.4);object.angle=.37;object.y=floor-propBounds(object).ey;
-    object.hp=1;object.vx=30;object.spin=.5;
+    const object=propOnFloor(kind,450,floor,.4);
+    const x0=object.x,vx0=object.vx,spin0=object.spin;
     const attack={reach:160,y:[0,210],dmg:32,pw:1,bat:true};assert.ok(strikeProp(Game,f,attack));
-    assert.equal(object.broken,true);assert.equal(Game.propDebris.length,kind==='table'?4:3);
-    for(const piece of Game.propDebris){
-      assert.equal(piece.sourceId,object.id);assert.equal(piece.sourceKind,kind);assert.equal(piece.angle,object.angle);
-      const ox=(piece.clip.x+piece.clip.w/2-.5)*object.w,oy=(piece.clip.y+piece.clip.h/2-.5)*object.h;
-      assert.ok(Math.abs(piece.x-(object.x+ox*Math.cos(object.angle)-oy*Math.sin(object.angle)))<1e-6);
-      assert.ok(Math.abs(piece.y-(object.y+ox*Math.sin(object.angle)+oy*Math.cos(object.angle)))<1e-6);
-      assert.ok(Math.abs(piece.vx)<600&&Math.abs(piece.vy)<600,'no scripted explosion');
-    }
+    assert.equal(object.broken,false,'furniture never breaks');
+    assert.ok(Game.props.includes(object),'it stays in the room');
+    assert.deepEqual(Game.propDebris,[],'no debris is created');
+    assert.ok(object.vx>vx0+20,`the blow shoves it away: ${vx0} -> ${object.vx}`);
+    assert.ok(object.spin>spin0,'an off-centre blow spins it');
     for(let i=0;i<180;i++)Game.update(1/60);
-    assert.ok(Game.propDebris.every(piece=>Number.isFinite(piece.x)&&Number.isFinite(piece.angle)));
+    assert.ok(Number.isFinite(object.x)&&Number.isFinite(object.angle));
+    assert.ok(object.x>x0,'the table or chair skids across the floor');
+    assert.equal(object.broken,false);
   }
 });
 
-test('an NPC grips the chair at its top, winds it overhead, then throws it for damage and a knockdown', () => {
-  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
+test('chairs cannot be picked up or thrown by anyone, including the AI', () => {
+  for(const upper of [false,true])for(const dir of [-1,1]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy,ax=dir>0?280:680;
     const a=putOnFloor(fighter(ax,dir,'jane'),upper),v=putOnFloor(fighter(ax+dir*310,-dir,'walt'),upper);disableAI(a,v);
     const chair=propOnFloor('chair',ax+dir*50,floor,.4);
-    assert.ok(a.startChairThrow(chair,v));assert.equal(chair.holder,a);
-    let overhead=false,behind=false,released=false,hit=false;
-    for(let i=0;i<Math.ceil(2/dt);i++){
-      Game.update(dt);
-      if(a.heldProp){
-        const grip=chairGrip(a);assert.ok(distance(a.rig.wN,grip)<.01,'the actual hand remains attached to the upper grip');
-        overhead ||= grip.y<a.rig.head.y-8;behind ||= (grip.x-a.x)*dir< -15;
-      }else if(a.st>=CHAIR_RELEASE||chair.thrownBy)released=true;
-      if(v.hp<100){hit=true;assert.equal(v.state,'ragdoll');break;}
-    }
-    assert.ok(overhead&&behind&&released&&hit,`complete chair throw ${1/dt} Hz, upper=${upper}, dir=${dir}`);
-    assert.ok(v.hp<90);assert.equal(chair.broken,false,'a normal hit on a person does not have to break the chair');
-    assert.equal(chair.hitIds.has(v.id),true);
+    assert.equal(typeof a.startChairThrow,'undefined','the throw action no longer exists');
+    assert.equal(chair.holder,null);
+    // The AI may walk to a chair and sit, but never grab it as a weapon.
+    for(let i=0;i<240;i++){Game.update(1/60);assert.equal(chair.holder,null);}
+    assert.ok(Game.props.includes(chair));assert.equal(v.hp,100);
   }
-});
-
-test('chair use is an optional autonomous decision and interruption, pause and cleanup leave no ghost objects', () => {
-  Game.init({sandbox:true});
-  const a=fighter(300,1,'jane'),v=fighter(650,-1,'walt');disableAI(v);
-  const chair=propOnFloor('chair',355,Game.gy,.4);
-  a.ambientRandom=()=>0;a.autopilot.propChairDecision=0;
-  Game.update(1/60);assert.equal(a.state,'chair_throw','the AI can choose the nearby chair');
-  assert.equal(chair.holder,a);const y=chair.y;
-  Game.paused=true;Game.update(1);assert.equal(chair.y,y);Game.paused=false;
-  a.toRagdoll(100,100);assert.equal(a.heldProp,null);assert.equal(chair.holder,null);
-  assert.ok(Game.props.includes(chair),'an interrupted pickup drops the actual chair');
-  Game.clearBlood();Game.clearBodies();assert.ok(Game.props.includes(chair));
-  Game.clearAll();assert.deepEqual(Game.props,[]);assert.deepEqual(Game.propDebris,[]);
 });
 
 test('dodges and running leaps begin on a raised surface, and walkers step off without teleporting', () => {
@@ -4955,31 +4932,35 @@ test('real attacks strike furniture in front of the target, but never a prop beh
   for(const upper of [false,true])for(const dir of [-1,1]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
     const a=putOnFloor(fighter(480-dir*55,dir,'walt'),upper),v=putOnFloor(fighter(480+dir*55,-dir,'jane'),upper);disableAI(a,v);
-    const crate=propOnFloor('chair',480,floor,.4);crate.hp=1;
+    const crate=propOnFloor('table',480,floor,.4),hp=crate.hp,x0=crate.x;
     assert.ok(a.startAttack(3));assert.ok(a.tryHit(a.atk,[v]));
-    assert.ok(crate.broken,'the strong swing hits and breaks the nearer crate');assert.equal(v.hp,100,'the strike does not pass through the obstacle');
-    assert.ok(a.startAttack(0));assert.ok(a.tryHit(a.atk,[v]));assert.ok(v.hp<100,'the opponent can be hit after it breaks');
+    assert.ok(Math.abs(crate.vx)>0&&crate.x>=x0,'the strong swing shoves the nearer table');
+    assert.equal(crate.hp,hp,'indestructible furniture is never wounded');assert.ok(!crate.broken);
+    assert.equal(v.hp,100,'the strike does not pass through the obstacle');
 
     Game.init({sandbox:true});
     const b=putOnFloor(fighter(480-dir*55,dir,'walt'),upper),near=putOnFloor(fighter(480+dir*55,-dir,'jane'),upper);disableAI(b,near);
-    const behind=propOnFloor('chair',480+dir*110,floor,.4),hp=behind.hp;
+    const behind=propOnFloor('table',480+dir*110,floor,.4),hp2=behind.hp;
     assert.ok(b.startAttack(0));assert.ok(b.tryHit(b.atk,[near]));
-    assert.equal(behind.hp,hp,'a more distant crate does not steal a hit');assert.ok(near.hp<100);
+    assert.equal(behind.hp,hp2,'a more distant prop does not steal a hit');assert.ok(near.hp<100);
   }
 });
 
-test('a spawned fighter keeps falling if their landing destroys a table', () => {
+test('a spawned fighter lands on solid furniture instead of passing through it', () => {
   for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
     Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const box=propOnFloor('table',480,floor,.4);box.hp=1;const f=Game.spawnAt(480,floor-400,'jane');f.autopilot.update=()=>{};
-    advanceUntil(()=>box.broken,Math.ceil(3/dt),dt);
-    const height=f.y;assert.equal(f.state,'spawn');assert.equal(f.sp,1,'the landing animation must not begin in midair');
-    for(let i=0;i<Math.ceil(.15/dt);i++)Game.update(dt);
-    assert.ok(f.y<height-10,'the fighter falls through the broken crate without hovering');
-    advanceUntil(()=>f.state==='idle',Math.ceil(4/dt),dt);
-    assert.ok(f.y<2);assert.equal(f.propSupport,null);
+    const box=propOnFloor('table',480,floor,.4);const f=Game.spawnAt(480,floor-400,'jane');f.autopilot.update=()=>{};
+    advanceUntil(()=>f.state==='idle',Math.ceil(6/dt),dt);
+    assert.equal(f.state,'idle');
+    const onTop=f.propSupport===box;
+    assert.ok(f.y<40||onTop,`the landing stops on the floor or the table top: ${f.y.toFixed(1)}`);
+    if(onTop)assert.ok(f.y>30,'the fighter stands on top of the table, not inside it');
+    assert.ok(!box.broken,'the table survives the landing intact');
+    // A table is not a trapdoor: a fighter standing on it must not sink in.
+    assert.ok(!Game.props.some(p=>p.broken),'no prop breaks during the landing');
   }
 });
+
 
 test('Saul has no inflatable special in the game or the autonomous controller', async () => {
   assert.doesNotMatch(source, /liberty|liberties/i);
@@ -4994,6 +4975,134 @@ function socialFighter(x,dir,skin='jane',behavior='passive',upper=false){
   f.reset(x,dir);f.onBridge=upper;f.gy=upper?BRIDGE_Y:Game.gy;f.buildRig(0);
   f.socialDecision=100;return f;
 }
+
+/* ---------------------------- NPC brain layer ---------------------------- */
+// The brain is the flagship of the sandbox, so it gets its own contract: no
+// jitter, no wall pacing, no runaway loops, and readable behaviour in every
+// situation the match can produce.
+test('an NPC never flips direction like a weathervane while standing or running', () => {
+  for (const seed of [1, 2, 3]) {
+    seedRandom(seed); Game.init({ sandbox: true, social: true }); delete Game.audioFactory;
+    const cast = [['walt', 'passive'], ['jane', 'good'], ['saul', 'passive'], ['negan', 'evil'], ['chester', 'good'], ['homelander', 'aggressive']];
+    for (let i = 0; i < cast.length; i++) {
+      const [skin, behavior] = cast[i];
+      socialFighter(140 + i * 130, i % 2 ? 1 : -1, skin, behavior);
+    }
+    const history = new Map();
+    for (let frame = 0; frame < 60 * 90; frame++) {
+      Game.update(1 / 60);
+      for (const f of Game.fighters) {
+        if (f.hp <= 0) { history.delete(f); continue; }
+        const track = history.get(f) || [];
+        track.push([f.state, f.dir, f.ctrl.mx]);
+        if (track.length > 60) track.shift();
+        history.set(f, track);
+        if (track.length < 60) continue;
+        // Count only deliberate turns of a body the controller is actually
+        // driving; a knockdown or a hit may spin freely.
+        let flips = 0, last = track[0][1];
+        for (const [state, dir, mx] of track) {
+          const calm = ['idle', 'run'].includes(state);
+          if (calm && dir !== last && Math.abs(mx) > .5) flips++;
+          last = dir;
+        }
+        assert.ok(flips <= 4, `${f.skin} turns ${flips} times in one second (seed ${seed})`);
+      }
+    }
+  }
+});
+
+test('a brain commits to a course of action instead of re-rolling it every frame', () => {
+  Game.init({ sandbox: true, social: true });
+  const f = socialFighter(480, 1, 'jane', 'good');
+  const brain = createBrain(f);
+  f.brain = brain;
+  commitFor(f, brain, 'flank', 1.2);
+  assert.ok(stillCommitted(f, brain, 'flank'));
+  f.t = (f.t || 0) + .6;
+  assert.ok(stillCommitted(f, brain, 'flank'), 'the plan survives the middle of its window');
+  commitFor(f, brain, 'flank', 1.2);
+  assert.ok(stillCommitted(f, brain, 'flank'), 're-committing the same plan does not shorten it');
+  commitFor(f, brain, 'retreat', .5);
+  assert.ok(!stillCommitted(f, brain, 'flank'), 'a genuinely new plan replaces the old one');
+  breakCommit(brain);
+  assert.ok(!stillCommitted(f, brain, 'retreat'), 'a stall can clear the commitment');
+});
+
+test('a walker turns once at a wall instead of pacing into it', () => {
+  Game.init({ sandbox: true, social: true });
+  const f = socialFighter(480, 1, 'walt', 'passive');
+  const brain = createBrain(f); f.brain = brain;
+  // Drive the walk directly: the point is the brain's steering rule, not the
+  // higher-level wandering scheduler.
+  let dir = 1, turns = 0, lastDir = dir, away = 0, closest = Infinity;
+  const start = f.x;
+  for (let i = 0; i < 60 * 12; i++) {
+    const info = roomFor(f, brain, dir, 110);
+    if (info.blocked || info.againstWall) dir = -dir;
+    f.ctrl.mx = dir; f.ctrl.noFace = true; f.dir = dir;
+    Game.update(1 / 60);
+    closest = Math.min(closest, f.x - f.minX, f.maxX - f.x);
+    if (dir !== lastDir) { turns++; lastDir = dir; }
+    if (f.x < start - 40) away++;
+  }
+  assert.ok(closest < 40, `it really does reach a wall: ${closest.toFixed(0)}px away`);
+  assert.ok(turns <= 4, `it turns a few times over twelve seconds, not once a second: ${turns}`);
+  assert.ok(away > 0, 'and it walks back out instead of grinding on the wall');
+});
+
+test('a stalled NPC abandons its plan and does something else', () => {
+  Game.init({ sandbox: true, social: true });
+  const f = socialFighter(480, 1, 'chester', 'good');
+  const brain = createBrain(f); f.brain = brain;
+  const game = { fighters: [f], props: [], socialMode: false, socialSpeech: [], time: 0, gy: Game.gy };
+  commitFor(f, brain, 'approach', 30);
+  let reacted = 0;
+  for (let i = 0; i < 60 * 6; i++) {
+    // Jammed on invisible geometry: it pushes hard and never moves.
+    f.ctrl.mx = 1; f.vx = 0; f.x = 480; f.t = (f.t || 0) + 1 / 60;
+    updateBrain(game, f, 1 / 60);
+    if (bitActive(f)) { reacted++; brain.bit = null; }
+  }
+  assert.ok(reacted >= 1, 'a jammed fighter reacts instead of grinding in place');
+  assert.ok(!stillCommitted(f, brain, 'approach'), 'and the stuck plan is abandoned');
+});
+
+test('bits expire and hand the body back to the controller', () => {
+  Game.init({ sandbox: true, social: true });
+  const f = socialFighter(480, 1, 'saul', 'passive');
+  f.brain = createBrain(f); f.brain.bitCool = 0;
+  assert.ok(maybeBit(Game, f, f.brain), 'a bit can start in an idle crowd');
+  const kind = f.brain.bit.kind;
+  assert.ok(['taunt','bow','dance','pose','laugh','flinch','hide','film','clap','comment','goad','spit','shove_air','dare','cheer'].includes(kind), kind);
+  let played = 0;
+  for (let i = 0; i < 60 * 4; i++) {
+    f.t = (f.t || 0) + 1 / 60;
+    if (playBit(f, f.brain, Game, 1 / 60)) played++;
+  }
+  assert.ok(played > 0, 'the bit owns the body for a moment');
+  assert.ok(!bitActive(f), 'and then releases it');
+  assert.equal(f.ctrl.punch, false);
+});
+
+test('every situation maps to bits that fit it', () => {
+  Game.init({ sandbox: true, social: true });
+  const hero = socialFighter(480, 1, 'jane', 'good'), foe = socialFighter(560, -1, 'negan', 'evil');
+  hero.combatTarget = foe; foe.combatTarget = hero;
+  assert.equal(readSituation(Game, hero), 'duel');
+  const watcher = socialFighter(260, 1, 'walt', 'passive');
+  assert.equal(readSituation(Game, watcher), 'duel', 'a bystander watching a duel sees a duel');
+  Game.fighters.forEach(f => { f.combatTarget = null; });
+  foe.toRagdoll(0, 0);
+  assert.equal(readSituation(Game, watcher), 'knockdown');
+  // A radio that plays turns the room into a dance floor.
+  foe.hp = 0; Game.fighters = Game.fighters.filter(f => f !== foe);
+  const radio = propOnFloor('radio', 700, Game.gy, .2); radio.playing = true;
+  assert.equal(readSituation(Game, watcher), 'music');
+  const kinds = new Set(SITUATIONS);
+  assert.deepEqual([...kinds].sort(), [...SITUATIONS].sort());
+  assert.ok(Object.values(ROLES).every(r => typeof r.boldness === 'number' && r.bits.length >= 2));
+});
 
 test('passive NPCs can run through one another peacefully on both floors at common frame rates', () => {
   for(const dt of [1/30,1/60,1/120])for(const upper of [false,true]){
@@ -5299,7 +5408,7 @@ test('social furniture is a second layer: people and ragdolls cross and land on 
 });
 
 test('new procedural props spawn and render on both floors; plants have two stable variants', () => {
-  const kinds=['vase','lamp','bat','guitar','plant','bath'];
+  const kinds=['table','chair','radio','microphone','lamp','bat','guitar','plant','bath'];
   for(const upper of [false,true])for(const kind of kinds){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
     const p=propOnFloor(kind,480,floor,.25);assert.ok(p,kind);assert.equal(p.floor,floor);
@@ -5327,15 +5436,12 @@ test('chairs face the adjacent table, can be manually turned and accept a direct
   }
 });
 
-test('a ceramic vase shatters into varied physical chips rather than wooden boards', () => {
-  for(const upper of [false,true]){
-    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,p=propOnFloor('vase',480,floor,.4);
-    assert.ok(breakProp(Game,p,450,{x:p.x,y:p.y,nx:1,ny:-.5}));
-    assert.ok(p.broken);assert.ok(Game.propDebris.length>=7&&Game.propDebris.length<=11);
-    assert.ok(Game.propDebris.every(q=>q.sourceKind==='vase'&&q.floor===floor));
-    assert.ok(new Set(Game.propDebris.map(q=>q.w.toFixed(2))).size>1);
-    tick(.3);Game.render();assert.ok(Game.propDebris.some(q=>q.body));
-  }
+test('the vase is gone: no kind, no spawn, no menu entry', () => {
+  Game.init({sandbox:true,social:true});
+  assert.equal(Game.spawnPropAt(480,Game.gy-20,'vase'),null);
+  assert.ok(!PROP_KINDS.includes('vase'));
+  for(const f of Game.fighters)f.socialGoal=null;
+  Game.render();
 });
 
 test('a radio can be picked up, supported at the shoulder, carried and danced to by several NPCs', () => {
@@ -6015,24 +6121,6 @@ test('microphone prefers the right side by default and mirrors when manually fli
     assert.ok(commandSocial(Game,f,mic,'broadcast'));
     advanceUntil(()=>f.state==='social_broadcast',Math.ceil(5/dt),dt);
     assert.equal(Math.sign(f.x-mic.x),facing);assert.equal(f.dir,-facing);
-  }
-});
-
-test('chair swing stays in continuous motion through release on both floors and directions', () => {
-  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
-    Game.init({sandbox:true});const floor=upper?BRIDGE_Y:Game.gy,ax=dir>0?280:680;
-    const f=putOnFloor(fighter(ax,dir,'jane'),upper),victim=putOnFloor(fighter(ax+dir*310,-dir,'walt'),upper);disableAI(f,victim);
-    const chair=propOnFloor('chair',ax+dir*50,floor,.4);assert.ok(f.startChairThrow(chair,victim));
-    let early=null,late=null,previous=null,maxStep=0;
-    while(f.heldProp){
-      Game.update(dt);if(f.heldProp&&f.st>=.77&&!early)early={x:chair.x,y:chair.y};
-      if(f.heldProp&&f.st>=.90&&!late)late={x:chair.x,y:chair.y};
-      if(f.st>=.73&&previous)maxStep=Math.max(maxStep,distance(previous,chair));
-      previous={x:chair.x,y:chair.y};
-      assert.ok(f.st<2);
-    }
-    assert.ok(early&&late&&distance(early,late)>3,'no rigid mid-throw pause');
-    assert.ok(maxStep<55,`no frame-sized teleport through release: ${maxStep}`);
   }
 });
 
@@ -6941,9 +7029,9 @@ test('desktop right-click immediately opens prop and fighter menus on either flo
       click(h.point(radio.x,radio.y));assert.equal(Game.objectMenu,radio);
       assert.ok(h.menu.actions.some(a=>a.key==='drop'));assert.ok(h.api.socialCommand('drop'));
       assert.equal(radio.holder,null);assert.equal(f.carriedProp,null);
-      const vase=propOnFloor('vase',700,floor,.3);click(h.point(vase.x,vase.y));
-      assert.equal(Game.objectMenu,vase);assert.ok(h.menu.actions.some(a=>a.key==='break'));
-      assert.ok(h.api.socialCommand('break'));assert.ok(vase.broken);
+      const table=propOnFloor('table',700,floor,.3);click(h.point(table.x,table.y));
+      assert.equal(Game.objectMenu,table);assert.ok(!h.menu.actions.some(a=>a.key==='break'),'furniture has no break action');
+      assert.equal(h.api.socialCommand('break'),false);
       // A dead body is selectable too, but cannot be flipped or linked to.
       f.hp=0;f.toRagdoll(0,0,true);f.rag.frozen=true;f.buildRig(0);
       click(h.point(f.rig.pel.x,f.rig.pel.y));assert.equal(Game.objectMenu,f);
@@ -6970,7 +7058,7 @@ test('removing an NPC releases carried items, bath, partners, memories and queue
   partner.friends.add(f);partner.enemies.add(f);partner.socialMemory.set(f,{});partner.socialTruce.set(f,100);
   partner.combatTarget=f;partner.combatLastContact=4;partner.weaponPlan={prop:gun};
   const references=['friendNotice','lastThreat','shoveTarget','duckTarget','rollTarget','rollBlindBy','familyOwner',
-    'chairThrowTarget','bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'];
+    'bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'];
   for(const key of references)partner[key]=f;
   partner.fallDamage={amount:8,source:f};partner.socialMemory.set(source,{witnessVictim:f});
   const brainKeys=['reactAttacker','downTarget','vaultTarget','avoidBody','pendingShove','hangSeen','openingTarget','duckPlanTarget','gunTarget'];
@@ -7093,30 +7181,10 @@ test('sound and pause reconcile out-of-order Web Audio operations and silence sc
   }finally{Snd.master=oldMaster;h.close();}
 });
 
-test('vases use continuous pastel hues, code-painted ceramic and matching shards', () => {
-  Game.init({sandbox:true,social:true});const hues=[];
-  for(let i=0;i<40;i++){
-    const p=Game.spawnPropAt(480,Game.gy-20,'vase');assert.ok(p);hues.push(p.vaseHue);
-    assert.ok(p.vaseHue>=0&&p.vaseHue<360);assert.ok(p.vaseSaturation>=40&&p.vaseSaturation<62);
-    assert.ok(p.vaseLightness>=77&&p.vaseLightness<86);assert.ok(removeProp(Game,p));
-  }
-  assert.equal(new Set(hues).size,hues.length,'colors are not chosen from a fixed short palette');
-  assert.ok(Math.min(...hues)<50&&Math.max(...hues)>300,'the full hue circle is available');
-  const vase=Game.spawnPropAt(480,Game.gy-20,'vase'),g=makeCanvas().getContext('2d');
-  drawProp(g,vase);
-  assert.ok(!createdImages.some(i=>String(i.src).includes('/scene/props/')),'no prop sprite is ever requested');
-  assert.ok(g.stats.fillRect>40,'the vase is painted from code');
-  assert.ok([...g.stats.colors].some(c=>typeof c==='string'&&c.startsWith(`hsl(${vase.vaseHue} ${vase.vaseSaturation}%`)),'the painting follows the vase hue');
-  assert.ok(breakProp(Game,vase,450));assert.ok(Game.propDebris.length>=7);
-  assert.ok(Game.propDebris.every(p=>p.shardColor.startsWith(`hsl(${vase.vaseHue} ${vase.vaseSaturation}%`)));
-  const shards=makeCanvas().getContext('2d');for(const d of Game.propDebris)drawProp(shards,d);
-  assert.ok(shards.stats.fill>=Game.propDebris.length,'every shard is painted as a ceramic chip');
-});
-
 test('every spawnable prop is painted from code, never loaded from a sprite file', () => {
   Game.init({sandbox:true,social:true});
   const before = createdImages.length;
-  for (const kind of ['table','chair','radio','microphone','vase','lamp','bat','guitar','pistol','plant','bath']) {
+  for (const kind of ['table','chair','radio','microphone','lamp','bat','guitar','pistol','plant','bath']) {
     const p = Game.spawnPropAt(400, Game.gy - 30, kind); assert.ok(p, kind);
     const g = makeCanvas().getContext('2d'); drawProp(g, p);
     assert.ok(g.stats.fillRect + g.stats.fill + g.stats.drawImage > 0, `${kind} is painted`);
@@ -7126,35 +7194,56 @@ test('every spawnable prop is painted from code, never loaded from a sprite file
   assert.ok(!createdImages.slice(before).some(i => String(i.src).includes('/scene/props/')), 'no /scene/props image is requested');
 });
 
-test('the LED sign flickers, drops letters and recovers without touching combat randomness', () => {
+test('the sign is solid glowing letters, not a dot matrix on a board', () => {
   assert.equal(SIGN_TEXT, 'DUMMY FURY');
+  assert.equal(SIGN_LETTERS.length, 9, 'the space is not a glyph');
+  assert.ok(SIGN_LETTERS.every(l => !/\s/.test(l.ch) && l.width > 20));
+  assert.ok(SIGN_WIDTH > 300 && SIGN_WIDTH < 620, `one line of letters: ${SIGN_WIDTH}`);
+  const g = makeCanvas().getContext('2d'); const sign = new LedSign(960, 777);
+  sign.draw(g, 10, SIGN_TOP);
+  assert.equal(g.stats.texts.length >= 9, true, 'every letter is drawn as whole text');
+  // Warm pass plus a pale core pass: the letters are solid, never dots.
+  // Every letter is painted solid and the title is spelled left to right.
+  const drawn = g.stats.texts.map(t => t.text).filter(t => /[A-Z]/.test(t));
+  const order = SIGN_LETTERS.map(l => l.ch);
+  assert.equal(drawn.length, order.length, 'one solid pass over the burning letters');
+  assert.deepEqual(drawn, order, 'letters in reading order, no dots');
+  assert.ok(g.stats.texts.every(t => /Russo One/.test(t.font) && t.font.includes('54px')), 'solid display font, no pixels');
+  // The board used to be a dark rectangle behind the title; it is gone now.
+  const before = Game.bg.back.getContext('2d').stats.fillRect;
+  Game.buildBG();
+  assert.ok(Game.bg.back.getContext('2d').stats.fillRect - before < 40, 'no backing panel is painted behind the letters');
+});
+
+test('the sign flickers, drops letters and recovers without touching combat randomness', () => {
   const calls = [], random = Math.random; Math.random = (...a) => { calls.push(a); return random(...a); };
   try {
     const sign = new LedSign(960, 777);
-    const glyphs = sign.levels().filter(l => l !== null);
+    const glyphs = sign.levels();
     assert.equal(glyphs.length, 9, 'two words of nine letters');
     assert.ok(glyphs.every(l => l > .9), 'letters start lit');
-    const faulty = sign.letters.findIndex(l => l && l.faulty);
+    const faulty = sign.letters.findIndex(l => l.faulty);
     assert.ok(faulty >= 0);
     const episodes = sign.letters.map(() => 0), runs = sign.letters.map(() => 0);
     let minLevel = 1, maxLevel = 0;
     for (let t = 0; t < 60 * 300; t++) {
       sign.update(1 / 60);
       sign.levels().forEach((level, i) => {
-        if (level === null) return;
         minLevel = Math.min(minLevel, level); maxLevel = Math.max(maxLevel, level);
         if (level < .35) { runs[i]++; if (runs[i] === 25) episodes[i]++; } else runs[i] = 0;
       });
     }
     assert.ok(minLevel < .1 && maxLevel > .95, 'letters both drop out and burn bright');
-    const healthy = episodes.filter((_, i) => i !== faulty && sign.letters[i]);
+    const healthy = episodes.filter((_, i) => i !== faulty);
     assert.ok(healthy.every(n => n >= 3 && n <= 30),
       `every letter goes dark for at least half a second, several times in five minutes: ${episodes}`);
     assert.ok(episodes[faulty] > Math.max(...healthy), `the weak letter fails most often: ${episodes}`);
     assert.equal(calls.length, 0, 'the sign keeps its own random stream');
-    const g = makeCanvas().getContext('2d'); sign.draw(g, 10, 20);
-    assert.ok(g.stats.fillRect >= SIGN_DOTS, `every lit cell of the dot matrix is painted: ${g.stats.fillRect}/${SIGN_DOTS}`);
-    assert.ok([...g.stats.colors].every(c => typeof c !== 'string' || /^rgb\(/.test(c)), 'dot colours come from the yellow ramp');
+    // A dead letter still leaves its dark glass tube on the wall.
+    sign.letters.forEach(l => { l.level = .05; });
+    const canvas = makeCanvas().getContext('2d'); sign.draw(canvas, 10, SIGN_TOP);
+    assert.equal(canvas.stats.texts.length >= 9, true);
+    assert.ok([...canvas.stats.colors].every(c => typeof c !== 'string' || /^rgb|^#/.test(c)), 'the ramp is yellow');
   } finally { Math.random = random; }
   // In the game the sign is a live layer painted right after the wall.
   const painted = [], original = Game.ctx.drawImage;
@@ -7162,7 +7251,7 @@ test('the LED sign flickers, drops letters and recovers without touching combat 
     Game.ctx.drawImage = (...args) => { painted.push(args[0]); return original(...args); }; Game.render();
     assert.ok(painted.includes(Game.signLayer.canvas), 'the sign layer is composited');
     assert.ok(painted.indexOf(Game.bg.back) < painted.indexOf(Game.signLayer.canvas) && painted.indexOf(Game.signLayer.canvas) < painted.indexOf(Game.upperBG));
-    assert.ok(Game.signLayer.ctx.stats.fillRect >= SIGN_DOTS * .5);
+    assert.ok(Game.signLayer.ctx.stats.texts.length > 0);
   } finally { Game.ctx.drawImage = original; }
 });
 

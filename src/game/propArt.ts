@@ -3,7 +3,7 @@
 // the characters. They are code, not generated or remotely loaded pictures.
 const px=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
 
-// Every prop (furniture, boombox, microphone stand, vase, lantern, plant, tub)
+// Every prop (furniture, boombox, microphone stand, lantern, plant, tub)
 // shares the characters' small dark-outlined pixels, stepped silhouettes,
 // layered materials and restrained highlights. Nothing loads from disk, so a
 // table and a fighter are always drawn on the same pixel grid in the same style.
@@ -70,59 +70,71 @@ function disc(g,cx,cy,r,c){
 // as the same material as the whole piece.
 const WOOD={o:'#2a170e',dark:'#4b2a19',mid:'#7d4426',light:'#a4602f',hi:'#c98a52',top:'#dba368',grain:'#6b3a22',foot:'#3a2013'};
 
-// Table (design space 200×100 ≈ 174×84 world units): lit plank, recessed
-// apron and two legs. The pieces match the fracture cuts in props.ts.
+// Table (design space 200×100 ≈ 150×78 world units). Slim turned legs, a thin
+// plank and a narrow apron keep the silhouette in proportion with a fighter.
 function drawTable(g,p){
   g.save();g.scale(p.w/200,p.h/100);g.translate(-100,-50);
   const W=WOOD;
-  px(g,6,0,188,14,W.o);
-  px(g,7,1,186,12,W.dark);
-  px(g,7,1,186,5,W.mid);
-  px(g,7,1,186,1,W.top);
-  px(g,7,2,186,1,W.light);
-  px(g,20,8,36,1,W.grain);px(g,72,10,48,1,W.grain);px(g,140,7,32,1,W.grain);
-  px(g,7,12,186,1,W.o);
-  px(g,28,14,144,14,W.o);
-  px(g,29,15,142,12,W.dark);
-  px(g,29,15,142,2,W.mid);
-  px(g,29,25,142,2,W.foot);
-  for(const x of [6,174]){
-    px(g,x,14,20,86,W.o);
-    px(g,x+1,15,18,84,W.mid);
-    px(g,x+1,15,6,84,W.light);
-    px(g,x+13,15,4,84,W.dark);
-    px(g,x+1,95,18,4,W.foot);
+  px(g,8,0,184,9,W.o);
+  px(g,9,1,182,7,W.dark);
+  px(g,9,1,182,3,W.mid);
+  px(g,9,1,182,1,W.top);
+  px(g,10,2,182,1,W.light);
+  px(g,26,5,30,1,W.grain);px(g,96,6,44,1,W.grain);px(g,152,4,26,1,W.grain);
+  px(g,9,7,182,1,W.o);
+  px(g,20,9,160,11,W.o);
+  px(g,21,10,158,9,W.dark);
+  px(g,21,10,158,2,W.mid);
+  px(g,21,17,158,2,W.foot);
+  // Turned legs: a narrow waist between a slightly wider top and foot, so the
+  // table looks carved rather than built from beams.
+  for(const x of [9,177]){
+    px(g,x,18,14,82,W.o);
+    px(g,x+1,19,12,80,W.mid);
+    px(g,x+1,19,3,80,W.light);
+    px(g,x+10,19,3,80,W.dark);
+    px(g,x+4,26,2,60,W.foot);
+    px(g,x+8,26,2,60,W.foot);
+    px(g,x+1,92,12,7,W.foot);
+    px(g,x+3,95,8,3,W.o);
   }
   g.restore();
 }
 
-// Chair (75×100 ≈ 74×98): full-height back post facing left, seat, front leg.
+// Chair (75×100 ≈ 62×92). Three-quarter view: a slatted backrest on the left,
+// a thin seat plank, one front leg and a stretcher. Light frame, not a block.
 function drawChair(g,p){
   g.save();g.scale(p.w/75,p.h/100);g.translate(-37.5,-50);
   const W=WOOD;
-  // The far post and two rails peek out from behind the near post.
-  px(g,16,4,3,48,W.dark);
-  px(g,15,12,5,3,W.o);px(g,15,40,5,3,W.o);
-  px(g,2,0,17,100,W.o);
-  px(g,3,1,15,98,W.mid);
-  px(g,3,1,5,98,W.light);
-  px(g,13,1,4,98,W.dark);
-  px(g,3,1,15,3,W.hi);
-  px(g,3,95,15,4,W.foot);
-  // Seat: lit top face, front edge and shadow underneath.
-  px(g,10,52,63,19,W.o);
-  px(g,11,53,61,17,W.mid);
-  px(g,11,53,61,3,W.hi);
-  px(g,11,56,61,4,W.light);
-  px(g,11,66,61,4,W.dark);
-  px(g,30,58,26,1,W.grain);
-  // Front leg and the stretcher between the legs.
-  px(g,56,70,17,30,W.o);
-  px(g,57,71,15,28,W.mid);
-  px(g,57,71,4,28,W.light);
-  px(g,66,71,4,28,W.dark);
-  px(g,57,96,15,3,W.foot);
-  px(g,18,84,38,4,W.o);px(g,19,85,36,2,W.mid);
+  // Backrest: a dark opening with three lighter wooden slats inside, so the
+  // chair reads as a slatted frame rather than a solid board.
+  px(g,3,0,24,54,W.o);
+  px(g,4,2,22,48,W.foot);
+  px(g,3,0,24,3,W.mid);
+  px(g,3,1,24,1,W.hi);
+  for(const x of [6,12,18]){
+    px(g,x,5,4,42,W.dark);
+    px(g,x+1,5,2,42,W.mid);
+    px(g,x+1,5,1,42,W.light);
+  }
+  px(g,3,49,24,3,W.mid);
+  px(g,3,49,24,1,W.hi);
+  px(g,4,51,22,3,W.foot);
+  // Seat plank: lit top, dark front edge, shadow under the overhang.
+  px(g,4,54,62,9,W.o);
+  px(g,5,55,60,7,W.mid);
+  px(g,5,55,60,2,W.hi);
+  px(g,5,57,60,2,W.light);
+  px(g,5,61,60,2,W.dark);
+  px(g,24,58,30,1,W.grain);
+  // Front and back legs with a thin stretcher.
+  px(g,57,63,9,33,W.o);
+  px(g,58,64,7,31,W.mid);
+  px(g,58,64,2,31,W.light);
+  px(g,64,64,2,31,W.dark);
+  px(g,58,94,7,4,W.foot);
+  px(g,7,63,4,33,W.o);px(g,8,64,2,31,W.mid);
+  px(g,9,84,50,3,W.o);px(g,10,85,48,1,W.mid);
   g.restore();
 }
 
@@ -173,31 +185,6 @@ function drawMicrophone(g,p){
   px(g,11,2,12,9,'#737b7b');px(g,12,2,10,1,'#c5c8bc');
   for(let y=4;y<10;y+=2)for(let x=12;x<22;x+=3)px(g,x,y,1,1,'#333b3d');
   px(g,11,10,12,1,'#454d50');
-  g.restore();
-}
-
-// Ceramic vase (67×100 ≈ 48×72) in the prop's continuous pastel hue.
-function drawVase(g,p){
-  g.save();g.scale(p.w/67,p.h/100);g.translate(-33.5,-50);
-  const hue=p.vaseHue??180,sat=p.vaseSaturation??50,light=p.vaseLightness??82;
-  const shade=n=>`hsl(${hue} ${sat}% ${Math.max(18,Math.min(96,light+n))}%)`;
-  const o=shade(-46),d=shade(-24),m=shade(-8),l=shade(6),h=shade(16);
-  // Flared lip, neck with a dotted band.
-  px(g,17,0,33,3,o);px(g,18,0,31,2,shade(10));px(g,21,1,25,2,shade(-30));
-  px(g,19,3,29,3,o);px(g,20,3,27,2,l);
-  px(g,21,6,25,16,o);px(g,22,6,23,16,m);px(g,23,6,5,16,l);px(g,39,6,5,16,d);
-  for(let x=24;x<43;x+=4)px(g,x,14,2,2,o);
-  // Shoulders and belly with a soft highlight on the lit side.
-  px(g,15,22,37,4,o);px(g,17,22,33,4,m);
-  px(g,10,26,47,8,o);px(g,12,26,43,8,m);px(g,13,26,7,8,l);px(g,47,26,6,8,d);
-  px(g,6,34,55,30,o);px(g,8,34,51,30,m);px(g,10,34,9,30,l);px(g,16,36,3,22,h);px(g,48,34,9,30,d);
-  px(g,8,60,51,6,d);
-  // Lower taper, dotted foot band and base.
-  px(g,10,66,47,12,o);px(g,12,66,43,12,m);px(g,14,66,7,12,l);px(g,46,66,7,12,d);
-  px(g,14,78,39,8,o);px(g,15,78,37,8,m);px(g,17,78,6,8,l);px(g,44,78,6,8,d);
-  for(let x=19;x<48;x+=4)px(g,x,82,2,2,o);
-  px(g,13,86,41,7,o);px(g,14,86,39,6,d);px(g,16,86,6,6,m);
-  px(g,15,93,37,3,o);px(g,17,93,33,2,shade(-40));
   g.restore();
 }
 
@@ -263,7 +250,6 @@ export function drawProceduralProp(g,p){
   if(p.kind==='table')return drawTable(g,p);
   if(p.kind==='chair')return drawChair(g,p);
   if(p.kind==='radio')return drawRadio(g,p);
-  if(p.kind==='vase')return drawVase(g,p);
   if(p.kind==='bath')return drawBathBack(g,p);
 }
 

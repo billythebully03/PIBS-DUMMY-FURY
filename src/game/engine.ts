@@ -2,7 +2,7 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
-import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, dropAllCarried, equipCarried, carriedWeapons, canCarry, stowsCarriedWeapon, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION, RADIO_PICKUP_GRAB_AT, RADIO_PICKUP_LIFT_DURATION } from './props';
+import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, propBounds, flipProp, removeProp, grabCarried, positionCarried, dropCarried, dropAllCarried, equipCarried, carriedWeapons, canCarry, stowsCarriedWeapon, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, RADIO_PICKUP_GRAB_AT, RADIO_PICKUP_LIFT_DURATION } from './props';
 import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, avoidSocialCrowd, noticeSocialHit, socialCombatPair, endSocial, commandSocial, canConverse, underThreat, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior, DANCE_RATE, DANCE_DURATION, danceStepOffset } from './social';
 import { resetSandboxEffects, updateSandboxEffects, drawSandboxEffects } from './sandboxEffects';
 import { resetFirearms, spawnPistolShot, updateFirearms, drawFirearms, bulletZone, pistolMuzzle } from './firearms';
@@ -11,8 +11,12 @@ import { laserCutGeometry, splitArticulated, updateArticulated } from './severed
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
 import { BAT_LENGTH, BAT_HEIGHT, getBatSprite, drawGuitarShape } from './weaponArt';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
-import { LedSign, SIGN_WIDTH, SIGN_BOARD } from './sign';
+import { LedSign, SIGN_WIDTH, SIGN_TOP, SIGN_HEIGHT } from './sign';
 import { drawLantern } from './propArt';
+import { createBrain, updateBrain, roomFor, maybeBit, playBit, drawBits } from './brains';
+// Test-only surface: the brain layer is exercised directly instead of being
+// inferred from the renderer.
+export * from './brains';
 
 /* ============================ UTILS ============================ */
 const TAU=Math.PI*2, rad=d=>d*Math.PI/180;
@@ -1034,7 +1038,7 @@ function stowsBat(f){
   // signature weapon. Keep the original on their back while they use it.
   const carryingWeapon=WEAPON_KINDS.includes(f.carriedProp?.kind);
   const relaxed=f.peaceful&&!f.dive&&['spawn','idle','run','hop','air'].includes(f.state);
-  return carryingWeapon||relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','chair_throw','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','dance_exit','social_broadcast','social_listen','radio_use'].includes(f.state);
+  return carryingWeapon||relaxed||f.boxing||['guard','guard_recoil','shove','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','tactical_roll','standing_dropkick','assist_lift','sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit','prop_pickup','social_chat','social_dance','dance_exit','social_broadcast','social_listen','radio_use'].includes(f.state);
 }
 function drawStowedBat(g,f){
   const R=f.rig;if(!R||f.batLost||f.hp<=0)return;
@@ -2597,7 +2601,7 @@ class Fighter{
       lampGoal:null,lampRef:null,lampAction:'pullup',lampStamina:0,lampClimb:0,
       onBridge:false,fallPeak:0,fallReactT:0,bridgeTarget:null,tackleCheck:0,
       duckCD:1.2,duckTarget:null,duckReleased:false,
-      propSupport:null,propDecisionT:0,heldProp:null,chairThrowTarget:null,
+      propSupport:null,propDecisionT:0,
       weaponSlots:{back:null,holster:null},gunDraw:0,gunAim:0,gunAimZone:null,gunCD:0,gunShotPending:false,
       bulletWounds:[],bulletDeathAt:null,bulletReaction:null,bulletReactionDuration:0,bulletLastWound:null,
       bulletSource:null,bulletTurned:false,legInjuryTime:0,legInjurySide:'N',
@@ -2613,7 +2617,20 @@ class Fighter{
   }
   spawn(delay){this.state='spawn';this.sp=0;this.spT=delay||.05;this.visible=false;this.y=this.spawnY;this.vy=0;this.vx=0;this.st=0;this.cur=null;this.hoverY=0;}
   canBeHit(){return this.hp>0&&!['hector_crawl','hector_remount'].includes(this.state)&&this.state!=='ragdoll'&&this.state!=='getup'&&this.state!=='spawn'&&this.state!=='win'&&this.invT<=0;}
-  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;if(o&&(this.y<2||this.propSupport)&&Math.abs(o.x-this.x)>10)this.dir=o.x>this.x?1:-1;}
+  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;
+    if(!o||(this.y>2&&!this.propSupport))return;
+    // Two thresholds plus a short hold. A scuffle drifts a fighter a pixel or
+    // two per frame, and two opponents at arm's length can trade places in the
+    // nearest-enemy list every frame; either one used to spin the body around
+    // like a weathervane. Now an about-face is allowed at most a few times a
+    // second, and never inside the tangle.
+    const d=o.x-this.x;
+    if(Math.abs(d)<=16)return;
+    const want=d>0?1:-1;
+    if(want===this.dir)return;
+    const now=Game.time||0,close=Math.abs(d)<70;
+    if(close&&(this.faceHold||0)>now)return;
+    this.dir=want;this.faceHold=now+(close?.42:.12);}
   // Solo wandering has its own deterministic stream and cannot perturb combat RNG.
   ambientRandom(){this.ambientSeed=(Math.imul(this.ambientSeed,1664525)+1013904223)>>>0;return this.ambientSeed/4294967296;}
   ambientBetween(a,b){return a+this.ambientRandom()*(b-a);}
@@ -2665,28 +2682,6 @@ class Fighter{
     this.vy=clamp(Math.sqrt(4400*(height+32)),650,820);this.vx=dir*220;
     this.bodyJump=true;this.dive=false;this.propSupport=null;this.hlBrake=0;
     Snd.hop();return true;
-  }
-  startChairThrow(prop,target){
-    if(this.skin==='hector'||this.state!=='idle'||this.hp<=0||!prop||prop.kind!=='chair'||prop.broken||prop.holder||prop.occupiedBy||
-       !Game.props.includes(prop)||Math.abs(prop.floor-this.gy)>30||Math.abs(prop.x-this.x)>75||
-       Math.abs((this.gy-this.y)-propBounds(prop).bottom)>55||!target||target.hp<=0||target===this||
-       areAllies(this,target)||!Game.fighters.includes(target)||Math.abs(target.gy-this.gy)>30||
-       Math.abs(target.x-this.x)<120||Math.abs(target.x-this.x)>800)return false;
-    this.dir=target.x>=this.x?1:-1;this.state='chair_throw';this.st=0;this.vx=0;this.chairThrowTarget=target;
-    grabChair(this,prop);Snd.whoosh();return true;
-  }
-  takeChairHit(prop,dir,speed){
-    if(this.hp<=0||areAllies(this,prop?.thrownBy))return;
-    noticeSocialHit(Game,this,prop?.thrownBy);
-    const damage=clamp(12+speed*.012,14,22),wasRag=this.state==='ragdoll'&&this.rag;
-    this.hp=Math.max(0,this.hp-damage);injure(this,'torso',.55);
-    const pos=this.rig?.pel||{x:this.x,y:this.gy-this.y-90};
-    if(this.fx)this.fx.puff(pos.x,pos.y,5,.7);
-    Game.shakeAt(3,pos.x,pos.y);Snd.thud();
-    const source=prop.thrownBy||{dir,x:prop.x-dir*30};
-    if(this.hp<=0){Game.ko(this,source,{pw:.55,noStagger:true,preserveRagdoll:!!wasRag,lvx:230,lvy:230});return;}
-    if(wasRag){this.rag.wake();for(const k of RK)this.rag.p[k].px-=dir*clamp(speed*.25,90,220)*HSTEP;}
-    else this.toRagdoll(dir*clamp(speed*.35,160,300),220);
   }
   startBoxing(){
     // A carried weapon remains in the hands; do not silently replace its
@@ -3423,7 +3418,7 @@ class Fighter{
   }
   toRagdoll(vx,vy,gentle=false){
     this.prepareHighFall();
-    if(this.heldProp)releaseChair(this,false);dropAllCarried(this);endSocial(this);this.propSupport=null;
+    dropAllCarried(this);endSocial(this);this.propSupport=null;
     this.bridgeTarget=null;this.clearLamp();this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
     this.breakChoke();this.breakAssist();this.boxing=false;
     if(!this.rig)return;
@@ -3923,12 +3918,6 @@ class Fighter{
      case 'social_listen':
      case 'prop_pickup':
      case 'radio_use':this.vx*=Math.exp(-dt*14);break;
-     case 'chair_throw':{
-      this.vx*=Math.exp(-dt*12);
-      if(this.heldProp)positionHeldChair(this);
-      if(this.heldProp&&this.st>=CHAIR_RELEASE){releaseChair(this,true);Snd.whoosh();}
-      if(this.st>=CHAIR_THROW_DURATION){this.state='idle';this.st=0;this.chairThrowTarget=null;this.comboT=9;}
-      break;}
      case 'duck_throw':{
       this.vx*=Math.exp(-dt*12);
       if(!this.duckReleased&&this.st>=DUCK_RELEASE){
@@ -4250,7 +4239,6 @@ class Fighter{
     if(this.dizzyAlpha>0)this.dizzyPh+=dt*4.4;
     if(this.chair)this.updateWheelchair(dt);
     this.buildRig(dt);
-    if(this.heldProp&&this.state==='chair_throw')positionHeldChair(this);
     if(this.carriedProp)positionCarried(this);
     if(this.gunShotPending){
       this.gunShotPending=false;
@@ -4489,10 +4477,6 @@ class Fighter{
       const reach=ease(clamp(this.st/.38,0,1))*(1-ease(clamp((this.st-.55)/.35,0,1)));
       return P({H:84,tl:reach*13,hd:reach*5,px:reach*3,a1:10+reach*60,e1:30-reach*17,c1:0,
         a2:0,e2:25,c2:0,f1x:20,f2x:-18,bg:0});}
-     case 'chair_throw':{
-      const lift=ease(clamp((this.st-.18)/.55,0,1)),phase=clamp((this.st-.73)/(CHAIR_RELEASE-.73),0,1),swing=phase*phase*phase;
-      return P({H:lerp(66,84,lift),tl:lerp(42,-15,lift)+swing*35,hd:lerp(18,-7,lift)+swing*15,
-        a1:150,e1:35,c1:0,a2:145,e2:40,c2:0,f1x:26,f2x:-23,bg:0});}
      case 'duck_throw':return sampleKF(DUCK_AIM_KF,this.st);
      case 'dash':{
       if(isHL){
@@ -4593,7 +4577,7 @@ class Fighter{
       else {tp.f1h*=1-.75*limp;tp.f1x=lerp(tp.f1x,19,.3*limp);}
       tp.H-=Math.max(0,phase)*3*limp;tp.tl+=(2+phase*3)*limp;
     }
-    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone','chair_throw'].includes(this.state);
+    const hard=['getup','spawn','counter_throw','lamp_hang','shove','tactical_roll','standing_dropkick','hector_crawl','hector_remount','hector_phone'].includes(this.state);
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const heldKind=this.carriedProp?.kind;
@@ -4663,10 +4647,6 @@ class Fighter{
       const amount=ease(clamp(this.st/.38,0,1))*(1-ease(clamp((this.st-.55)/.35,0,1)));
       const hand=R.wN,p=this.radioTarget;
       aimArmWorld(R,'N',lerp(hand.x,p.x-this.dir*p.w*.25,amount),lerp(hand.y,p.y-p.h*.23,amount),true,1);R.cN=0;
-    }
-    if(this.state==='chair_throw'&&this.heldProp){
-      const grip=chairGrip(this);
-      if(grip){aimArmWorld(R,'N',grip.x,grip.y,true);aimArmWorld(R,'F',grip.x+this.dir*7,grip.y+2,true);R.cN=R.cF=0;}
     }
     if(this.state==='bullet_react'&&['clutch','fold','fatal_stumble'].includes(this.bulletReaction)&&this.bulletLastWound){
       const wound=surfacePoint(R,this.bulletLastWound),hand=R.wN,amount=ease(clamp(this.st/.20,0,1));
@@ -4740,8 +4720,12 @@ class AutoCombat{
       return;
     }
     if(this.wanderAction==='walk'||this.wanderAction==='run'){
-      if(f.x<f.minX+90)this.wanderDir=1;
-      if(f.x>f.maxX-90)this.wanderDir=-1;
+      // A walker keeps its side and turns once at the wall; it does not jitter
+      // between the two edges of the same corner.
+      const brain=f.brain||(f.brain=createBrain(f));
+      const info=roomFor(f,brain,this.wanderDir,110);
+      if(info.blocked||info.againstWall)this.wanderDir=-this.wanderDir;
+      this.wanderDir=this.wanderDir||1;
       c.mx=this.wanderDir;c.noFace=true;f.dir=this.wanderDir;
       c.run=this.wanderAction==='run';
     }
@@ -4882,7 +4866,6 @@ class AutoCombat{
     if(st==='lamp_hang'){
       c.noFace=true;this.reconsiderRope(dt,f);return;
     }
-    if(st==='chair_throw'){c.noFace=true;return;}
     if(['hector_crawl','hector_remount','wheel_bump','wheel_dodge','assist_lift','hector_phone','car_exit'].includes(st)){c.noFace=true;return;}
     if((st!=='run'&&this.helpFamily(f,o))||this.rallyToHector(f,o))return;
     if(f.rollBlindT>0&&f.rollBlindBy&&['tactical_roll','standing_dropkick'].includes(f.rollBlindBy.state)&&
@@ -4932,7 +4915,6 @@ class AutoCombat{
     }
     if(f.onBridge&&!o&&['idle','run'].includes(st)&&this.noticeApproachingClimber(dt,f))return;
     if(f.skin!=='hector'&&f.onBridge&&!o&&['idle','run'].includes(st)&&this.descendFromBridge(dt,f))return;
-    if(planChairUse(Game,this,f,o,dt))return;
     // Corpses are not combat targets or things to inspect/avoid.
     if(!o){
       this.mode='engage';this.openingTarget=null;this.lampTarget=null;this.downTarget=null;this.downDecided=false;
@@ -5084,7 +5066,14 @@ class AutoCombat{
     if(this.mode==='space_out'){
       if(st!=='idle'||oppDown||this.modeT>=this.spaceDuration||dist>230){this.setMode('engage');return;}
       c.noFace=true;f.dir=toward;
-      if(dist<180)c.mx=-toward;
+      // Step off to one chosen side for the whole beat. Recomputing "away"
+      // each frame made a tangle of bodies look like it was dancing.
+      let side=this.spaceDir||(this.spaceDir=-toward);
+      if(dist<180){
+        const room=side>0?f.maxX-f.x:f.x-f.minX;
+        if(room<40)side=this.spaceDir=-side;
+        c.mx=side;
+      }
       return;
     }
     if(this.mode==='lamp_approach'){
@@ -5158,9 +5147,14 @@ class AutoCombat{
     if(this.mode==='retreat'){
       c.noFace=true;
       const gd=this.goalX-f.x;
+      // Run to the chosen side once. If it turns out to be a wall, plant the
+      // feet there instead of turning round and running back to the opponent.
+      const brain=f.brain||(f.brain=createBrain(f));
+      const dir=gd>0?1:-1,info=roomFor(f,brain,dir,70);
+      if(info.blocked&&Math.abs(gd)>60){this.goalX=f.x;this.setMode('wait');return;}
       if(Math.abs(gd)>36&&this.modeT<7&&!(!oppDown&&dist<190)){
-        const d=gd>0?1:-1;c.mx=d;c.run=this.retRun;
-        if(st==='idle')f.dir=d;
+        c.mx=dir;c.run=this.retRun;
+        if(st==='idle')f.dir=dir;
       }else{this.setMode(Math.abs(gd)>36?'engage':'wait');}
       return;
     }
@@ -5204,7 +5198,7 @@ class AutoCombat{
     // Break up stationary exchanges: sometimes step or hop away and keep a
     // little space, without changing any attack or guard cooldowns.
     if(this.spaceCD<=0&&dist<165&&o.y<10&&o.state!=='attack'&&Math.random()<dt*.5){
-      this.spaceCD=rnd(2.8,4.8);this.spaceDuration=rnd(.55,1.3);this.setMode('space_out');
+      this.spaceCD=rnd(2.8,4.8);this.spaceDuration=rnd(.55,1.3);this.spaceDir=0;this.setMode('space_out');
       const room=toward>0?f.x-f.minX:f.maxX-f.x;
       if(room>175&&f.dashCD<=0&&Math.random()<.4){c.noFace=true;c.hop=true;}
       else c.mx=-toward;
@@ -5277,8 +5271,11 @@ class AutoCombat{
     if(f.skin==='homelander'&&dist>200&&dist<760&&this.laserCD<=0&&this.attackWait<=0&&Math.random()<dt*.8){
       c.laser=true;this.laserCD=rnd(5,9);this.attackWait=rnd(.8,1.2);return;
     }
+    // Close quarters: press in or hold ground. The old fractional push-back
+    // (-toward * .08) changed the facing sign on alternating frames, which is
+    // what made tangled fighters look like they were vibrating.
     if(dist>108)c.mx=toward;
-    else if(dist<62)c.mx=-toward*.08;
+    else if(dist<52)c.mx=0;
     const reach=(incoming&&this.intercept)?170:136;
     if(dist<=reach&&this.attackWait<=0){
       c.mx=0;
@@ -5432,15 +5429,9 @@ function makeBG(W,H,gy,S){
   for(let i=0;i<300;i++){x.fillStyle=`rgba(${rnd(60,130)|0},${rnd(25,50)|0},${rnd(25,45)|0},${rnd(.03,.1)})`;x.fillRect(rnd(W),rnd(WORLD_TOP,gy-60),rnd(10,60),rnd(6,22));}
   // A faint warm halo behind the LED title board; the yellow letters are live
   // (sign.ts) and painted onto the sign layer in front of this panel.
-  const signCX=W/2,signCY=SIGN_BOARD.top+(SIGN_BOARD.bottom-SIGN_BOARD.top)/2;
-  const neon=x.createRadialGradient(signCX,signCY,10,signCX,signCY,260);
-  neon.addColorStop(0,'rgba(255,214,90,.10)');neon.addColorStop(.55,'rgba(255,205,80,.03)');neon.addColorStop(1,'rgba(255,205,80,0)');
-  x.fillStyle=neon;x.fillRect(signCX-260,signCY-260,520,520);
-  const sw=SIGN_WIDTH,sx=signCX-sw/2,sb=SIGN_BOARD,bw=sw+sb.pad*2,bh=sb.bottom-sb.top;
-  x.fillStyle='rgba(9,8,13,.86)';x.fillRect(sx-sb.pad,sb.top,bw,bh);
-  x.fillStyle='#2b2633';x.fillRect(sx-sb.pad,sb.top,bw,2);x.fillRect(sx-sb.pad,sb.bottom-2,bw,2);
-  x.fillRect(sx-sb.pad,sb.top,2,bh);x.fillRect(sx+sw+sb.pad-2,sb.top,2,bh);
-  x.fillStyle='#4b4554';for(const [bx,by] of [[sx-sb.pad+4,sb.top+4],[sx+sw+sb.pad-7,sb.top+4],[sx-sb.pad+4,sb.bottom-7],[sx+sw+sb.pad-7,sb.bottom-7]])x.fillRect(bx,by,3,3);
+  const signCY=SIGN_TOP+SIGN_HEIGHT*.5,halo=x.createRadialGradient(W/2,signCY,10,W/2,signCY,300);
+  halo.addColorStop(0,'rgba(255,196,70,.075)');halo.addColorStop(.5,'rgba(255,186,60,.028)');halo.addColorStop(1,'rgba(255,186,60,0)');
+  x.fillStyle=halo;x.fillRect(W/2-300,signCY-300,600,600);
   // Keep the chain-link, railing and floor on a transparent foreground so
   // animated spectators remain behind the enclosure.
   const front=document.createElement('canvas');front.width=c.width;front.height=Math.ceil(H*px);
@@ -5987,7 +5978,7 @@ const Game={
   removeFighter(f){
     const index=this.fighters.indexOf(f);if(index<0)return false;
     if(this.special?.owner===f)this.cancelHectorSpecial();
-    endSocial(f);if(f.heldProp)releaseChair(f,false);dropAllCarried(f);
+    endSocial(f);dropAllCarried(f);
     f.clearLamp();f.breakChoke();f.breakAssist();
     this.fighters.splice(index,1);
     this.friendLinks=(this.friendLinks||[]).filter(link=>link.friend!==f);
@@ -6015,7 +6006,7 @@ const Game={
       other.friends?.delete(f);other.enemies?.delete(f);other.socialMemory?.delete(f);other.socialTruce?.delete(f);
       for(const memory of other.socialMemory?.values()||[])if(memory?.witnessVictim===f)memory.witnessVictim=null;
       for(const key of ['friendNotice','lastThreat','familyOwner','shoveTarget','duckTarget','rollTarget','rollBlindBy',
-        'chairThrowTarget','bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'])
+        'bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'])
         if(other[key]===f)other[key]=null;
       if(other.fallDamage?.source===f)other.fallDamage.source=source;
       const brain=other.autopilot;
@@ -6041,7 +6032,6 @@ const Game={
     disposeProps(this);
     this.socialSpeech=[];this.socialLink=null;this.objectMenu=null;this.friendLinks=[];resetSandboxEffects(this);resetFirearms(this);
     for(const f of this.fighters){endSocial(f);f.clearLamp();f.breakChoke();f.breakAssist();}
-    for(const f of this.fighters)if(f.heldProp)releaseChair(f,false);
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.props=[];this.propDebris=[];this.cars=[];this.pendingCalls=[];
     this.fx.clearBlood();
     for(const key of ['sm','sp','gibs','laserSparks','fl','rg'])this.fx[key]=[];
@@ -6202,6 +6192,7 @@ const Game={
     const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
     const order=[...this.fighters.filter(f=>!dependent(f)),...this.fighters.filter(dependent)];
     for(const f of order){
+      if(f.hp>0)updateBrain(this,f,dt);
       const opp=f.hp>0?(this.socialMode?socialOpponent(this,f,dt):this.findBestOpponent(f)):null;
       if(f.hp>0&&f===keyboardFighter){
         // Shift is a temporary crouch command for the first living fighter;
@@ -6209,12 +6200,24 @@ const Game={
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=true;
       }else if(f.hp>0&&this.socialMode&&!opp){
         updateSocialAI(this,f,dt);
+        if(f.hp>0&&!f.combatTarget&&['idle','run'].includes(f.state)){
+          if(!playBit(f,f.brain,this,dt))maybeBit(this,f,f.brain);
+        }
       }else if(f.hp>0&&this.socialMode&&opp&&updateCombatSocial(this,f,opp,dt)){
         // A temporary weapon pickup owns the controls for this beat.
       }else if(f.hp>0){
         const visible=this.fighters.filter(o=>o===f||(!areAllies(f,o)&&(!f.onBridge||canSeeFighter(f,o))&&
           (!this.socialMode||socialCombatPair(f,o)||o===opp)));
-        f.autopilot.update(dt,f,opp,visible);
+        // A lull in the fight is the right moment for a bit: a taunt aimed at
+        // nobody in particular, a showman's pose, a bully's laugh. Only when
+        // the opponent is genuinely far away, so it can never cost a hit.
+        const lull=!this.special&&['idle','run'].includes(f.state)&&
+          (!opp||Math.abs(opp.x-f.x)>430);
+        if(lull&&playBit(f,f.brain,this,dt))f.autopilot.update(dt,f,opp,visible);
+        else{
+          if(lull)maybeBit(this,f,f.brain);
+          f.autopilot.update(dt,f,opp,visible);
+        }
       }else{
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=false;
       }
@@ -6291,7 +6294,7 @@ const Game={
       }
     }
     // Draw and targeting use the same corrected coordinates in this frame.
-    for(const f of separated){f.buildRig(0);if(f.carriedProp)positionCarried(f);if(f.heldProp)positionHeldChair(f);}
+    for(const f of separated){f.buildRig(0);if(f.carriedProp)positionCarried(f);}
     // Resolve the solid obstacle after fighter/fighter separation as well as
     // movement, so another combatant cannot shove someone through it.
     if(hasProps){updateProps(this,dt);if(propPrevious)resolveFighterProps(this,dt,propPrevious);}
@@ -6323,7 +6326,7 @@ const Game={
     for(const layer of [this.ropeLayer,this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
     ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
     // The LED title is live: letters flicker and drop out, see sign.ts.
-    if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_BOARD.top+SIGN_BOARD.pad);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
+    if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_TOP);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
     // Upper rope runs belong behind the platform; the bridge then hides them.
     clearPixelLayer(this.ropeLayer);
     for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
@@ -6510,7 +6513,6 @@ const Game={
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd&&!WEAPON_KINDS.includes(f.carriedProp?.kind)){
         paintLayer(this.batLayer,q=>drawBat(q,f));
       }
-      if(f.heldProp&&f.state==='chair_throw')paintLayer(this.batLayer,q=>drawProp(q,f.heldProp),false);
       if(f.carriedProp&&f.carriedProp.kind!=='radio'&&!stowsCarriedWeapon(f))paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       if(!armBehindHead)paintLayer(this.frontLayer,q=>{drawPistolSupportHand(q,f);drawFighterFrontArm(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // The supporting arm crosses behind the face, not across the eyes.
@@ -6551,7 +6553,7 @@ const Game={
     this.fx.draw(this.fxLayer.ctx);
     drawFirearms(this.fxLayer.ctx,this);
     drawRadioNotes(this.fxLayer.ctx,this);
-    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
+    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);drawBits(this.fxLayer.ctx,this);}
     ctx.drawImage(this.fxLayer.canvas,0,viewY,W,H);
     if(this.fx.laserSparks.length){
       clearPixelLayer(this.laserLayer);this.fx.drawLaserSparks(this.laserLayer.ctx);
@@ -6656,7 +6658,6 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     }
     if(p.kind==='lamp')out.push({key:p.on?'off':'on',label:p.on?'Выключить':'Включить'});
     if(p.kind==='chair'&&!p.occupiedBy)out.push({key:'seat',label:'Сесть'});
-    if(p.kind==='vase')out.push({key:'break',label:'Разбить'});
     if(p.kind==='bath'){
       if(!p.occupiedBy)out.push({key:'bath',label:'Искупаться'});
       out.push({key:'water',label:p.waterOn?'Выключить воду':'Включить воду'});
@@ -6675,7 +6676,6 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
       out.push({key:'water',label:p.waterOn?'Выключить воду':'Включить воду'});
       out.push({key:'temperature',label:p.hot?'Сделать холодной':'Сделать горячей'});
     }
-    if(p.kind==='vase')out.push({key:'break',label:'Разбить'});
     if(p.holder){
       out.push({key:'drop',label:'Положить'});
     }else out.push({key:'flip',label:'Развернуть'});
@@ -6894,13 +6894,11 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
         else if(action==='flip'&&p.hp>0){
           p.dir=-p.dir;p.cur=null;p.buildRig(0);
           if(p.carriedProp)positionCarried(p);
-          if(p.heldProp)positionHeldChair(p);
           result=true;
         }
       }else if(p&&Game.props.includes(p)){
         if(action==='flip')result=flipProp(Game,p);
         else if(action==='remove')result=removeProp(Game,p);
-        else if(action==='break'&&p.kind==='vase')result=breakProp(Game,p,420);
         else if(action==='drop'&&p.holder)result=!!dropCarried(p.holder,p);
         else if(action==='stopBroadcast'&&p.kind==='microphone'&&p.speaker){endSocial(p.speaker);result=true;}
         else if(action==='water'&&p.kind==='bath'){p.waterOn=!p.waterOn;result=true;}

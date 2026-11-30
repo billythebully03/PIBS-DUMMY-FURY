@@ -6,8 +6,8 @@ import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
-export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'bat' | 'guitar' | 'pistol' | 'plant' | 'bath';
-export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'bat', 'guitar', 'pistol', 'plant', 'bath'] as const;
+export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'lamp' | 'bat' | 'guitar' | 'pistol' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'lamp', 'bat', 'guitar', 'pistol', 'plant', 'bath'] as const;
 export const CARRY_KINDS = ['radio','lamp','bat','guitar','pistol'];
 export const WEAPON_KINDS = ['bat','guitar','pistol'];
 export const weaponSlot=kind=>kind==='pistol'?'holster':['bat','guitar'].includes(kind)?'back':null;
@@ -20,8 +20,6 @@ export function canCarry(f,p){
 }
 // Shared by the chair orientation and the speaker/listener AI.
 export const MICROPHONE_RADIUS = 420;
-export const CHAIR_RELEASE = 1.12;
-export const CHAIR_THROW_DURATION = 1.46;
 export const RADIO_PICKUP_GRAB_AT = .4, RADIO_PICKUP_LIFT_DURATION = 1.2;
 const { Engine, Bodies, Body, Composite, Events, Sleeping } = Matter;
 const STEP = 1 / 120, BRIDGE = -610, TOP = -1080;
@@ -47,29 +45,24 @@ function makeParts(kind,w,h) {
   if(kind==='microphone')return [board(0,h*.47,w*.82,h*.06),board(0,0,w*.1,h*.91),board(0,-h*.46,w*.48,h*.08)];
   if(kind==='plant')return [board(0,h*.24,w*.5,h*.46),board(0,-h*.18,w*.7,h*.44)];
   if(kind==='lamp')return [board(0,h*.40,w*.62,h*.16),board(0,h*.02,w*.6,h*.56),board(0,-h*.36,w*.42,h*.16)];
-  if(kind==='vase')return [board(0,h*.12,w*.68,h*.72),board(0,-h*.32,w*.38,h*.3)];
   return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
-  const sizes={radio:[96,60],microphone:[68,175],vase:[48,72],lamp:[55,94],bat:[118,24],
+  const sizes={radio:[96,60],microphone:[68,175],lamp:[55,94],bat:[118,24],
     guitar:[132,48],pistol:[56,36],plant:[82,112],bath:[230,100]};
   let w,h;
-  if(kind==='table'){w=168+random()*12;h=82+random()*5;}
-  else if(kind==='chair'){w=72+random()*5;h=96+random()*5;}
+  if(kind==='table'){w=146+random()*8;h=74+random()*4;}
+  else if(kind==='chair'){w=60+random()*4;h=89+random()*4;}
   else [w,h]=sizes[kind];
-  const hp=kind==='table'?115:kind==='chair'?92:kind==='vase'?18:Infinity;
+  // Furniture is not destructible: a table or a chair only slides and tips.
+  const hp=Infinity;
   return {
     id:nextId++,kind,x,y,floor,w,h,angle:0,spin:0,vx:0,vy:0,facing:1,manualFacing:false,
     mass:kind==='table'?1.7:kind==='bath'?2.4:kind==='chair'?.75:.55,
-    hp,maxHp:hp,breakSpeed:kind==='table'?1300:kind==='chair'?1450:kind==='vase'?480:Infinity,
+    hp,maxHp:hp,breakSpeed:Infinity,
     parts:makeParts(kind,w,h),broken:false,holder:null,occupiedBy:null,
     impactLock:0,thrownBy:null,throwTime:0,hitIds:new Set(),frameDX:0,frameDY:0,
     playing:false,pending:false,noteTimer:0,on:false,flowers:kind==='plant'&&random()<.5,
-    // A continuous hue rather than a fixed palette makes every ceramic vase
-    // unique; light, low-saturation glazes stay pastel across the full circle.
-    vaseHue:kind==='vase'?random()*360:undefined,
-    vaseSaturation:kind==='vase'?40+random()*22:undefined,
-    vaseLightness:kind==='vase'?77+random()*9:undefined,
     ammo:kind==='pistol'?8:undefined,magazineSize:kind==='pistol'?8:undefined,
     waterOn:false,hot:true,waterLevel:.65,warmth:0,waterTime:0
   };
@@ -138,7 +131,6 @@ export function removeProp(game,p){
   if(p.holder){
     const owner=p.holder;
     if(owner.carriedProp===p||Object.values(owner.weaponSlots||{}).includes(p))dropCarried(owner,p);
-    if(owner.heldProp===p)owner.heldProp=null;
     p.holder=null;
   }
   if(p.body&&game.propPhysics)detachBody(game.propPhysics,p);
@@ -160,12 +152,7 @@ export function drawProp(g,p) {
   if(!p||p.broken)return;
   g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.scale(p.facing||1,1);g.imageSmoothingEnabled=false;
   const kind=p.kind==='fragment'?p.sourceKind:p.kind;
-  if(p.kind==='fragment'&&kind==='vase'){
-    // Individually sized, irregular ceramic chips instead of pre-cut boards.
-    g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
-    g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
-    g.fillStyle=p.shardHighlight||'#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
-  }else if(p.kind==='fragment')drawFragment(g,p,kind);
+  if(p.kind==='fragment')drawFragment(g,p,kind);
   else if(['bat','guitar','pistol'].includes(p.kind))drawWeaponProp(g,p);
   else drawProceduralProp(g,p);
   if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
@@ -257,52 +244,11 @@ function syncProp(p) {
 function detachBody(world,p) {
   if(p.body){Composite.remove(world.engine.world,p.body);p.body=null;p.bodyOffset=null;}
 }
-// The sprites are split along their actual wooden components. At fracture the
-// released parts inherit linear and angular momentum; the contact point supplies
-// a local impulse and the solver, not a prearranged burst, determines their path.
-function cuts(kind){
-  if(kind==='vase')return Array.from({length:7+Math.floor(Math.random()*5)},()=>({
-    x:.1+Math.random()*.65,y:.08+Math.random()*.65,w:.12+Math.random()*.20,h:.13+Math.random()*.22}));
-  return kind==='table'?
-    [{x:0,y:0,w:1,h:.20},{x:0,y:.20,w:.16,h:.80},{x:.84,y:.20,w:.16,h:.80},{x:.16,y:.20,w:.68,h:.17}]:
-    [{x:0,y:0,w:.25,h:1},{x:.25,y:.52,w:.75,h:.19},{x:.75,y:.71,w:.25,h:.29}];
-}
-export function breakProp(game,p,impulse=250,contact=null) {
-  if(!p||p.broken||p.holder||!['table','chair','vase'].includes(p.kind))return false;
-  if(p.occupiedBy){p.occupiedBy.seatProp=null;p.occupiedBy=null;}
-  if(game.propPhysics)detachBody(game.propPhysics,p);
-  p.broken=true;p.thrownBy=null;
-  const pieces=cuts(p.kind).map((clip,i)=>{
-    const ox=(clip.x+clip.w/2-.5)*p.w,oy=(clip.y+clip.h/2-.5)*p.h,offset=rotate(ox,oy,p.angle);
-    const w=p.w*clip.w,h=p.h*clip.h;
-    const ceramic=p.kind==='vase',scatter=ceramic?Math.min(210,impulse*.32):0;
-    return {id:nextId++,kind:'fragment',sourceKind:p.kind,sourceId:p.id,clip,
-      x:p.x+offset.x,y:p.y+offset.y,floor:p.floor,w,h,angle:p.angle,spin:p.spin+(ceramic?(Math.random()-.5)*9:0),
-      vx:p.vx-p.spin*offset.y+(Math.random()-.5)*scatter,vy:p.vy+p.spin*offset.x-(ceramic?Math.random()*scatter*.7:0),mass:.22,
-      shardColor:ceramic?`hsl(${p.vaseHue} ${p.vaseSaturation}% ${Math.max(34,p.vaseLightness-35+i%4*7)}%)`:undefined,
-      shardHighlight:ceramic?`hsl(${p.vaseHue} ${p.vaseSaturation}% ${Math.min(92,p.vaseLightness+4)}%)`:undefined,
-      parts:[board(0,0,w,h)],broken:false,impactLock:0,frameDX:0,frameDY:0};
-  });
-  if(contact&&pieces.length){
-    const piece=pieces.reduce((a,b)=>Math.hypot(a.x-contact.x,a.y-contact.y)<Math.hypot(b.x-contact.x,b.y-contact.y)?a:b);
-    const mag=clamp(impulse*.12,12,140),nx=contact.nx||0,ny=contact.ny||0;
-    piece.vx+=nx*mag;piece.vy+=ny*mag;
-    piece.spin+=clamp(((contact.x-piece.x)*ny-(contact.y-piece.y)*nx)*mag/(piece.w*piece.w+piece.h*piece.h+1),-3,3);
-  }
-  game.propDebris.push(...pieces);
-  if(game.propDebris.length>100){
-    const removed=game.propDebris.splice(0,game.propDebris.length-100);
-    if(game.propPhysics)for(const old of removed)detachBody(game.propPhysics,old);
-  }
-  if(game.fx?.puff)game.fx.puff(p.x,p.y,5,.55);
-  if(game.propSound)game.propSound(p.x,p.y,.7);
-  return true;
-}
+// Nothing in the arena breaks. A hard impact only makes the furniture skid,
+// tip and rattle, which keeps props reusable instead of leaving debris.
 function impact(game,p,speed,contact=null){
   if(!p||p.kind==='fragment'||p.broken||p.holder||speed<180||p.impactLock>0)return;
   p.impactLock=.18;
-  if(speed>=p.breakSpeed){breakProp(game,p,speed,contact);return;}
-  if(speed>p.breakSpeed*.63){p.hp-=(speed-p.breakSpeed*.63)*.035;if(p.hp<=0)breakProp(game,p,speed,contact);}
   if(game.propSound&&speed>280)game.propSound(p.x,p.y,clamp(speed/1400,.15,.5));
 }
 function segmentBox(x0,y0,x1,y1,left,top,right,bottom){
@@ -322,8 +268,7 @@ function hitThrownChair(game,p,oldX,oldY){
     const top=Math.min(R.head.y-25,R.pel.y-18),bottom=Math.max(R.aN.y,R.aF.y,R.pel.y)+12;
     if(!segmentBox(oldX,oldY,p.x,p.y,left-ex,top-ey,right+ex,bottom+ey))continue;
     p.hitIds.add(f.id);const dir=Math.sign(p.vx)||p.thrownBy.dir;f.takeChairHit(p,dir,speed);
-    p.vx*=.38;p.vy=Math.min(p.vy,-90);p.spin+=dir*2;p.hp-=8;
-    if(p.hp<=0)breakProp(game,p,speed*.3,{x:f.x,y:f.gy-f.y-100,nx:-dir,ny:-.2});
+    p.vx*=.38;p.vy=Math.min(p.vy,-90);p.spin+=dir*2;
     if(game.propSound)game.propSound(p.x,p.y,.65);break;
   }
 }
@@ -334,11 +279,10 @@ export function updateProps(game,dt){
   for(const p of all){
     p.frameX=p.x;p.frameY=p.y;
     if(p.holder){
-      const f=p.holder,chair=p.kind==='chair'&&f.state==='chair_throw'&&f.heldProp===p;
+      const f=p.holder;
       const carrying=CARRY_KINDS.includes(p.kind)&&(f.carriedProp===p||Object.values(f.weaponSlots||{}).includes(p));
-      if(!game.fighters.includes(f)||f.hp<=0||(!chair&&!carrying)){
-        if(f.heldProp===p)releaseChair(f,false);
-        else if(carrying)dropCarried(f,p);
+      if(!game.fighters.includes(f)||f.hp<=0||!carrying){
+        if(carrying)dropCarried(f,p);
         else p.holder=null;
       }
     }
@@ -498,17 +442,17 @@ export function strikeProp(game,f,attack,maxDistance=Infinity){
   if(!attack||attack.laser||!game.props.length)return false;
   const feet=f.gy-f.y,lo=feet-attack.y[1],hi=feet-attack.y[0],choices=[];
   for(const p of game.props){
-    if(p.broken||p.holder||!['table','chair','vase'].includes(p.kind)||Math.abs(p.floor-f.gy)>30)continue;
+    if(p.broken||p.holder||!['table','chair'].includes(p.kind)||Math.abs(p.floor-f.gy)>30)continue;
     const b=propBounds(p),ahead=(p.x-f.x)*f.dir,distance=Math.max(0,ahead-b.ex);
     if(ahead < -b.ex||distance>attack.reach+14||distance>=maxDistance||b.bottom<lo||b.top>hi)continue;
     choices.push({p,distance});
   }
   choices.sort((a,b)=>a.distance-b.distance);const p=choices[0]?.p;if(!p)return false;
   const damage=(attack.dmg||5)*1.2+(attack.pw||0)*18+(attack.bat?7:0);
-  p.hp-=damage;p.vx+=f.dir*(70+(attack.pw||0)*100)/p.mass;
-  // An off-centre strike imparts torque; it does not simply erase the prop.
+  // The furniture is indestructible, so a strike shoves it and spins it; only
+  // an off-centre blow imparts the torque.
+  p.vx+=f.dir*(70+(attack.pw||0)*100)/p.mass*clamp(damage/22,.7,1.8);
   p.spin+=f.dir*(attack.pw||0)*.45;
-  if(p.hp<=0)breakProp(game,p,250+damage*8,{x:p.x-f.dir*p.w*.35,y:clamp((lo+hi)/2,p.y-p.h/2,p.y+p.h/2),nx:f.dir,ny:-.1});
   if(game.propSound)game.propSound(p.x,p.y,.45);return true;
 }
 function availableSurface(p,floor){return !p.broken&&!p.holder&&Math.abs(p.floor-floor)<30;}
@@ -610,7 +554,7 @@ export function resolveFighterProps(game,dt,previous){
   }
 }
 export function navigateProps(game,f,dt){
-  if(game.socialMode||!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx||f.heldProp)return false;
+  if(game.socialMode||!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx)return false;
   f.propDecisionT=Math.max(0,(f.propDecisionT||0)-dt);if(f.propDecisionT>0)return false;
   const dir=Math.sign(f.ctrl.mx),feet=f.gy-f.y;
   const candidates=game.props.filter(p=>availableSurface(p,f.gy)&&p!==f.socialGoal?.target).map(p=>{
@@ -622,50 +566,4 @@ export function navigateProps(game,f,dt){
   f.propDecisionT=f.ambientBetween(.8,1.6);
   if(f.ambientRandom()>.85)return false;
   return f.startPropJump(p,dir,height);
-}
-export function planChairUse(game,brain,f,target,dt){
-  if(!game.props.length||!target||target.hp<=0||f.skin==='hector'||f.hp<=0||
-     !['idle','run'].includes(f.state)||Math.abs(f.gy-target.gy)>30||target.y>120||
-     ['ragdoll','getup','spawn'].includes(target.state)){brain.propChairPlan=null;return false;}
-  const distance=Math.abs(target.x-f.x);if(distance<145||distance>750){brain.propChairPlan=null;return false;}
-  brain.propChairDecision=(brain.propChairDecision??0)-dt;let p=brain.propChairPlan;
-  if(p&&(!game.props.includes(p)||p.broken||p.holder||p.occupiedBy||Math.abs(p.floor-f.gy)>30||brain.propChairPlanTime<=0))p=brain.propChairPlan=null;
-  if(!p&&brain.propChairDecision<=0){
-    brain.propChairDecision=f.ambientBetween(2.5,4.5);
-    const chairs=game.props.filter(c=>c.kind==='chair'&&!c.broken&&!c.holder&&!c.occupiedBy&&Math.abs(c.floor-f.gy)<30&&
-      Math.abs(c.x-f.x)<245&&Math.abs(c.vx)<70&&Math.abs(c.vy)<80).sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x));
-    if(chairs.length&&f.ambientRandom()<.58){p=brain.propChairPlan=chairs[0];brain.propChairPlanTime=3;}
-  }
-  if(!p)return false;brain.propChairPlanTime-=dt;const delta=p.x-f.x;
-  if(Math.abs(delta)>65){f.ctrl.mx=Math.sign(delta);f.ctrl.noFace=true;f.dir=Math.sign(delta);return true;}
-  if(f.state==='run'){f.ctrl.mx=0;f.ctrl.run=false;return true;}
-  brain.propChairPlan=null;return f.startChairThrow(p,target);
-}
-function localGrip(p){return {x:-p.w*.39,y:-p.h*.49};}
-export function chairGrip(f){
-  const p=f.heldProp;if(!p)return null;const t=f.st,u=ease((t-.25)/.48);
-  // Continue from the pickup into one accelerating overhand swing. Unlike a
-  // second eased keyframe, the motion still has velocity at release.
-  const phase=clamp((t-.73)/(CHAIR_RELEASE-.73),0,1),swing=phase*phase*phase;
-  const start=p.grabGrip,behind={x:f.x-f.dir*29,y:f.gy-f.y-207},forward={x:f.x+f.dir*32,y:f.gy-f.y-189};
-  return {x:lerp(lerp(start.x,behind.x,u),forward.x,swing),y:lerp(lerp(start.y,behind.y,u),forward.y,swing)};
-}
-export function positionHeldChair(f){
-  const p=f.heldProp;if(!p)return;const grip=chairGrip(f),u=ease((f.st-.25)/.48);
-  const phase=clamp((f.st-.73)/(CHAIR_RELEASE-.73),0,1),swing=phase*phase*phase;
-  const raised=f.dir>0?Math.PI:-Math.PI/2,release=f.dir>0?Math.PI*.55:-Math.PI*.15;
-  p.angle=lerp(lerp(p.grabAngle,raised,u),release,swing);
-  const local=localGrip(p),offset=rotate(local.x,local.y,p.angle);
-  p.x=grip.x-offset.x;p.y=grip.y-offset.y;p.vx=0;p.vy=0;p.spin=0;
-}
-export function grabChair(f,p){
-  if(p.occupiedBy)return;const local=localGrip(p),offset=rotate(local.x,local.y,p.angle);
-  p.grabGrip={x:p.x+offset.x,y:p.y+offset.y};p.grabAngle=p.angle;
-  p.holder=f;p.thrownBy=null;p.hitIds.clear();f.heldProp=p;
-}
-export function releaseChair(f,throwing){
-  const p=f?.heldProp;if(!p)return null;p.holder=null;f.heldProp=null;
-  if(throwing){p.thrownBy=f;p.throwTime=0;p.hitIds.clear();p.vx=f.dir*760+(f.vx||0)*.25;p.vy=-210;p.spin=f.dir*6.5;}
-  else{p.thrownBy=null;p.vx=(f.vx||0)*.5;p.vy=-40;p.spin=f.dir*.8;}
-  return p;
 }

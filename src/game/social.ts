@@ -188,8 +188,10 @@ function finishFight(game,f,o){
   if(usable(f)&&usable(o)&&sameFloor(f,o)&&['idle','run'].includes(f.state))
     f.socialGoal={kind:'flee',from:o,remaining:2.2};
 }
-function retreatFromThreat(f,source,duration,calm=false,victim=null){
+function retreatFromThreat(game,f,source,duration,calm=false,victim=null){
   if(['flee','stand_clear'].includes(f.socialGoal?.kind))return;
+  // Someone who has just stepped clear is not asked to step clear again.
+  if(calm&&(f.calmUntil||0)>game.time)return;
   // Leave furniture through its ordinary exit, even when standing clear of a
   // fight. Only an immediate threat to this person uses the hurried retreat.
   if(f.state==='social_sit'){
@@ -223,7 +225,7 @@ function witnessFight(game,observer,source,victim,misconduct=false){
     const center=(source.x+victim.x)/2;
     if(m.witnessResponse==='clear'&&Math.abs(observer.x-center)<210&&
        !['flee','stand_clear'].includes(observer.socialGoal?.kind))
-      retreatFromThreat(observer,source,between(observer,3.5,6),true,victim);
+      retreatFromThreat(game,observer,source,between(observer,3.5,6),true,victim);
     return;
   }
   // Only a relationship or an existing grudge is a reason to intervene;
@@ -233,7 +235,7 @@ function witnessFight(game,observer,source,victim,misconduct=false){
   const intervene=motive&&random(observer)<.10;
   m.witnessVictim=victim;m.witnessDecisionUntil=game.time+25;m.witnessResponse=intervene?'help':'clear';
   if(intervene){beginAggression(game,observer,source,true);return;}
-  retreatFromThreat(observer,source,between(observer,3.5,6),true,victim);
+  retreatFromThreat(game,observer,source,between(observer,3.5,6),true,victim);
 }
 function witnessesMisconduct(game,source,victim,severity=1){
   for(const other of game.fighters){
@@ -310,7 +312,7 @@ function observeThreats(game,f,dt){
   // an armed attacker. Peaceful strangers need not all react identically.
   const shouldRetreat=direct?(occupied||f.hp<35||(armed&&distance<180&&random(f)<.25)):
     distance<200&&(occupied||(active&&random(f)<.28));
-  if(shouldRetreat)retreatFromThreat(f,source,between(f,2.2,3.7));
+  if(shouldRetreat)retreatFromThreat(game,f,source,between(f,2.2,3.7));
 }
 export function socialOpponent(game,f,dt){
   if(f.behaviorIconTime>0&&f.visible)f.behaviorIconTime=Math.max(0,f.behaviorIconTime-dt);
@@ -700,10 +702,19 @@ export function updateSocialAI(game,f,dt){
         const away=f.x>=center?1:-1;
         // Never cross through the fight just because a wall is nearby.
         goal.destination=clamp(center+away*280,f.minX+20,f.maxX-20);
+        // A wall can leave nowhere to step back to. Then the honest answer is
+        // to hold this spot and watch, not to shuffle back and forth at the
+        // wall once a second.
         if((goal.destination-f.x)*away<0)goal.destination=f.x;
       }
       const d=goal.destination-f.x;
-      if(Math.abs(d)<18){f.socialGoal=null;f.vx*=.4;return true;}
+      if(Math.abs(d)<18){
+        // Stay put for the rest of the objection instead of dropping the goal
+        // and letting the next witness call re-issue it on the same spot.
+        f.ctrl.mx=0;f.ctrl.run=false;f.vx*=.4;
+        if(goal.remaining>1.2)goal.remaining=1.2;
+        return true;
+      }
       f.dir=Math.sign(d);f.ctrl.mx=f.dir;f.ctrl.run=false;return true;
     }else if(goal.kind==='flee'){
       if(!usable(goal.from)||!sameFloor(f,goal.from)){f.socialGoal=null;return true;}
@@ -713,7 +724,11 @@ export function updateSocialAI(game,f,dt){
         if(Math.abs(goal.destination-f.x)<35)goal.destination=clamp(f.x-away*125,f.minX+25,f.maxX-25);
       }
       const d=goal.destination-f.x;
-      if(Math.abs(d)<25){f.socialGoal=null;f.vx*=.4;return true;}
+      if(Math.abs(d)<25){
+        // Arriving ends the flight, and a short calm window stops the same
+        // witness from restarting it on the next frame.
+        f.socialGoal=null;f.vx*=.4;f.calmUntil=game.time+between(f,3,5);return true;
+      }
       f.dir=Math.sign(d);f.ctrl.mx=f.dir;f.ctrl.run=true;return true;
     }else if(goal.kind==='argument_wait'){
       const o=goal.target;
@@ -762,7 +777,6 @@ export function updateSocialAI(game,f,dt){
       const valid=goal.kind==='chat'?canChat(game,f,p,!!goal.forced)&&ready(p):
         goal.kind==='seat'?availableChair(game,p,f):goal.kind==='bath'?availableBath(game,p,f):
         goal.kind==='pickup'?p&&game.props.includes(p)&&!p.broken&&!p.holder&&canCarry(f,p):
-        goal.kind==='break'?p&&p.kind==='vase'&&game.props.includes(p)&&!p.broken&&!p.holder:
         goal.kind==='water'?p&&p.kind==='bath'&&game.props.includes(p):
         goal.kind==='broadcast'?openMicrophone(game,p,f):goal.kind==='listen'?!!activeSpeaker(game,p):
         goal.kind==='lamp'?p&&p.kind==='lamp'&&game.props.includes(p)&&!p.broken&&(!p.holder||usable(p.holder)):radioActive(game,p);
@@ -811,9 +825,6 @@ export function updateSocialAI(game,f,dt){
       else if(goal.kind==='dance')startDance(game,f,p);
       else if(goal.kind==='broadcast')startBroadcast(game,f,p);
       else if(goal.kind==='listen')startListening(game,f,p);
-      else if(goal.kind==='break'){
-        f.dir=p.x>=f.x?1:-1;f.socialGoal=null;f.startAttack(2,true);
-      }
       else if(goal.kind==='water'){p.waterOn=!p.waterOn;f.socialGoal=null;}
       else if(goal.kind==='lamp'){
         if(p.on!==goal.on)startRadioUse(game,f,p,goal.on);else f.socialGoal=null;
@@ -917,10 +928,9 @@ export function commandSocial(game,actor,target,action){
     }
     endSocial(actor);reserveGoal(actor,'listen',target,{forced:true});return true;
   }
-  if(action==='seat'||action==='bath'||action==='pickup'||action==='water'||action==='break'){
+  if(action==='seat'||action==='bath'||action==='pickup'||action==='water'){
     const ok=action==='seat'?availableChair(game,target,actor):action==='bath'?availableBath(game,target,actor):
       action==='pickup'?CARRY_KINDS.includes(target.kind)&&game.props.includes(target)&&!target.holder&&canCarry(actor,target):
-      action==='break'?target.kind==='vase'&&game.props.includes(target)&&!target.broken&&!target.holder:
       target.kind==='bath'&&game.props.includes(target);
     if(!ok)return false;
     endSocial(actor);reserveGoal(actor,action,target,{forced:true});return true;

@@ -64,8 +64,7 @@ function png(width, height, rgba) {
 
 // Те же размеры, что makeProp() в src/game/props.ts.
 const PROPS = [
-  ['table', 174, 84, {}], ['chair', 74, 98, {}], ['radio', 96, 60, { playing: true }], ['microphone', 68, 175, {}],
-  ['vase', 48, 72, { vaseHue: 24, vaseSaturation: 50, vaseLightness: 82 }], ['vase', 48, 72, { vaseHue: 190, vaseSaturation: 46, vaseLightness: 80 }],
+  ['table', 150, 78, {}], ['chair', 62, 92, {}], ['radio', 96, 60, { playing: true }], ['microphone', 68, 175, {}],
   ['lamp', 55, 94, { on: true }], ['lamp', 55, 94, { on: false }], ['plant', 82, 112, {}], ['bath', 230, 100, {}],
 ];
 const scale = 2, pad = 14, gap = 12;
