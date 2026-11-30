@@ -22,7 +22,14 @@ function iconFor(type){
   return icons[type];
 }
 const usable=f=>f&&f.hp>0&&f.visible&&!f.gorePieces;
-const sameFloor=(a,b)=>!!a&&!!b&&Math.abs(a.gy-(b.gy??b.floor))<30;
+const exists=(game,f)=>game.hasFighter?game.hasFighter(f):game.fighters.includes(f);
+const sameFloor=(a,b)=>{
+  if(!a||!b||(a.location&&b.location&&a.location!==b.location)||Math.abs(a.gy-(b.gy??b.floor))>=30)return false;
+  // A climber keeps the ground reference floor for gravity, but is not still
+  // standing beside a fight hundreds of pixels below the bridge.
+  const feetA=a.gy-(a.y||0),feetB=b.ctrl?b.gy-(b.y||0):b.floor;
+  return Math.abs(feetA-feetB)<180;
+};
 const ready=f=>usable(f)&&['idle','run'].includes(f.state)&&!f.combatTarget;
 const friends=(a,b)=>!!a?.friends?.has(b)&&!!b?.friends?.has(a);
 const between=(f,a,b)=>f.ambientBetween?f.ambientBetween(a,b):a+Math.random()*(b-a);
@@ -320,20 +327,20 @@ export function socialOpponent(game,f,dt){
     f.carryTime=(f.carryTime||0)-dt;
     if(f.carryTime<=0&&!WEAPON_KINDS.includes(f.carriedProp.kind)&&!f.combatTarget&&['idle','run'].includes(f.state))dropCarried(f);
   }
-  for(const [other,until] of f.socialTruce||[])if(until<=game.time||!game.fighters.includes(other))f.socialTruce.delete(other);
+  for(const [other,until] of f.socialTruce||[])if(until<=game.time||!exists(game,other))f.socialTruce.delete(other);
   f.memoryCheck=(f.memoryCheck||0)-dt;
   if(f.memoryCheck<=0){
     f.memoryCheck=2;
     for(const [other,m] of f.socialMemory||[]){
-      if(!game.fighters.includes(other)){
+      if(!exists(game,other)){
         f.socialMemory.delete(other);f.enemies?.delete(other);f.friends?.delete(other);f.socialTruce?.delete(other);
         if(f.friendNotice===other)f.friendNotice=null;
       }else if(m.grudgeUntil>0&&m.grudgeUntil<=game.time&&f.combatTarget!==other&&attackingPerson(other)!==f){
         f.enemies?.delete(other);m.grudgeUntil=0;
       }
     }
-    for(const other of f.friends||[])if(!game.fighters.includes(other))f.friends.delete(other);
-    for(const other of f.enemies||[])if(!game.fighters.includes(other))f.enemies.delete(other);
+    for(const other of f.friends||[])if(!exists(game,other))f.friends.delete(other);
+    for(const other of f.enemies||[])if(!exists(game,other))f.enemies.delete(other);
   }
   if(f.combatTarget){
     const o=f.combatTarget;f.combatTimeout-=dt;
@@ -345,7 +352,7 @@ export function socialOpponent(game,f,dt){
   if(f.combatTarget)return f.combatTarget;
   observeThreats(game,f,dt);
   if(f.combatTarget)return f.combatTarget;
-  if(f.behavior==='evil'&&ready(f)&&!f.socialGoal){
+  if(f.behavior==='evil'&&ready(f)&&!f.socialGoal&&!f.travelPlan){
     f.socialDecision-=dt;
     if(f.socialDecision<=0){
       const target=preferredRival(game,f,o=>(f.socialTruce?.get(o)||0)<=game.time);
@@ -396,8 +403,9 @@ function freeSpot(game,f,preferred,space=SOCIAL_SPACE,lo=f.minX+10,hi=f.maxX-10,
 function chatSpot(game,f,o){
   const side=f.x<o.x?-1:f.x>o.x?1:(o.x-f.minX>f.maxX-o.x?-1:1);
   const candidates=[];
-  if(Math.abs(f.x-o.x)>=110&&Math.abs(f.x-o.x)<=160)candidates.push(f.x);
-  for(const s of [side,-side])for(const distance of [128,145,112,158])candidates.push(o.x+s*distance);
+  if(Math.abs(f.x-o.x)>=120&&Math.abs(f.x-o.x)<=150)candidates.push(f.x);
+  // Leave room for the arrival dead band inside the legal 108..165 range.
+  for(const s of [side,-side])for(const distance of [128,145])candidates.push(o.x+s*distance);
   return candidates.filter(x=>x>=f.minX+10&&x<=f.maxX-10&&spotFree(game,f,x,100,o))
     .sort((a,b)=>Math.abs(a-f.x)-Math.abs(b-f.x))[0]??null;
 }
@@ -417,8 +425,16 @@ function startChat(game,f,o,forced=false){
   endSocial(f);endSocial(o);
   const familiarity=Math.max(0,memory(f,o).affinity);
   const length=between(f,5.5,9),badChance=((f.behavior==='aggressive'||o.behavior==='aggressive') ? .3 : .1)*(1-familiarity*.65);
+  const lines=game.location==='street'&&f.onBridge?
+    ['Вид отличный.','Только не у края.','Я уже у края.']:
+    game.location==='street'?
+    ['Здесь нас никто не слышит.','А утка?','Утка не считается.']:
+    game.ducks?.length?['Это твоя утка?','Теперь наша.','Она смотрит на нас.']:
+    game.props.some(p=>p.kind==='radio'&&p.playing)?['Это что за хит?','Тише, мой любимый.','Слишком поздно.']:
+    game.props.some(p=>p.kind==='bath')?['Кто принёс ванну?','У неё есть билет.','Тогда понятно.']:
+    ['Всё спокойно?','Подозрительно спокойно.','Теперь уже нет.'];
   const chat={owner:f,speaker:f,turnAt:game.time,nextTurn:game.time+between(f,1.2,2.4),nextSpeech:game.time+.18,
-    ends:game.time+length,argumentAt:random(f)<badChance?game.time+between(f,2.3,4):Infinity,argumentDone:false};
+    ends:game.time+length,argumentAt:random(f)<badChance?game.time+between(f,2.3,4):Infinity,argumentDone:false,lines,speechCount:0};
   for(const [a,b] of [[f,o],[o,f]]){
     a.state='social_chat';a.st=0;a.vx=0;a.dir=b.x>=a.x?1:-1;a.socialPartner=b;a.chatSession=chat;
     a.chatTalkBlend=0;a.chatGestureAt=game.time;a.socialTimer=length;
@@ -580,6 +596,10 @@ function startScuffle(game,a,b){
 }
 function finishScuffle(game,f,o){
   if(o.socialGoal?.kind==='argument_wait')o.socialGoal=null;
+  // Some arguments become a mutually committed trip to the empty lot, not
+  // a teleport or an invisible fight through the wall. The pair can still be
+  // interrupted by a real threat on the way.
+  if(game.worlds&&random(f)<.55&&game.offerOutsideFight?.(f,o))return;
   if(random(f)<.4){
     const away=f.x>=o.x?1:-1,goal=clamp(f.x+away*190,f.minX+25,f.maxX-25);
     if(Math.abs(goal-f.x)>55){
@@ -610,7 +630,11 @@ function updateChat(game,f){
     chat.speaker=chat.speaker===f?o:f;chat.turnAt=game.time;chat.speaker.chatGestureAt=game.time;
     chat.nextTurn=game.time+between(f,1.5,2.6);chat.nextSpeech=game.time+.15;
   }
-  if(game.time>=chat.nextSpeech){emitBlah(game,chat.speaker);chat.nextSpeech=game.time+between(f,.8,1.4);}
+  if(game.time>=chat.nextSpeech){
+    const count=chat.speechCount||0;
+    emitBlah(game,chat.speaker,count<2?'Blah':chat.lines[(count-2)%chat.lines.length]);
+    chat.speechCount=count+1;chat.nextSpeech=game.time+between(f,.8,1.4);
+  }
 }
 export function updateSocialAI(game,f,dt){
   clearControls(f);
@@ -710,7 +734,9 @@ export function updateSocialAI(game,f,dt){
       if(goal.destination===undefined){
         const away=f.x>=goal.from.x?1:-1;
         goal.destination=clamp(f.x+away*330,f.minX+25,f.maxX-25);
-        if(Math.abs(goal.destination-f.x)<35)goal.destination=clamp(f.x-away*125,f.minX+25,f.maxX-25);
+        // A wall is not an escape route through the threat. Stop, defend or
+        // wait instead of inventing a destination on the attacker's side.
+        if((goal.destination-f.x)*away<35)goal.destination=f.x;
       }
       const d=goal.destination-f.x;
       if(Math.abs(d)<25){f.socialGoal=null;f.vx*=.4;return true;}
@@ -774,31 +800,45 @@ export function updateSocialAI(game,f,dt){
         // while approaching prevents a tiny overshoot from flipping the NPC.
         desired=clamp(p.x+(p.facing||1)*(p.w/2+20),f.minX+3,f.maxX-3);range=20;
       }else if(goal.kind==='chat'){
-        // Do not stop just short of the minimum hand-gesture distance.
-        desired=chatSpot(game,f,p);range=2;
+        // Reserve one side instead of choosing the nearest side every frame.
+        // Replan only when the partner or another person really blocks it.
+        if(!Number.isFinite(goal.spot)||Math.abs(p.x-(goal.anchorX??p.x))>35||
+           Math.abs(goal.spot-p.x)<118||Math.abs(goal.spot-p.x)>155||!spotFree(game,f,goal.spot,100,p)){
+          goal.spot=chatSpot(game,f,p);goal.anchorX=p.x;
+        }
+        desired=goal.spot;range=9;
       }else if(goal.kind==='dance'){
         // Reserve room before starting, including a small margin for the
         // subsequent real footwork. The radio carrier must make room too.
         const lo=p.holder===f?f.minX+10:p.x-340,hi=p.holder===f?f.maxX-10:p.x+340;
-        desired=freeSpot(game,f,f.x,SOCIAL_SPACE,lo,hi);goal.spot=desired;range=8;
+        if(!Number.isFinite(goal.spot)||goal.spot<lo||goal.spot>hi||!spotFree(game,f,goal.spot,SOCIAL_SPACE))
+          goal.spot=freeSpot(game,f,f.x,SOCIAL_SPACE,lo,hi);
+        desired=goal.spot;range=8;
       }else if(goal.kind==='broadcast'){
         // The unflipped stand is addressed from its right; a manually
         // flipped stand mirrors that preference. Fall back only if blocked.
         const side=p.facing||1;
-        const choices=[p.x+side*38,p.x-side*38].filter(x=>x>=f.minX+10&&x<=f.maxX-10&&spotFree(game,f,x,100));
-        desired=choices[0]??null;goal.spot=desired;range=7;
+        if(!Number.isFinite(goal.spot)||Math.abs(goal.spot-p.x)>50||!spotFree(game,f,goal.spot,100)){
+          const choices=[p.x+side*38,p.x-side*38].filter(x=>x>=f.minX+10&&x<=f.maxX-10&&spotFree(game,f,x,100));
+          goal.spot=choices[0]??null;
+        }
+        desired=goal.spot;range=7;
       }else if(goal.kind==='listen'){
-        const side=Math.sign(f.x-p.x)||1;
+        const side=goal.side??(Math.sign(f.x-p.x)||1);goal.side=side;
         const choose=s=>freeSpot(game,f,f.x,SOCIAL_SPACE,
           s<0?p.x-MICROPHONE_RADIUS+10:p.x+112,s<0?p.x-112:p.x+MICROPHONE_RADIUS-10);
-        desired=choose(side)??choose(-side);goal.spot=desired;range=8;
+        if(!Number.isFinite(goal.spot)||Math.abs(goal.spot-p.x)<112||Math.abs(goal.spot-p.x)>MICROPHONE_RADIUS-10||
+           !spotFree(game,f,goal.spot,SOCIAL_SPACE))goal.spot=choose(side)??choose(-side);
+        desired=goal.spot;range=8;
       }
       if(desired===null){f.ctrl.mx=0;f.ctrl.run=false;f.vx*=Math.exp(-dt*10);return true;}
       const delta=desired-f.x;
       if(Math.abs(delta)>range){
-        f.dir=delta>0?1:-1;f.ctrl.mx=f.dir;
+        f.dir=delta>0?1:-1;
+        // Arrive at the reserved point rather than crossing it at full speed
+        // and repeatedly reversing. This works at both 30 and 60 FPS.
+        f.ctrl.mx=f.dir*clamp(Math.abs(delta)/70,.18,1);
         // Decide whether to hurry once, then brake well before the goal.
-        // Re-rolling run on every frame caused repeated stop/turn cycles.
         if(goal.hurry===undefined)goal.hurry=Math.abs(delta)>420&&random(f)<.1;
         f.ctrl.run=goal.hurry&&Math.abs(delta)>210;return true;
       }
@@ -881,6 +921,9 @@ export function updateCombatSocial(game,f,opponent,dt){
 }
 export function commandSocial(game,actor,target,action){
   if(!usable(actor)||!game.fighters.includes(actor)||!target||!sameFloor(actor,target))return false;
+  // A player's explicit order supersedes a voluntary outing; cancel the
+  // reservation for the other traveller as well, never leave them waiting.
+  if(actor.travelPlan)game.cancelTravel?.(actor);
   if(action==='attack'){
     if(friends(actor,target)){actor.friends.delete(target);target.friends.delete(actor);actor.friendNotice=null;target.friendNotice=null;}
     return beginAggression(game,actor,target,true);
@@ -966,8 +1009,13 @@ export function drawSocialEffects(g,game){
     g.restore();
   }
   for(const p of game.socialSpeech||[]){
-    g.fillStyle=p.text==='@3#$@$'?'#e17775':'#eee6d9';g.font="bold 12px 'Press Start 2P', monospace";g.textAlign='center';
-    g.fillText(p.text||'Blah',Math.round(p.x),Math.round(p.y));
+    const text=p.text||'Blah',words=text!=='Blah'&&text!=='@3#$@$';
+    g.font=words?"bold 13px 'Russo One', sans-serif":"bold 12px 'Press Start 2P', monospace";g.textAlign='center';
+    if(words){
+      const width=Math.min(260,(g.measureText?.(text).width||text.length*7)+16);
+      g.fillStyle='rgba(17,22,20,.82)';g.fillRect(Math.round(p.x-width/2),Math.round(p.y-15),width,20);
+    }
+    g.fillStyle=text==='@3#$@$'?'#e17775':'#eee6d9';g.fillText(text,Math.round(p.x),Math.round(p.y));
   }
   game.friendLinks=[];
   for(const f of game.fighters){
@@ -982,7 +1030,7 @@ export function drawSocialEffects(g,game){
       g.save();g.globalAlpha=.3+.7*(.5+.5*Math.sin(f.friendFlash*10));
       const image=iconFor('good');if(image?.complete&&image.naturalWidth)g.drawImage(image,x-11,y-19,22,22);
       else drawMood(g,x,y);g.restore();
-    }else if(f.friendNotice&&friends(f,f.friendNotice)&&usable(f.friendNotice)&&game.fighters.includes(f.friendNotice)){
+    }else if(f.friendNotice&&friends(f,f.friendNotice)&&usable(f.friendNotice)&&exists(game,f.friendNotice)){
       const name=f.friendNotice.name.replace(/^#\d+\s*·\s*/,'');
       const prefix='Друг с ',label=`${prefix}${name}`;
       g.save();g.font="12px 'Russo One', sans-serif";g.textAlign='left';

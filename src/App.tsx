@@ -9,12 +9,13 @@ export default function App() {
   const api = useRef<ReturnType<typeof startGame> | null>(null);
   const [paused, setPaused] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [location, setLocation] = useState("arena");
   const [command, setCommand] = useState<CommandMenu | null>(null);
   const commandPointer = useRef(false);
 
   useEffect(() => { commandPointer.current = false; }, [command]);
   useEffect(() => {
-    api.current = startGame((menu: CommandMenu | null) => setCommand(menu));
+    api.current = startGame((menu: CommandMenu | null) => setCommand(menu), setLocation);
     api.current.setSoundEnabled(soundEnabled);
     return () => {
       api.current?.destroy();
@@ -48,7 +49,10 @@ export default function App() {
 
   return (
     <section id="game" aria-label="Песочница Dummy Fury">
-      <canvas id="gameCv" aria-label="Игровая арена" />
+      <canvas id="gameCv" aria-label="Игровая арена и улица" />
+      <div className="locationHint" aria-live="polite">
+        {location === "arena" ? "⇢ Потяните вправо — улица" : "⇠ Потяните влево — арена"}
+      </div>
       <SpawnMenu
         renderBust={drawMenuBust}
         onPick={(skin, behavior) => api.current?.selectSkin(skin, behavior)}

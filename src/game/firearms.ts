@@ -70,7 +70,8 @@ export function updateFirearms(game,dt,bridgeY,worldTop){
     let x=b.x,y=b.y;
     for(let i=1;i<=steps;i++){
       const nx=b.px+dx*i/steps,ny=b.py+dy*i/steps;
-      if((y<bridgeY&&ny>=bridgeY)||(y>bridgeY+18&&ny<=bridgeY+18)||
+      const deck=game.hasUpperSurface?.(nx)??true;
+      if((deck&&((y<bridgeY&&ny>=bridgeY)||(y>bridgeY+18&&ny<=bridgeY+18)))||
          ny>=game.gy+2||ny<=worldTop+8||nx<=34||nx>=game.W-34){b.dead=true;x=nx;y=ny;break;}
       let hit=null;
       for(const f of game.fighters){

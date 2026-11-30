@@ -3,6 +3,7 @@ import Matter from 'matter-js';
 import { setRadio } from './radio';
 import { drawProceduralProp, drawBathFront, drawPropLight } from './propArt';
 import { drawWeaponProp } from './weaponArt';
+import { roofEdge } from './street';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
@@ -110,7 +111,9 @@ function orientChairs(game){
 }
 export function spawnProp(game,kind,x,y,bridgeY=BRIDGE,worldTop=TOP) {
   if(!PROP_KINDS.includes(kind)||!Number.isFinite(x)||!Number.isFinite(y))return null;
-  const floor=y<=bridgeY?bridgeY:game.gy,ceiling=floor===bridgeY?worldTop:bridgeY+18;
+  const upper=y<=bridgeY&&(game.hasUpperSurface?.(x)??true);
+  const floor=upper?bridgeY:game.gy;
+  const ceiling=upper?worldTop:(game.location==='street'&&!game.hasUpperSurface(x)?worldTop:bridgeY+18);
   const p=makeProp(kind,x,y,floor);
   p.x=clamp(x,70+p.w/2,game.W-70-p.w/2);
   p.y=clamp(y,ceiling+p.h/2+2,floor-p.h/2);
@@ -224,9 +227,10 @@ export function drawPropPreview(canvas,kind) {
 function configureBoundaries(game,world) {
   if(world.boundaries)Composite.remove(world.engine.world,world.boundaries);
   const walls={isStatic:true,friction:.8,collisionFilter:{category:3,mask:3}};
-  const floor=(y,category)=>Bodies.rectangle(game.W/2,y+30,game.W+200,60,
+  const floor=(y,category,left=-100,right=game.W+100)=>Bodies.rectangle((left+right)/2,y+30,right-left,60,
     {isStatic:true,friction:.85,collisionFilter:{category,mask:category}});
-  world.boundaries=[floor(game.gy,1),floor(BRIDGE,2),
+  const roofStart=game.location==='street'?roofEdge(game.W):-100;
+  world.boundaries=[floor(game.gy,1),floor(BRIDGE,2,roofStart,game.W+100),
     Bodies.rectangle(35,-260,70,3000,walls),Bodies.rectangle(game.W-35,-260,70,3000,walls)];
   Composite.add(world.engine.world,world.boundaries);world.width=game.W;world.gy=game.gy;
 }
@@ -384,6 +388,11 @@ export function updateProps(game,dt){
       p.guitarFlex=clamp(flex+p.guitarFlexVel*dt,-.25,.32);
     }
     if(p.holder){detachBody(world,p);continue;}
+    // The street roof is not an invisible wall-to-wall bridge. Change the
+    // Matter collision layer when a loose item leaves the real roof edge.
+    if(game.location==='street'&&p.floor===BRIDGE&&p.x<roofEdge(game.W)){
+      detachBody(world,p);p.floor=game.gy;
+    }
     bodyFor(game,p,world);syncBody(p);
   }
   const steps=Math.max(1,Math.ceil(dt/STEP)),h=dt/steps;
