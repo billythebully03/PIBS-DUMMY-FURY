@@ -128,10 +128,9 @@ export function updateDucks(game, dt, bridgeY, worldTop) {
       if (d.x < 34 + RADIUS) { d.x = 34 + RADIUS; bounce(d,1,0,.63); }
       if (d.x > game.W - 34 - RADIUS) { d.x = game.W - 34 - RADIUS; bounce(d,-1,0,.63); }
       if (d.y < worldTop + 18 + RADIUS) { d.y = worldTop + 18 + RADIUS; bounce(d,0,1,.58); }
-      const deck = game.hasUpperSurface?.(d.x) ?? true;
-      if (deck && oldY + RADIUS <= bridgeY && d.y + RADIUS >= bridgeY && d.vy > 0) {
+      if (oldY + RADIUS <= bridgeY && d.y + RADIUS >= bridgeY && d.vy > 0) {
         d.y = bridgeY - RADIUS; d.floor = bridgeY; bounce(d,0,-1,.58,.82);
-      } else if (deck && oldY - RADIUS >= bridgeY + 18 && d.y - RADIUS <= bridgeY + 18 && d.vy < 0) {
+      } else if (oldY - RADIUS >= bridgeY + 18 && d.y - RADIUS <= bridgeY + 18 && d.vy < 0) {
         d.y = bridgeY + 18 + RADIUS; bounce(d,0,1,.58);
       }
       if (d.y + RADIUS >= game.gy) {

@@ -60,12 +60,12 @@ const source = await readFile(new URL('../src/game/engine.ts', import.meta.url),
 // the test-only exports out of the production entry point.
 const { outputFiles } = await build({
   stdin: {
-    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, drawDoor, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects };`,
+    contents: `${source}\nexport { Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects };`,
     resolveDir: fileURLToPath(new URL('../src/game/', import.meta.url)), sourcefile: 'engine.ts', loader: 'ts',
   },
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
-const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, drawDoor, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { startGame, drawMenuBust, Game, Fighter, surfacePoint, drawBulletSkin, locateSurface, stainedSkinSprite, addLaserRip, drawLimbRips, drawSkinOutfitDetails, BAT_LENGTH, BAT_SPR, drawGuitarShape, drawBeam, drawEyeGlow, drawSkinHead, skinHeads, Snd, BRIDGE_TACKLE_CHANCE, fighterStillFalling, SK_, Audience, BloodField, HEAD_URL, WORLD_TOP, BRIDGE_Y, drawFence, makeBG, CAR_HALF, familyCutawayActors, drawMercedes, laserCutGeometry, makeLaserPieces, updateGorePieces, goreSurfacePoint, gorePartCanvas, updateDucks, launchDuck, propBounds, spawnProp, updateProps, resolveFighterProps, strikeProp, chairGrip, CHAIR_RELEASE, initSocial, commandSocial, noticeSocialHit, setRadio, primeRadio, toggleRadio, pauseRadios, updateRadioNotes, drawRadioNotes, ragdollFloor, breakProp, flipProp, removeProp, grabCarried, dropCarried, positionCarried, canCarry, equipCarried, carriedWeapons, stowsCarriedWeapon, bulletZone, pistolMuzzle, spawnPistolShot, updateFirearms, drawFirearms, canConverse, drawProp, stowsBat, befriend, socialOpponent, updateSocialAI, updateCombatSocial, updateSandboxEffects } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 const originalRandom = Math.random;
 const originalWarn = console.warn;
 let warnings = [];
@@ -5421,9 +5421,8 @@ test('fighters disengage for a cooldown and flee destinations cannot keep them r
   Game.init({sandbox:true,social:true});const a=socialFighter(Game.W-72,1,'saul','evil'),b=socialFighter(Game.W-180,-1,'jane');
   disableAI(a,b);assert.ok(commandSocial(Game,a,b,'attack'));a.combatStarted=Game.time-21;
   Game.update(1/60);assert.equal(a.combatTarget,null);assert.ok(a.socialTruce.get(b)>Game.time);
-  const start=a.x;let max=a.x,min=a.x;for(let i=0;i<150;i++){Game.update(1/60);max=Math.max(max,a.x);min=Math.min(min,a.x);}
-  assert.ok(max<=a.maxX);assert.ok(min>=start-5,'a cornered escape never reverses through the threat');
-  assert.equal(a.socialGoal,null,'the impossible retreat ends instead of running into the wall');
+  let max=a.x;for(let i=0;i<150;i++){Game.update(1/60);max=Math.max(max,a.x);}
+  assert.ok(max<=a.maxX);assert.ok(a.x<a.maxX-30,'the escape picks reachable space rather than the wall');
   assert.equal(a.combatTarget,null);
 });
 
@@ -6863,12 +6862,6 @@ test('short intentional mouse and touch links work while paused, but taps, swipe
       p=from();h.send('pointerdown',p,pointerType);h.advance(20);h.send('pointermove',to(),pointerType);
       h.advance(200);assert.equal(Game.socialLink,null,`${pointerType}: quick swipe cannot become a delayed link`);
       h.send('pointerup',to(),pointerType);assert.equal(h.menu,null);
-      // A long horizontal touch swipe now intentionally changes location;
-      // return to the original scene before testing the relationship gesture.
-      if(pointerType==='touch'){
-        assert.equal(Game.viewLocation,'street');Game.updateLocationTransition(2);
-        Game.setViewLocation('arena');Game.updateLocationTransition(2);
-      }
       Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
       // The actor need not stay perfectly still for the full timer: after a
       // 100 ms hold, deliberate movement starts the line immediately.
@@ -6927,7 +6920,7 @@ test('desktop right-click immediately opens prop and fighter menus on either flo
       const click=point=>{h.send('pointerdown',point,'mouse',2);h.send('pointerup',point,'mouse',2)};
       const face=h.point(f.rig.head.x+15,f.rig.head.y);
       click(face);assert.equal(h.timers,0,'right-click does not wait for a hold timer');
-      assert.equal(Game.objectMenu,f);assert.deepEqual(h.menu.actions.map(a=>a.key),['flip','travel','remove']);
+      assert.equal(Game.objectMenu,f);assert.deepEqual(h.menu.actions.map(a=>a.key),['flip','remove']);
       const old=f.dir,time=Game.time;assert.ok(h.api.socialCommand('flip'));assert.equal(f.dir,-old);
       assert.equal(f.rig.dir,f.dir);assert.equal(Game.time,time);
       assert.ok(Math.abs(radio.x-(f.rig.sh.x-f.dir*(radio.w*.5+4)))<.01,'the carried radio follows the flipped shoulder');
@@ -7153,327 +7146,4 @@ test('each shove enforces a longer six to nine second cooldown', () => {
     assert.ok(a.shoveCD>=6&&a.shoveCD<=9);a.state='idle';assert.equal(a.startShove(b),false);
     a.shoveCD=0;assert.ok(a.startShove(b),'the character can shove again after the cooldown expires');
   }
-});
-
-test('locations: both simulations advance off camera and cannot see, strike, shoot or share blood across the wall', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const inside=socialFighter(400,1,'walt','passive');disableAI(inside);inside.tripDecision=1000;
-  const insideFx=Game.fx;
-  Game.bindLocation('street');
-  const outside=socialFighter(400,-1,'jane','evil');outside.tripDecision=outside.returnDecision=1000;
-  const witness=socialFighter(520,-1,'saul','passive');witness.tripDecision=witness.returnDecision=1000;
-  outside.socialDecision=.01;outside.autopilot.attackWait=0;
-  const streetFx=Game.fx;
-  assert.notEqual(streetFx,insideFx);assert.notEqual(Game.props,Game.worlds.arena.props);
-  assert.equal(Game.findBestOpponent(outside),witness,'same-coordinate person in the other location is invisible');
-  assert.equal(commandSocial(Game,outside,inside,'attack'),false);
-  assert.equal(canConverse(Game,outside,inside),false);
-  Game.bindLocation('arena');assert.equal(Game.findBestOpponent(inside),null);
-  const t0=inside.t,u0=outside.t;let streetFight=false;
-  for(let i=0;i<480;i++){
-    Game.update(1/60);
-    streetFight ||= !!outside.combatTarget||!!witness.combatTarget||witness.hp<100;
-  }
-  assert.ok(inside.t>t0+6&&outside.t>u0+6,'both clocks and bodies move while viewing the arena');
-  assert.ok(streetFight,'an autonomous confrontation continues in the unseen street');
-  assert.equal(inside.hp,100);assert.equal(inside.combatTarget,null);
-  assert.equal(insideFx.bloodField.hasPuddles(),false);
-  assert.equal(Game.viewLocation,'arena');
-});
-
-test('locations: resistant pull has a threshold, snaps automatically and retains independent vertical cameras', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  Game.camera.y=Game.camera.targetY=-360;
-  assert.equal(Game.pullLocation(80),false);assert.equal(Game.viewLocation,'arena');
-  assert.ok(Game.locationTransition.progress>0&&Game.locationTransition.progress<.13);
-  Game.releaseLocationPull();Game.updateLocationTransition(2);
-  assert.equal(Game.locationTransition.progress,0,'a short pull springs back');
-  assert.equal(Game.pullLocation(151),true);assert.equal(Game.viewLocation,'street');
-  assert.ok(Game.locationTransition.progress<.15,'the destination does not appear as an ordinary scroll');
-  Game.updateLocationTransition(2);assert.equal(Game.locationTransition.progress,1);
-  assert.equal(Game.camera.targetY,270,'street begins with its own vertical position');
-  Game.camera.y=Game.camera.targetY=-700;
-  assert.equal(Game.pullLocation(-151),true);Game.updateLocationTransition(2);
-  assert.equal(Game.viewLocation,'arena');assert.equal(Game.camera.targetY,-360);
-  Game.setViewLocation('street');Game.updateLocationTransition(2);assert.equal(Game.camera.targetY,-700);
-});
-
-test('locations: an actual doorway transfers a person and carried items, preserves friends, and allows a return', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const f=socialFighter(115,1,'saul','passive'),friend=socialFighter(510,-1,'jane','good'),insideFx=Game.fx;
-  disableAI(f,friend);f.tripDecision=friend.tripDecision=1000;
-  assert.ok(befriend(Game,f,friend));
-  const radio=propOnFloor('radio',115,Game.gy,.4);tick(.5);assert.ok(grabCarried(Game,f,radio));
-  assert.ok(Game.requestTravel(f));
-  advanceUntil(()=>f.location==='street',450);
-  assert.ok(Game.worlds.street.fighters.includes(f));assert.ok(!Game.fighters.includes(f));
-  assert.ok(Game.worlds.street.props.includes(radio));assert.ok(!Game.props.includes(radio));
-  assert.equal(f.fx,Game.worlds.street.fx);assert.equal(radio.holder,f);
-  assert.ok(friend.friends.has(f)&&f.friends.has(friend));
-  for(let i=0;i<200;i++)Game.update(1/60);
-  assert.ok(friend.friends.has(f)&&f.friends.has(friend),'off-screen friends are not pruned as removed people');
-  Game.setViewLocation('street');Game.updateLocationTransition(2);
-  advanceUntil(()=>!f.travelPlan,300);f.returnDecision=1000;friend.tripDecision=1000;
-  assert.ok(Game.requestTravel(f));advanceUntil(()=>f.location==='arena',450);
-  Game.bindLocation('arena');assert.ok(Game.fighters.includes(f)&&Game.props.includes(radio));
-  assert.equal(f.fx,insideFx);assert.ok(friend.friends.has(f));
-});
-
-test('locations: a pair climbs from the arena, actually uses the upper door and holds a roof conversation', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const a=socialFighter(320,1,'walt','passive'),b=socialFighter(600,-1,'jane','good');
-  disableAI(a,b);a.tripDecision=0;b.tripDecision=1000;a.ambientRandom=()=>.1;b.ambientRandom=()=>.1;
-  let jumping=false,climbing=false,door=false,chat=false;
-  for(let i=0;i<3600;i++){
-    Game.update(1/60);
-    jumping ||= a.state==='lamp_jump'||b.state==='lamp_jump';
-    climbing ||= a.state==='lamp_hang'||b.state==='lamp_hang';
-    door ||= Game.doors.upper>0||Game.worlds.street.doors.upper>0;
-    if(a.location==='street'&&b.location==='street'&&a.state==='social_chat'&&b.state==='social_chat'){chat=true;break;}
-  }
-  assert.ok(jumping&&climbing,'the pair reaches the bridge through real ropes');
-  assert.ok(door,'the upper portal opened during the crossing');
-  assert.ok(chat,JSON.stringify({a:[a.location,a.state,a.x,a.gy,a.travelPlan?.remaining],b:[b.location,b.state,b.x,b.gy,b.travelPlan?.remaining]}));
-  assert.ok(a.onBridge&&b.onBridge&&a.gy===BRIDGE_Y&&b.gy===BRIDGE_Y);
-});
-
-test('locations: a street duel is a coordinated walk through the lower door, not a remote attack', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const a=socialFighter(250,1,'walt','aggressive'),b=socialFighter(430,-1,'jane','passive');
-  disableAI(a,b);a.tripDecision=b.tripDecision=1000;
-  assert.ok(Game.offerOutsideFight(a,b));let fight=false;
-  for(let i=0;i<2000;i++){
-    Game.update(1/60);
-    if(a.location!==b.location)assert.ok(!a.combatTarget&&!b.combatTarget,'no fighting through the portal');
-    if(a.combatTarget===b||b.combatTarget===a){fight=true;break;}
-  }
-  assert.ok(fight,JSON.stringify({a:[a.location,a.state,a.x,a.travelPlan?.remaining],b:[b.location,b.state,b.x,b.travelPlan?.remaining]}));
-  assert.equal(a.location,'street');assert.equal(b.location,'street');assert.equal(a.gy,Game.gy);assert.equal(b.gy,Game.gy);
-});
-
-test('locations: fire escape requires a jump, climbs continuously, and a real roof edge permits a fall', () => {
-  Game.init({sandbox:true,social:true,locations:true});Game.bindLocation('street');
-  const ladder=Game.lamps[0],edge=Math.round(Game.W*.55);
-  const f=socialFighter(ladder.x,1,'walt','passive');f.tripDecision=f.returnDecision=1000;f.socialDecision=1000;
-  assert.ok(ladder.ladder);assert.ok(ladder.y<Game.gy-250,'the bottom rung is above a standing person');
-  assert.ok(f.startLampJump(ladder));let reached=false,grabbed=false,lastFeet=Game.gy;
-  Game.bindLocation('arena');
-  for(let i=0;i<900;i++){
-    Game.update(1/60);
-    const feet=f.gy-f.y;
-    if(f.state==='lamp_hang'){grabbed=true;assert.ok(Math.abs(feet-lastFeet)<22,'climb is continuous');}
-    lastFeet=feet;if(f.onBridge){reached=true;break;}
-  }
-  assert.ok(grabbed&&reached);assert.equal(f.gy,BRIDGE_Y);assert.ok(f.x>=edge);
-  Game.bindLocation('street');
-  f.x=edge-2;f.gy=BRIDGE_Y;f.y=0;f.onBridge=true;f.state='idle';f.vx=0;f.vy=0;f.buildRig(0);
-  Game.updateStreetEdge(f);
-  assert.equal(f.onBridge,false);assert.equal(f.gy,Game.gy);assert.ok(f.y>1000);
-  assert.equal(f.state,'air');assert.ok(f.vy<0);
-});
-
-test('locations: only the real rooftop blocks projectiles and loose objects in open sky fall to the lot', () => {
-  Game.init({sandbox:true,social:true,locations:true});Game.bindLocation('street');
-  const edge=Math.round(Game.W*.55);
-  assert.equal(Game.hasUpperSurface(edge-5),false);assert.equal(Game.hasUpperSurface(edge+5),true);
-  assert.equal(Game.castRay(edge-30,BRIDGE_Y-60,0,1,null).surf,'floor');
-  assert.equal(Game.castRay(edge+30,BRIDGE_Y-60,0,1,null).surf,'bridge');
-  const p=Game.spawnPropAt(edge-100,BRIDGE_Y-60,'chair');assert.ok(p);assert.equal(p.floor,Game.gy);
-  for(let i=0;i<240;i++)Game.update(1/60);
-  assert.equal(p.floor,Game.gy);assert.ok(p.y>0,'no invisible roof catches the chair on the left');
-});
-
-test('locations: the door widens in one frame and the lamp cords render behind the bridge', () => {
-  const g=makeCanvas().getContext('2d'),rects=[];g.fillRect=(...r)=>rects.push(r);
-  drawDoor(g,100,468,false);const closed=rects[0][2];rects.length=0;
-  drawDoor(g,100,468,true);const open=rects[0][2];
-  assert.ok(open>closed+30,'open and closed widths are discrete, with no intermediate state');
-  Game.init({sandbox:true,social:true,locations:true});
-  const ctx=Game.ctx,draw=ctx.drawImage,images=[];
-  try{ctx.drawImage=(image,...rest)=>{images.push(image);return draw.call(ctx,image,...rest);};Game.render();}
-  finally{ctx.drawImage=draw;}
-  const deck=images.indexOf(Game.upperBG),cord=images.indexOf(Game.lampLayer.canvas);
-  assert.ok(cord>=0&&deck>cord,'the cord is painted before the bridge');
-  assert.ok(images.lastIndexOf(Game.lampLayer.canvas)>deck,'the lamps themselves remain in the normal scene layer');
-});
-
-test('social arrival uses a stable side and never spins at 30, 60 or 120 FPS', () => {
-  for(const dt of [1/30,1/60,1/120]){
-    Game.init({sandbox:true,social:true});const a=socialFighter(450,1,'walt','passive'),b=socialFighter(450,-1,'jane','good');
-    disableAI(a,b);assert.ok(commandSocial(Game,a,b,'chat'));
-    let turns=0,dir=a.dir,started=false;
-    for(let i=0;i<Math.ceil(6/dt);i++){
-      Game.update(dt);if(a.dir!==dir){turns++;dir=a.dir;}
-      if(a.state==='social_chat'){started=true;break;}
-    }
-    assert.ok(started,`conversation begins at ${1/dt} FPS`);assert.ok(turns<=2,`only purposeful turns: ${turns} at ${1/dt} FPS`);
-  }
-});
-
-test('locations: ordinary autonomous people initiate outings and return without a camera following them', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const people=[socialFighter(180,1,'walt','good'),socialFighter(370,1,'jane','passive'),
-    socialFighter(570,-1,'saul','good'),socialFighter(760,-1,'chester','passive')];
-  for(const f of people)f.socialDecision=.8+f.ambientRandom()*2;
-  const seen=new Map(people.map(f=>[f,'arena']));let departures=0,returns=0,roofChats=0,doorOpens=0;
-  for(let i=0;i<4800;i++){
-    Game.update(1/30);
-    if(Game.doors.upper>0||Game.doors.ground>0||Game.worlds.street.doors.upper>0||Game.worlds.street.doors.ground>0)doorOpens++;
-    for(const f of people){
-      if(seen.get(f)!==f.location){if(f.location==='street')departures++;else returns++;seen.set(f,f.location);}
-      if(f.location==='street'&&f.onBridge&&f.state==='social_chat')roofChats++;
-    }
-  }
-  assert.ok(departures>=2,`several real departures: ${departures}`);
-  assert.ok(returns>=1,`at least one autonomous return: ${returns}`);
-  assert.ok(roofChats>0,`roof chat should emerge without forcing the plan: ${JSON.stringify(people.map(f=>[f.location,f.state,f.hp]))}`);
-  assert.ok(doorOpens>0);assert.equal(Game.viewLocation,'arena');
-});
-
-test('combat and social steering do not alternate direction every frame near walls and crowds', () => {
-  for(const dt of [1/30,1/60,1/120]){
-    Game.init({sandbox:true,social:true});
-    const fighters=[socialFighter(75,1,'walt','aggressive'),socialFighter(190,-1,'jane','passive'),
-      socialFighter(330,-1,'saul','good'),socialFighter(Game.W-80,-1,'chester','aggressive')];
-    let elapsed=0,perSecond=new Map(fighters.map(f=>[f,0])),max=0,events=[];
-    const dirs=new Map(fighters.map(f=>[f,f.dir]));
-    for(let i=0;i<Math.ceil(18/dt);i++){
-      Game.update(dt);elapsed+=dt;
-      for(const f of fighters){
-        if(f.dir!==dirs.get(f)){
-          dirs.set(f,f.dir);
-          if(['idle','run'].includes(f.state)){
-            const count=(perSecond.get(f)||0)+1;perSecond.set(f,count);
-            if(count>max){max=count;events=[f.id,f.state,f.autopilot.mode,f.socialGoal?.kind,Math.round(f.x),f.dir,+(i*dt).toFixed(2)];}
-          }
-        }
-      }
-      if(elapsed>=1){elapsed-=1;for(const f of fighters)perSecond.set(f,0);}
-    }
-    assert.ok(max<=5,`unnecessary spin rate ${max} at ${1/dt} FPS: ${JSON.stringify(events)}`);
-  }
-});
-
-
-test('locations: touch long-press offers travel, and changing view closes the old scene menu', () => {
-  const h=sandboxInputHarness();
-  try{
-    const f=socialFighter(340,1,'walt','passive');disableAI(f);f.tripDecision=1000;
-    h.api.setPaused(true);
-    const p=h.point(f.rig.head.x,f.rig.head.y);
-    h.send('pointerdown',p,'touch');h.advance(500);h.send('pointerup',p,'touch');
-    assert.equal(h.menu?.kind,'context');assert.equal(Game.objectMenu,f);
-    assert.ok(h.menu.actions.some(a=>a.key==='travel'&&a.label==='Выйти на улицу'));
-    assert.ok(h.api.socialCommand('travel'));assert.ok(f.travelPlan);
-    assert.equal(Game.paused,true);assert.equal(f.location,'arena');
-    h.send('pointerdown',p,'touch');h.advance(500);h.send('pointerup',p,'touch');
-    assert.equal(h.menu?.kind,'context');
-    h.windowListeners.get('keydown')({key:'ArrowLeft',target:{tagName:'BODY'},preventDefault(){}});
-    assert.equal(Game.viewLocation,'street');assert.equal(h.menu,null);
-    assert.equal(Game.worlds.arena.objectMenu,null,'a hidden scene is not left with a stale menu');
-    assert.equal(Game.objectMenu,null);Game.updateLocationTransition(2);
-    h.api.setPaused(false);advanceUntil(()=>f.location==='street',480);
-  }finally{h.close();}
-});
-
-test('locations: explicit commands release both participants from a reserved outing', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const a=socialFighter(310,1,'walt','passive'),b=socialFighter(440,-1,'jane','good');
-  disableAI(a,b);a.tripDecision=0;b.tripDecision=1000;a.ambientRandom=()=>.1;
-  Game.update(1/60);assert.ok(a.travelPlan&&b.travelPlan);assert.equal(a.travelPlan.trip,b.travelPlan.trip);
-  assert.ok(commandSocial(Game,a,b,'chat'));assert.equal(a.travelPlan,null);assert.equal(b.travelPlan,null);
-  advanceUntil(()=>a.state==='social_chat'&&b.state==='social_chat',300);
-});
-
-test('locations: pause, sound and cleanup controls apply to both independent worlds', async () => {
-  const h=sandboxInputHarness();
-  try{
-    const audios=[];Game.audioFactory=()=>{const a={muted:false,paused:true,currentTime:0,
-      play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};audios.push(a);return a;};
-    const a=socialFighter(400,1,'walt','passive');disableAI(a);a.tripDecision=1000;
-    const inside=propOnFloor('radio',250,Game.gy,.4);assert.ok(setRadio(Game,inside,true));
-    Game.bindLocation('street');
-    const b=socialFighter(400,1,'jane','passive');disableAI(b);b.tripDecision=b.returnDecision=1000;
-    const outside=propOnFloor('radio',250,Game.gy,.4);assert.ok(setRadio(Game,outside,true));
-    await Promise.resolve();assert.ok(inside.playing&&outside.playing);
-    Game.bindLocation('arena');Game.update(1/60);
-    const before=[a.t,b.t,Game.time,Game.worlds.street.time];
-    h.api.setPaused(true);Game.update(2);
-    assert.deepEqual([a.t,b.t,Game.time,Game.worlds.street.time],before);
-    assert.ok(audios.every(audio=>audio.paused));assert.ok(inside.pausedByGame&&outside.pausedByGame);
-    h.api.setSoundEnabled(false);assert.ok(audios.every(audio=>audio.muted));
-    h.api.setPaused(false);await Promise.resolve();assert.ok(audios.every(audio=>!audio.paused&&audio.muted));
-    h.api.setSoundEnabled(true);assert.ok(audios.every(audio=>!audio.muted));
-    h.api.clearAll();
-    for(const world of Object.values(Game.worlds)){assert.equal(world.fighters.length,0);assert.equal(world.props.length,0);}
-    assert.ok(audios.every(audio=>audio.paused),'both radio elements are disposed');
-    assert.equal(Game.hasFighter(a),false);assert.equal(Game.hasFighter(b),false);
-  }finally{h.close();}
-});
-
-test('locations: a roof ragdoll and separate detached pieces fall only after crossing the edge', () => {
-  Game.init({sandbox:true,social:true,locations:true});Game.bindLocation('street');
-  const edge=Math.round(Game.W*.55),f=socialFighter(edge+20,-1,'walt','passive',true);
-  disableAI(f);f.returnDecision=1000;f.toRagdoll(-420,40);let fell=false,startY=0;
-  for(let i=0;i<360;i++){
-    Game.update(1/60);
-    if(!fell&&!f.onBridge){fell=true;startY=f.rag?.p.pel.y??f.rig.pel.y;assert.equal(f.gy,Game.gy);}
-    if(fell&&(f.rag?.p.pel.y??f.rig.pel.y)>startY+160)break;
-  }
-  assert.ok(fell,'the pelvis really crosses the roof edge');
-  assert.ok((f.rag?.p.pel.y??f.rig.pel.y)>startY+160,'the ragdoll descends instead of resting on an invisible bridge');
-  // Construct real articulated pieces and put one across the edge. It must
-  // fall independently even when the other pieces remain on the rooftop.
-  const roof=socialFighter(edge+120,1,'jane','passive',true);disableAI(roof);
-  roof.toRagdoll(0,0);const pieces=makeLaserPieces(roof,{dir:1,slope:0});assert.ok(pieces.length>1);
-  const left=pieces[0],right=pieces[1],shift=edge-45-left.x;
-  for(const n of left.nodes){n.x+=shift;n.px+=shift;}left.x+=shift;left.settled=true;
-  updateGorePieces(pieces,1/30,Game.W,edge,Game.gy);
-  assert.equal(left.floor,Game.gy);assert.equal(left.settled,false);
-  assert.equal(right.floor,BRIDGE_Y,'a separate piece is still supported by the roof');
-});
-
-test('locations: people on the street autonomously jump onto the fire escape and visit the roof', () => {
-  for(const pair of [false,true]){
-    Game.init({sandbox:true,social:true,locations:true});Game.bindLocation('street');
-    const ladder=Game.lamps[0],a=socialFighter(ladder.x-100,1,'walt','passive');
-    const b=pair?socialFighter(ladder.x+180,-1,'jane','good'):null;
-    disableAI(...[a,b].filter(Boolean));
-    a.roofDecision=0;a.returnDecision=1000;a.socialDecision=1000;a.ambientRandom=()=>.1;
-    if(b){b.roofDecision=b.returnDecision=b.socialDecision=1000;b.ambientRandom=()=>.5;}
-    Game.bindLocation('arena');let jumped=false,grabbed=false,done=false;
-    for(let i=0;i<3000;i++){
-      Game.update(1/60);jumped ||= a.state==='lamp_jump';grabbed ||= a.state==='lamp_hang'&&a.lampRef===ladder;
-      if(a.onBridge&&!a.travelPlan&&(!b||(b.onBridge&&!b.travelPlan&&a.state==='social_chat'&&b.state==='social_chat'))){done=true;break;}
-    }
-    assert.ok(jumped&&grabbed,`${pair?'pair':'solo'} used a real jump and climb`);
-    assert.ok(done,`${pair?'pair':'solo'} completed the local roof visit without moving the camera`);
-    assert.equal(a.location,'street');assert.equal(Game.viewLocation,'arena');
-  }
-});
-
-test('locations: a real pistol shot hits only a target in its own simulation', () => {
-  Game.init({sandbox:true,social:true,locations:true});
-  const inside=socialFighter(400,-1,'jane','passive');disableAI(inside);inside.tripDecision=1000;
-  Game.bindLocation('street');
-  const shooter=socialFighter(200,1,'walt','passive'),outside=socialFighter(620,-1,'saul','passive');
-  disableAI(shooter,outside);for(const f of [shooter,outside])f.returnDecision=f.roofDecision=1000;
-  const gun=propOnFloor('pistol',200,Game.gy,.4);assert.ok(grabCarried(Game,shooter,gun));
-  // Fire the actual muzzle sweep at torso height across both x coordinates.
-  gun.x=shooter.x;gun.y=outside.rig.neck.y+9;gun.angle=0;gun.weaponFlip=1;
-  assert.ok(spawnPistolShot(Game,shooter,gun));Game.bindLocation('arena');
-  for(let i=0;i<30&&outside.hp===100;i++)Game.update(1/60);
-  assert.ok(outside.hp<100,'the local target is actually hit');assert.equal(inside.hp,100);
-  assert.equal(inside.bulletWounds.length,0);assert.equal(Game.bullets.length,0);
-});
-
-test('locations: a pending radio play request survives a carrier crossing the door', async () => {
-  Game.init({sandbox:true,social:true,locations:true});let finish;
-  Game.audioFactory=()=>({muted:false,currentTime:0,play(){return new Promise(resolve=>{finish=resolve;});},pause(){}});
-  const f=socialFighter(115,1,'saul','passive');disableAI(f);f.tripDecision=1000;
-  const radio=propOnFloor('radio',115,Game.gy,.4);assert.ok(grabCarried(Game,f,radio));
-  assert.ok(setRadio(Game,radio,true));assert.equal(radio.pending,true);assert.ok(Game.requestTravel(f));
-  advanceUntil(()=>f.location==='street',450);assert.equal(Game.location,'arena');
-  finish();await Promise.resolve();assert.equal(radio.pending,false);assert.equal(radio.playing,true);
-  assert.ok(Game.hasProp(radio));assert.equal(radio.holder,f);
 });

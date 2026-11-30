@@ -21,13 +21,6 @@ button { font: inherit; }
   height: 100%; cursor: crosshair; image-rendering: pixelated; touch-action: none;
 }
 #gameCv.panning { cursor: grabbing; }
-.locationHint {
-  position: absolute; z-index: 4; top: max(14px, env(safe-area-inset-top)); left: 50%;
-  transform: translateX(-50%); pointer-events: none; white-space: nowrap;
-  padding: 6px 10px; color: #e6e6db; background: rgba(15, 20, 19, .65);
-  font: 11px/1.2 "Russo One", sans-serif; letter-spacing: .02em;
-}
-@media (max-width: 600px) { .locationHint { font-size: 10px; padding: 5px 8px; } }
 
 /* The panel starts at the left edge; its close handle rides immediately to
    its right as part of the very same sliding drawer. */

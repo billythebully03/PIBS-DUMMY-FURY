@@ -35,10 +35,7 @@ export function primeRadio(game, radio) {
 }
 function playRadio(game, radio, audio, version) {
   const attempt = radio.playAttempt = (radio.playAttempt || 0) + 1;
-  // A carried radio may cross a doorway while play() is still pending. The
-  // active simulation context can also be the other location when it resolves.
-  const valid = () => radio.audioVersion === version && radio.playAttempt === attempt &&
-    (game.hasProp ? game.hasProp(radio) : game.props.includes(radio));
+  const valid = () => radio.audioVersion === version && radio.playAttempt === attempt && game.props.includes(radio);
   const fail = () => {
     if (!valid()) return;
     radio.pending = false; radio.playing = false; radio.pausedByGame = false; radio.audioError = true;

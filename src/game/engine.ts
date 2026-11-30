@@ -11,8 +11,6 @@ import { laserCutGeometry, splitArticulated, updateArticulated } from './severed
 import { drawWheelchairBack, drawWheelchairFront } from './wheelchair';
 import { BAT_LENGTH, BAT_HEIGHT, getBatSprite, drawGuitarShape } from './weaponArt';
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
-import { roofEdge, ladderX, streetDoorX, arenaDoorX, LADDER_BOTTOM, makeStreetBackground, streetBackdrop, drawDoor } from './street';
-import { requestTravel, offerOutsideFight, considerTravel, updateTravel, cancelTrip } from './travel';
 
 /* ============================ UTILS ============================ */
 const TAU=Math.PI*2, rad=d=>d*Math.PI/180;
@@ -1929,22 +1927,15 @@ function makeLaserPieces(f,job){
   const R=f.rig;if(!R)return [];
   return splitArticulated(R,f.rag,goreDefinitions(f,R),job,f.gy);
 }
-function updateGorePieces(pieces,dt,width,roofStart=null,ground=null){
-  // Detached fragments have independent centres and can leave a rooftop on
-  // their own; the hidden original body's position is not their collision floor.
-  if(roofStart!==null)for(const p of pieces){
-    if(p.floor===BRIDGE_Y&&p.x<roofStart){p.floor=ground;p.settled=false;p.rest=0;}
-  }
-  updateArticulated(pieces,dt,width);
-}
+function updateGorePieces(pieces,dt,width){updateArticulated(pieces,dt,width);}
 function updateGoreBlood(f,dt){
-  if(!f.fx)return;
+  if(f.gy!==Game.gy||!f.fx)return;
   const contacts=[];
   for(const piece of f.gorePieces){
-    if(piece.age>4||piece.floor!==Game.gy)continue;
+    if(piece.age>4)continue;
     for(const part of piece.parts){
-      if(part.cutA&&part.a.y+part.a.r>=Game.gy-3)contacts.push(part.a);
-      if(part.cutB&&part.b.y+part.b.r>=Game.gy-3)contacts.push(part.b);
+      if(part.cutA&&part.a.y+part.a.r>=f.gy-3)contacts.push(part.a);
+      if(part.cutB&&part.b.y+part.b.r>=f.gy-3)contacts.push(part.b);
     }
   }
   if(!contacts.length)return;
@@ -1952,7 +1943,7 @@ function updateGoreBlood(f,dt){
   if(f.poolT<=0){
     f.poolT=.16;
     const random=()=>f.fx.bloodField.random(),p=contacts[Math.floor(random()*contacts.length)];
-    f.fx.pool(p.x,Game.gy+1+random()*12,8);
+    f.fx.pool(p.x,f.gy+1+random()*12,8);
   }
 }
 // A wound remains on its own moving fragment rather than the old hidden body.
@@ -2620,10 +2611,7 @@ class Fighter{
   }
   spawn(delay){this.state='spawn';this.sp=0;this.spT=delay||.05;this.visible=false;this.y=this.spawnY;this.vy=0;this.vx=0;this.st=0;this.cur=null;this.hoverY=0;}
   canBeHit(){return this.hp>0&&!['hector_crawl','hector_remount'].includes(this.state)&&this.state!=='ragdoll'&&this.state!=='getup'&&this.state!=='spawn'&&this.state!=='win'&&this.invT<=0;}
-  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;
-    // Keep facing through the ambiguous overlap zone; a target genuinely on
-    // the other side must clear it before the fighter turns again.
-    if(o&&(this.y<2||this.propSupport)&&Math.abs(o.x-this.x)>36)this.dir=o.x>this.x?1:-1;}
+  faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;if(o&&(this.y<2||this.propSupport)&&Math.abs(o.x-this.x)>10)this.dir=o.x>this.x?1:-1;}
   // Solo wandering has its own deterministic stream and cannot perturb combat RNG.
   ambientRandom(){this.ambientSeed=(Math.imul(this.ambientSeed,1664525)+1013904223)>>>0;return this.ambientSeed/4294967296;}
   ambientBetween(a,b){return a+this.ambientRandom()*(b-a);}
@@ -2844,8 +2832,7 @@ class Fighter{
     this.lampRef=lamp;this.lampGoal=null;this.state='lamp_hang';this.st=0;
     this.vx=0;this.vy=0;this.lampHangStamp++;
     const pursuit=Game.fighters.some(o=>o!==this&&o.hp>0&&(o.onBridge||(o.state==='lamp_hang'&&o.lampClimb>120)));
-    // A fire escape and an intentional trip are routes, not a random pull-up.
-    this.lampAction=lamp.ladder||this.travelPlan||pursuit||Math.random()<.42?'climb':'pullup';
+    this.lampAction=pursuit||Math.random()<.42?'climb':'pullup';
     this.lampStamina=this.lampAction==='climb'?rnd(7.8,9):rnd(2.8,3.5);
     this.lampDiveAt=rnd(1.65,2.25);this.tackleCheck=rnd(.8,1.5);
     // Ropes can swing and support climbers, but fixtures no longer detach.
@@ -4282,10 +4269,7 @@ class Fighter{
         }else this.laserSlice=null;
       }
     }
-    if(this.gorePieces){
-      updateGorePieces(this.gorePieces,dt,Game.W,Game.location==='street'?roofEdge(Game.W):null,Game.gy);
-      updateGoreBlood(this,dt);
-    }
+    if(this.gorePieces){updateGorePieces(this.gorePieces,dt,Game.W);updateGoreBlood(this,dt);}
     updateBulletBleeding(this);
     this.resolveBloodFootfall(dt);
     this.resolveBloodJointContacts(dt);
@@ -4754,10 +4738,7 @@ class AutoCombat{
       return;
     }
     if(this.wanderAction==='walk'||this.wanderAction==='run'){
-      // Peaceful walkers recognise the roof edge. Fighting, knockback and
-      // deliberate jumps can still take a person over it.
-      const left=Game.location==='street'&&f.onBridge?Math.max(f.minX,roofEdge(Game.W)+45):f.minX;
-      if(f.x<left+90)this.wanderDir=1;
+      if(f.x<f.minX+90)this.wanderDir=1;
       if(f.x>f.maxX-90)this.wanderDir=-1;
       c.mx=this.wanderDir;c.noFace=true;f.dir=this.wanderDir;
       c.run=this.wanderAction==='run';
@@ -4792,7 +4773,6 @@ class AutoCombat{
     return true;
   }
   reconsiderRope(dt,f){
-    if(f.travelPlan||f.lampRef?.ladder)return;
     if(f.familyOwner?.hp>0&&f.familyOwner.onBridge&&f.lampAction==='climb')return;
     if(this.ropeDecisionStamp!==f.lampHangStamp){
       this.ropeDecisionStamp=f.lampHangStamp;this.ropeReversals=0;
@@ -4956,7 +4936,7 @@ class AutoCombat{
       this.mode='engage';this.openingTarget=null;this.lampTarget=null;this.downTarget=null;this.downDecided=false;
       this.duckPlanTarget=null;this.wander(dt,f,st);return;
     }
-    const dx=o.x-f.x,dist=Math.abs(dx),toward=dist<36?(f.dir||1):(dx>0?1:-1);
+    const dx=o.x-f.x,dist=Math.abs(dx),toward=dx>=0?1:-1;
     if(['guard','guard_recoil','shove','overextend','flank','choke','choked','counter_throw','counter_carried','lamp_jump','lamp_hang','lamp_pull','duck_throw','tactical_roll','standing_dropkick'].includes(st)){
       c.noFace=true;return;
     }
@@ -5090,10 +5070,8 @@ class AutoCombat{
       }
       const delta=body.x-f.x,range=Math.abs(delta),face=delta>=0?1:-1;
       c.noFace=true;f.dir=face;
-      const room=face>0?f.x-f.minX:f.maxX-f.x;
-      if(range<155&&room>28)c.mx=-face;
+      if(range<155)c.mx=-face;
       else if(range>195&&safeToVault(body,.7)){c.mx=face;c.run=true;}
-      else if(range<155&&room<=28){this.avoidBody=null;this.setMode('engage');}
       return;
     }
     if(this.mode==='duck'){
@@ -5102,10 +5080,9 @@ class AutoCombat{
       return;
     }
     if(this.mode==='space_out'){
-      const room=toward>0?f.x-f.minX:f.maxX-f.x;
-      if(st!=='idle'||oppDown||this.modeT>=this.spaceDuration||dist>230||room<28){this.setMode('engage');return;}
+      if(st!=='idle'||oppDown||this.modeT>=this.spaceDuration||dist>230){this.setMode('engage');return;}
       c.noFace=true;f.dir=toward;
-      if(dist<165)c.mx=-toward;
+      if(dist<180)c.mx=-toward;
       return;
     }
     if(this.mode==='lamp_approach'){
@@ -5147,11 +5124,8 @@ class AutoCombat{
       if(st!=='idle')return;
       const d=body.x-f.x,range=Math.abs(d),face=d>=0?1:-1;
       f.dir=face;c.noFace=true;c.crouch=this.mode==='inspect_down';
-      const room=face>0?f.x-f.minX:f.maxX-f.x;
-      if(range>this.watchDistance+22)c.mx=face;
-      else if(range<this.watchDistance-22&&room>28)c.mx=-face;
-      // At the wall, hold position rather than repeatedly requesting an
-      // impossible retreat (or crossing through the person on the floor).
+      if(range>this.watchDistance+12)c.mx=face;
+      else if(range<this.watchDistance-12)c.mx=-face;
       return;
     }
     if(this.mode==='charge'){
@@ -5203,7 +5177,7 @@ class AutoCombat{
       if(this.downTarget!==o){this.downTarget=o;this.downDecided=false;}
       if(!this.downDecided){
         this.downDecided=true;
-        this.goalX=f.x>=o.x?f.maxX-50:f.minX+50;
+        const W=Game.W;this.goalX=f.x>=o.x?W-120:120;
         // Retreat toward the open side, never through the downed opponent.
         if(o.hp>0&&Math.abs(f.x-this.goalX)>260&&Math.random()<this.retreatP){
           this.retRun=Math.random()<.55;this.setMode('retreat');return;
@@ -5214,10 +5188,8 @@ class AutoCombat{
           this.setMode(inspect?'inspect_down':'keep_distance');return;
         }
       }
-      // Distinct approach and retreat thresholds form a real dead band.
-      // A blocked retreat holds its ground instead of walking into a wall.
-      const room=toward>0?f.x-f.minX:f.maxX-f.x;
-      if(dist>195)c.mx=toward;else if(dist<135&&room>28)c.mx=-toward;
+      // While the opponent is getting up or spawning, keep a little space.
+      if(dist>185)c.mx=toward;else if(dist<145)c.mx=-toward;
       return;
     }
     this.downDecided=false;this.downTarget=null;
@@ -5303,8 +5275,8 @@ class AutoCombat{
     if(f.skin==='homelander'&&dist>200&&dist<760&&this.laserCD<=0&&this.attackWait<=0&&Math.random()<dt*.8){
       c.laser=true;this.laserCD=rnd(5,9);this.attackWait=rnd(.8,1.2);return;
     }
-    if(dist>116)c.mx=toward;
-    else if(dist<58&&(toward>0?f.x-f.minX:f.maxX-f.x)>28)c.mx=-toward*.08;
+    if(dist>108)c.mx=toward;
+    else if(dist<62)c.mx=-toward*.08;
     const reach=(incoming&&this.intercept)?170:136;
     if(dist<=reach&&this.attackWait<=0){
       c.mx=0;
@@ -5365,37 +5337,18 @@ class HangingLamp{
     const p=this.point();this.x=p.x;this.y=p.y;
   }
 }
-// A fixed fire escape uses the existing physical jump/grab/climb system. Its
-// lower rung is high enough that a person must jump to catch it. It cannot
-// swing, detach, or be mistaken for a hanging light when rendering.
-class FireEscape{
-  constructor(W){this.ladder=true;this.detached=false;this.theta=0;this.omega=0;this.riders=new Set();this.resize(W);}
-  resize(W){this.anchorX=ladderX(W);this.anchorY=WORLD_TOP+18;this.length=LADDER_BOTTOM-this.anchorY;this.x=this.anchorX;this.y=LADDER_BOTTOM;}
-  point(up=0){return {x:this.anchorX,y:this.y-clamp(up,0,this.length)};}
-  grip(){return this.point(30);}
-  canGrab(){return this.riders.size<3&&![...this.riders].some(f=>f.lampAction==='descend'||(f.lampClimb||0)<95);}
-  canDescendAt(up){return this.riders.size<3&&[...this.riders].every(f=>f.lampAction==='descend'&&Math.abs(f.lampClimb-up)>=95);}
-  update(dt,game){for(const rider of this.riders)if(!game.fighters.includes(rider)||rider.state!=='lamp_hang'||rider.hp<=0)this.riders.delete(rider);}
-}
 function makeLamps(W){
   return [.2,.5,.8].map(f=>new HangingLamp(f+rnd(-.018,.018),rnd(130,165),W));
 }
-function drawLampCord(g,lamp){
-  if(lamp.ladder)return;
-  // The cord disappears into the dark ceiling instead of ending on a beam.
-  // It is composited behind the bridge, not over its deck or handrail.
-  g.save();
-  const fade=g.createLinearGradient(0,WORLD_TOP+15,0,WORLD_TOP+320);
-  fade.addColorStop(0,'rgba(68,67,74,0)');fade.addColorStop(.48,'rgba(68,67,74,.3)');fade.addColorStop(1,'rgba(68,67,74,.9)');
-  g.strokeStyle=fade;g.lineWidth=3;g.lineCap='butt';g.beginPath();
-  g.moveTo(lamp.anchorX,lamp.anchorY);
-  if(lamp.detached)g.lineTo(lamp.anchorX,WORLD_TOP+28);else g.lineTo(lamp.x,lamp.y);
-  g.stroke();g.restore();
-}
 function drawLamp(g,lamp){
-  if(lamp.ladder)return;
-  // The fixture is on the body-pixel layer, separately from its rear cord.
-  g.save();g.translate(lamp.x,lamp.y);g.rotate(lamp.detached?lamp.angle:-lamp.theta*.3);
+  // The rope and stepped shade are drawn on the same low-resolution layer as
+  // the fighters, so moving and rotating lamps stay visibly pixelated.
+  g.save();g.strokeStyle='#44434a';g.lineWidth=3;g.lineCap='butt';g.beginPath();
+  g.moveTo(lamp.anchorX,lamp.anchorY);
+  if(lamp.detached)g.lineTo(lamp.anchorX,WORLD_TOP+28);
+  else g.lineTo(lamp.x,lamp.y);
+  g.stroke();
+  g.translate(lamp.x,lamp.y);g.rotate(lamp.detached?lamp.angle:-lamp.theta*.3);
   g.fillStyle='#17171d';
   g.fillRect(-9,-3,18,3);g.fillRect(-12,0,24,3);g.fillRect(-15,3,30,3);
   g.fillRect(-18,6,36,3);g.fillRect(-21,9,42,6);g.fillRect(-24,15,48,6);
@@ -5460,9 +5413,11 @@ function makeUpperBG(W,S){
   // Transparent upper-floor details sit over the very same wall as the lower
   // arena. Fence diagonals continue at exactly the same phase across y=0.
   drawFence(g,W,WORLD_TOP,0);
-  // Keep the ceiling unobtrusive: the lamp cords fade into this darkness.
-  // No decorative trusses cross the upper view.
+  // Actual ceiling and dark steel trusses, from which the lamp ropes hang.
   g.fillStyle='#090a0e';g.fillRect(0,WORLD_TOP,W,18);
+  g.fillStyle='#202128';g.fillRect(0,WORLD_TOP+16,W,6);
+  for(let x=32;x<W;x+=150){g.fillStyle='#14151c';g.fillRect(x,WORLD_TOP+22,8,100);
+    g.strokeStyle='#191a22';g.lineWidth=4;g.beginPath();g.moveTo(x,WORLD_TOP+24);g.lineTo(x+120,WORLD_TOP+105);g.stroke();}
   g.fillStyle='#101116';g.fillRect(22,WORLD_TOP+18,10,h);g.fillRect(W-32,WORLD_TOP+18,10,h);
   // A wall-to-wall bridge in the upper third. Its 470-unit headroom reaches
   // the ceiling, more than enough for a full standing fighter.
@@ -5598,13 +5553,6 @@ function canSeeFighter(observer,other){
   const feet=other.state==='ragdoll'&&other.rig?Math.max(other.rig.aN.y,other.rig.aF.y):other.gy-other.y;
   return feet<=BRIDGE_Y+4;
 }
-// Each location owns every mutable simulation collection, including Matter,
-// blood, projectiles, audio notes and camera. Only the active context is bound
-// to Game while its simulation runs; neither world is filtered by the camera.
-const LOCATION_FIELDS=['fighters','lamps','detachedLamps','droppedBats','ducks','props','propDebris',
-  'cars','pendingCalls','special','audience','fx','dc','dctx','propPhysics','socialSpeech','socialLink',
-  'objectMenu','friendLinks','steam','waterDrops','bullets','shells','muzzleFlashes','bulletTraces',
-  'radioNotes','shake','shakeSources','hs','ts','tsT','time','respawnTimer','koCount','camera','doors'];
 const Game={
   W:960,H:540,gy:468,S:1,cv:null,
   shake:0,shakeSources:[],hs:0,ts:1,tsT:0,time:0,paused:false,
@@ -5616,11 +5564,9 @@ const Game={
   respawnTimer:0,
   koCount:0,
   fx:null,
-  init({sandbox=false,social=false,locations=false}={}){
-    if(this.worlds)this.forEachLocation(()=>disposeProps(this));
-    else if(this.props?.length||this.propPhysics)disposeProps(this);
-    this.worlds=null;this.location='arena';this.viewLocation='arena';this.locationTransition=null;this.transferQueue=[];this.lastRenderLocation=null;this.onViewLocationChange=null;
-    this.propPhysics=null;this.radioNotes=[];this.socialSpeech=[];this.socialLink=null;this.objectMenu=null;this.socialMode=!!social;this.friendLinks=[];this.doors={ground:0,upper:0};
+  init({sandbox=false,social=false}={}){
+    if(this.props?.length||this.propPhysics)disposeProps(this);
+    this.propPhysics=null;this.radioNotes=[];this.socialSpeech=[];this.socialLink=null;this.objectMenu=null;this.socialMode=!!social;this.friendLinks=[];
     resetSandboxEffects(this);resetFirearms(this);
     this.cv=document.querySelector('#gameCv');
     this.ctx=this.cv.getContext('2d');
@@ -5640,118 +5586,8 @@ const Game={
     this.fx.decal=this.dctx;
     this.fx.floorY=this.gy;
     if(!sandbox)this.spawnPair();
-    if(locations)this.createLocations();
-  },
-  createLocations(){
-    const arena={};for(const key of LOCATION_FIELDS)arena[key]=this[key];
-    const fx=new FX();fx.floorY=this.gy;fx.bloodField.resize(this.W,this.gy);
-    const dc=document.createElement('canvas');dc.width=this.dc.width;dc.height=this.dc.height;
-    const dctx=dc.getContext('2d'),scale=WORLD_RENDER_SCALE/BODY_PIXEL;
-    dctx.imageSmoothingEnabled=false;dctx.setTransform(scale,0,0,scale,0,0);fx.decal=dctx;
-    const street={fighters:[],lamps:[new FireEscape(this.W)],detachedLamps:0,droppedBats:[],ducks:[],
-      props:[],propDebris:[],cars:[],pendingCalls:[],special:null,audience:null,fx,dc,dctx,propPhysics:null,
-      socialSpeech:[],socialLink:null,objectMenu:null,friendLinks:[],steam:[],waterDrops:[],
-      bullets:[],shells:[],muzzleFlashes:[],bulletTraces:[],radioNotes:[],
-      shake:0,shakeSources:[],hs:0,ts:1,tsT:0,time:this.time,respawnTimer:0,koCount:0,
-      camera:{x:this.W/2,y:VIEW_H/2,targetY:VIEW_H/2,zoom:1,vignette:0},doors:{ground:0,upper:0}};
-    this.worlds={arena,street};this.location='arena';this.viewLocation='arena';
-    this.locationTransition={progress:0,target:0,effort:0,dragging:false};this.transferQueue=[];
-    this.streetBG=makeStreetBackground(this.W,VIEW_H,this.gy,WORLD_RENDER_SCALE);
-  },
-  bindLocation(id){
-    if(!this.worlds||!this.worlds[id]||id===this.location)return;
-    const old=this.worlds[this.location];for(const key of LOCATION_FIELDS)old[key]=this[key];
-    const next=this.worlds[id];for(const key of LOCATION_FIELDS)this[key]=next[key];
-    this.location=id;
-  },
-  forEachLocation(fn){
-    if(!this.worlds){fn();return;}
-    const previous=this.location;
-    try{for(const id of ['arena','street']){this.bindLocation(id);fn(id);}}
-    finally{this.bindLocation(previous);}
-  },
-  hasFighter(f){
-    if(this.fighters.includes(f))return true;
-    return !!this.worlds&&Object.entries(this.worlds).some(([id,w])=>id!==this.location&&w.fighters.includes(f));
-  },
-  hasProp(p){
-    if(this.props.includes(p))return true;
-    return !!this.worlds&&Object.entries(this.worlds).some(([id,w])=>id!==this.location&&w.props.includes(p));
-  },
-  hasUpperSurface(x){return this.location!=='street'||x>=roofEdge(this.W);},
-  requestTravel(f){return requestTravel(this,f);},
-  cancelTravel(f){if(f?.travelPlan)cancelTrip(f.travelPlan.trip);},
-  offerOutsideFight(a,b){return offerOutsideFight(this,a,b);},
-  queueDoorTransfer(f,destination,upper){
-    if(!this.worlds||!this.fighters.includes(f)||!this.worlds[destination])return false;
-    this.doors[upper?'upper':'ground']=.8;
-    this.transferQueue.push({f,from:this.location,to:destination,upper});return true;
-  },
-  applyDoorTransfers(){
-    const queued=this.transferQueue.splice(0),previous=this.location;
-    for(const item of queued){
-      this.bindLocation(item.from);
-      const f=item.f,plan=f.travelPlan;
-      if(!this.fighters.includes(f)||!plan?.trip?.active||f.hp<=0||f.combatTarget||
-         !['idle','run'].includes(f.state)||!!f.onBridge!==item.upper){
-        if(plan)plan.queued=false;
-        if(f.combatTarget)cancelTrip(plan?.trip);
-        continue;
-      }
-      // Items the person actually holds travel with them; loose objects,
-      // particles, bullets and their physics worlds stay where they were.
-      const carried=this.props.filter(p=>p.holder===f);
-      this.props=this.props.filter(p=>p.holder!==f);
-      this.fighters.splice(this.fighters.indexOf(f),1);
-      f.clearLamp();f.breakChoke();f.breakAssist();
-      this.bindLocation(item.to);
-      this.fighters.push(f);this.props.push(...carried);
-      f.location=item.to;f.fx=this.fx;f.gy=item.upper?BRIDGE_Y:this.gy;f.onBridge=item.upper;
-      f.x=item.to==='street'?streetDoorX(this.W):arenaDoorX();f.dir=item.to==='street'?-1:1;
-      f.y=0;f.vx=0;f.vy=0;f.hoverY=0;f.state='idle';f.st=0;f.cur=null;f.propSupport=null;
-      f.doorCooldown=1.1;f.returnDecision=f.ambientBetween(18,32);plan.queued=false;plan.routeLamp=null;
-      if(f.chair?.attached){f.chair.x=f.x;f.chair.y=f.gy;f.chair.floor=f.gy;f.chair.dir=f.dir;}
-      f.buildRig(0);if(f.carriedProp)positionCarried(f);
-      this.doors[item.upper?'upper':'ground']=.8;
-    }
-    this.bindLocation(previous);
-  },
-  setViewLocation(id){
-    if(!this.worlds||!this.worlds[id])return false;
-    const changed=this.viewLocation!==id;
-    // A context menu belongs to the scene in which it was opened. Do not
-    // leave its stale selection slowing the other world after switching.
-    if(changed){this.socialLink=null;this.objectMenu=null;}
-    this.viewLocation=id;this.bindLocation(id);
-    const t=this.locationTransition;t.target=id==='street'?1:0;t.dragging=false;t.effort=0;
-    if(changed)this.onViewLocationChange?.(id);
-    return true;
-  },
-  pullLocation(delta){
-    const t=this.locationTransition;if(!t||!Number.isFinite(delta))return false;
-    // While snapping, further movement cannot reverse the choice mid-flight.
-    if(!t.dragging&&Math.abs(t.progress-t.target)>.015)return false;
-    const sign=this.viewLocation==='arena'?1:-1;
-    t.dragging=true;t.effort=clamp(t.effort+delta*sign,0,150);
-    const partial=.13*ease(t.effort/150);
-    t.progress=this.viewLocation==='arena'?partial:1-partial;
-    if(t.effort>=150){this.setViewLocation(this.viewLocation==='arena'?'street':'arena');return true;}
-    return false;
-  },
-  releaseLocationPull(){
-    const t=this.locationTransition;if(!t||!t.dragging)return;
-    t.dragging=false;t.effort=0;t.target=this.viewLocation==='street'?1:0;
-  },
-  updateLocationTransition(dt){
-    const t=this.locationTransition;if(!t||t.dragging)return;
-    t.progress+=(t.target-t.progress)*(1-Math.exp(-Math.max(0,dt)*8));
-    if(Math.abs(t.target-t.progress)<.001)t.progress=t.target;
   },
   resize(){
-    if(this.worlds){this.forEachLocation(()=>this.resizeLocation());return;}
-    this.resizeLocation();
-  },
-  resizeLocation(){
     const iw=innerWidth,ih=innerHeight;if(!iw||!ih)return;
     const asp=iw/ih;this.W=clamp(asp*540,800,1300);
     // On narrow/portrait screens fit the whole canvas in the viewport instead.
@@ -5824,7 +5660,6 @@ const Game={
   },
   buildBG(){
     this.bg=makeBG(this.W,540,this.gy,WORLD_RENDER_SCALE);this.upperBG=makeUpperBG(this.W,WORLD_RENDER_SCALE);this.vig=makeVignette(this.W,540,this.S);
-    if(this.worlds)this.streetBG=makeStreetBackground(this.W,VIEW_H,this.gy,WORLD_RENDER_SCALE);
     const keep=this.dc&&this.dc.width>0?this.dc:null;
     const old=document.createElement('canvas');
     if(keep){old.width=this.dc.width;old.height=this.dc.height;old.getContext('2d').drawImage(this.dc,0,0);}
@@ -6013,18 +5848,17 @@ const Game={
       name:`#${NEXT_ID} · ${meta.label}`
     });
     initSocial(f,options.behavior||'passive');
-    f.spawn(delay!==undefined?delay:.05);f.onBridge=onBridge;f.location=this.location||'arena';
-    if(this.worlds){f.tripDecision=f.ambientBetween(7,14);f.doorCooldown=0;}
+    f.spawn(delay!==undefined?delay:.05);f.onBridge=onBridge;
     this.fighters.push(f);
     return f;
   },
   spawnAt(x,y,skin,behavior='passive'){
     if(!Number.isFinite(x)||!Number.isFinite(y)||!SKIN_META[skin])return null;
-    const px=clamp(x,80,this.W-80),onBridge=y<=BRIDGE_Y&&this.hasUpperSurface(px);
+    const px=clamp(x,80,this.W-80),onBridge=y<=BRIDGE_Y;
     const floor=onBridge?BRIDGE_Y:this.gy;
-    // The open sky to the left of the roof has no invisible bridge ceiling.
-    const maxHeight=onBridge?BRIDGE_Y-WORLD_TOP-180:
-      this.location==='street'&&!this.hasUpperSurface(px)?this.gy-WORLD_TOP-180:this.gy-(BRIDGE_Y+18+170);
+    // Keep the head inside the ceiling/under the bridge while dropping the
+    // fighter onto the level actually clicked, not through the bridge.
+    const maxHeight=onBridge?BRIDGE_Y-WORLD_TOP-180:this.gy-(BRIDGE_Y+18+170);
     const height=clamp(floor-y,70,maxHeight);
     const occupied=this.fighters.some(f=>{
       if(f.state==='spawn'&&Math.abs(f.x-px)<65&&Math.abs(f.gy-floor)<50)return true;
@@ -6078,8 +5912,7 @@ const Game={
     if(c.focusSpeed&&Math.abs(c.targetY-c.y)<1)c.focusSpeed=0;
   },
   focusFriend(f){
-    if(!this.camera||!this.hasFighter(f)||f.hp<=0||!f.visible)return false;
-    if(this.worlds&&f.location&&f.location!==this.viewLocation)this.setViewLocation(f.location);
+    if(!this.camera||!this.fighters.includes(f)||f.hp<=0||!f.visible)return false;
     f.highlightTime=3;
     const y=f.rig?.head?.y??(f.gy-f.y-180);
     this.camera.targetY=clamp(y+85,WORLD_TOP+VIEW_H/2,VIEW_H/2);
@@ -6100,7 +5933,6 @@ const Game={
   removeFighter(f){
     const index=this.fighters.indexOf(f);if(index<0)return false;
     if(this.special?.owner===f)this.cancelHectorSpecial();
-    if(f.travelPlan)cancelTrip(f.travelPlan.trip);
     endSocial(f);if(f.heldProp)releaseChair(f,false);dropAllCarried(f);
     f.clearLamp();f.breakChoke();f.breakAssist();
     this.fighters.splice(index,1);
@@ -6122,8 +5954,7 @@ const Game={
       if(prop.occupiedBy===f)prop.occupiedBy=null;
       if(prop.speaker===f)prop.speaker=null;
     }
-    const others=this.worlds?[...this.fighters,...this.worlds[this.location==='arena'?'street':'arena'].fighters]:this.fighters;
-    for(const other of others){
+    for(const other of this.fighters){
       if(other.socialPartner===f)endSocial(other);
       if(other.chokeTarget===f||other.chokedBy===f)other.breakChoke();
       if(other.assistTarget===f||other.assistedBy===f)other.breakAssist();
@@ -6192,7 +6023,7 @@ const Game={
     for(let t=4;t<3400;t+=4){
       px=x+ux*t;py=y+uy*t;
       for(const g of others)if(bodyHit(g,px,py))return{x:px,y:py,surf:'body',f:g};
-      if(this.hasUpperSurface(px)&&((previousY<BRIDGE_Y&&py>=BRIDGE_Y)||(previousY>BRIDGE_Y+18&&py<=BRIDGE_Y+18)))
+      if((previousY<BRIDGE_Y&&py>=BRIDGE_Y)||(previousY>BRIDGE_Y+18&&py<=BRIDGE_Y+18))
         return{x:px,y:previousY<BRIDGE_Y?BRIDGE_Y:BRIDGE_Y+18,surf:'bridge',f:null};
       previousY=py;
       if(py>=gy+3)return{x:px,y:gy+3,surf:'floor',f:null};
@@ -6284,33 +6115,9 @@ const Game={
   },
   update(dt){
     if(this.paused)return;
-    if(!this.worlds){this.updateWorld(dt);return;}
-    // Simulate both complete worlds every frame, not just the visible one.
-    // Transfers are committed after both iterations so nobody is updated
-    // twice, skipped, or hit by entities in the other location.
-    const visible=this.viewLocation;
-    this.sharedWorldScale=(this.socialLink?.menuOpen||this.objectMenu) ? .15 : 1;
-    try{for(const id of ['arena','street']){this.bindLocation(id);this.updateWorld(dt);}}
-    finally{this.sharedWorldScale=null;}
-    this.applyDoorTransfers();this.bindLocation(visible);this.updateLocationTransition(dt);
-  },
-  updateStreetEdge(f){
-    if(this.location!=='street'||!f.onBridge||f.x>=roofEdge(this.W))return;
-    f.leaveBridge();
-    if(f.gorePieces)return; // fragments follow their own centres independently
-    if(f.state==='ragdoll'&&f.rag){
-      f.y=0;f.rag.highFall=true;f.rag.wake();if(f.hp>0)f.prepareHighFall();
-    }else if(!f.gorePieces){
-      f.state='air';f.st=0;f.vy=Math.min(f.vy||0,-45);f.bodyJump=false;f.dive=false;
-    }
-  },
-  updateWorld(dt){
-    if(this.paused)return;
-    const rdt=dt,worldScale=this.special?this.advanceHectorSpecial(rdt):
-      (this.sharedWorldScale??((this.socialLink?.menuOpen||this.objectMenu) ? .15 : 1));
+    const rdt=dt,worldScale=this.special?this.advanceHectorSpecial(rdt):((this.socialLink?.menuOpen||this.objectMenu) ? .15 : 1);
     if(worldScale<=.00001)return;
     dt*=worldScale;const worldReal=rdt*worldScale;this.time+=worldReal;
-    if(this.doors){this.doors.ground=Math.max(0,this.doors.ground-worldReal);this.doors.upper=Math.max(0,this.doors.upper-worldReal);}
     this.updateFamilyVehicles(worldReal);
     if(this.hs>0){this.hs-=worldReal;dt*=.05;}
     if(this.tsT>0){this.tsT-=worldReal;dt*=this.ts;if(this.tsT<=0)this.ts=1;}
@@ -6319,7 +6126,7 @@ const Game={
     // Peaceful people may overlap, but if a fight begins during movement the
     // previous sides must be retained when combat collision is enabled.
     const combatPrevious=this.socialMode?new Map(alive.map(f=>[f,{x:f.x,y:f.y,gy:f.gy}])):null;
-    const keyboardFighter=this.shiftCrouch&&(!this.worlds||this.location===this.viewLocation)?alive[0]:null;
+    const keyboardFighter=this.shiftCrouch?alive[0]:null;
     if(this.autoSpawn&&alive.length<2){
       this.respawnTimer-=worldReal;
       if(this.respawnTimer<=0){
@@ -6341,15 +6148,11 @@ const Game={
     const dependent=f=>['choked','counter_carried'].includes(f.state)||!!f.assistedBy;
     const order=[...this.fighters.filter(f=>!dependent(f)),...this.fighters.filter(dependent)];
     for(const f of order){
-      if(f.hp>0&&this.worlds)considerTravel(this,f,dt);
       const opp=f.hp>0?(this.socialMode?socialOpponent(this,f,dt):this.findBestOpponent(f)):null;
-      if(f.travelPlan&&(opp||['flee','stand_clear'].includes(f.socialGoal?.kind)))cancelTrip(f.travelPlan.trip);
       if(f.hp>0&&f===keyboardFighter){
         // Shift is a temporary crouch command for the first living fighter;
         // releasing it returns the fighter to the normal autonomous AI.
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=true;
-      }else if(f.hp>0&&this.socialMode&&!opp&&f.travelPlan&&updateTravel(this,f,dt)){
-        // A committed, interruptible doorway/ladder route owns movement.
       }else if(f.hp>0&&this.socialMode&&!opp){
         updateSocialAI(this,f,dt);
       }else if(f.hp>0&&this.socialMode&&opp&&updateCombatSocial(this,f,opp,dt)){
@@ -6364,7 +6167,6 @@ const Game={
       if(this.socialMode&&!opp&&f.hp>0&&f!==keyboardFighter)avoidSocialCrowd(this,f,dt);
       if(propPrevious)navigateProps(this,f,dt);
       f.update(dt,opp,this.fighters);
-      this.updateStreetEdge(f);
     }
     for(const f of this.fighters){
       if(f.state==='choke'&&f.chokeTarget&&f.chokeTarget.rig)f.buildRig(0);
@@ -6382,7 +6184,6 @@ const Game={
       b.x+=b.vx*dt;
       b.y+=b.vy*dt;
       b.ang+=b.va*dt;
-      if(this.location==='street'&&b.gy===BRIDGE_Y&&b.x<roofEdge(this.W))b.gy=this.gy;
       if(b.x<56){b.x=56;b.vx=Math.abs(b.vx)*.45;}
       else if(b.x>this.W-56){b.x=this.W-56;b.vx=-Math.abs(b.vx)*.45;}
       const uy=Math.sin(b.ang),floorY=b.gy+2;
@@ -6449,32 +6250,7 @@ const Game={
     this.updateShake(0);
   },
   render(){
-    if(!this.worlds){this.renderWorld();return;}
-    const t=this.locationTransition,p=clamp(t?.progress??0,0,1),visible=this.viewLocation;
-    if(p<=.001||p>=.999){
-      this.bindLocation(p<.5?'arena':'street');this.renderWorld();this.bindLocation(visible);return;
-    }
-    // Two independent viewport renders slide as whole scenes; each keeps its
-    // own vertical camera. This is not a single horizontally scrolling world.
-    const cv=this.cv,ctx=this.ctx,W=this.W,H=VIEW_H,S=this.S;
-    this.locationBuffers ||= {};
-    for(const id of ['street','arena']){
-      let buffer=this.locationBuffers[id];
-      if(!buffer){buffer=this.locationBuffers[id]=document.createElement('canvas');}
-      if(buffer.width!==cv.width||buffer.height!==cv.height){buffer.width=cv.width;buffer.height=cv.height;}
-      this.bindLocation(id);this.cv=buffer;this.ctx=buffer.getContext('2d');this.renderWorld();
-    }
-    this.cv=cv;this.ctx=ctx;this.bindLocation(visible);
-    ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.clearRect(0,0,cv.width,cv.height);
-    ctx.setTransform(S,0,0,S,0,0);ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(this.locationBuffers.street,(p-1)*W,0,W,H);
-    ctx.drawImage(this.locationBuffers.arena,p*W,0,W,H);
-  },
-  renderWorld(){
     const ctx=this.ctx,S=this.S,W=this.W,H=540;
-    if(this.lastRenderLocation!==this.location){
-      this.bloodVersion=-1;this.bridgeBloodVersion=-1;this.bridgeBloodOffset=null;this.goreKey=null;this.lastRenderLocation=this.location;
-    }
     ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.clearRect(0,0,this.cv.width,this.cv.height);
     ctx.setTransform(S,0,0,S,0,0);
     ctx.imageSmoothingEnabled=false;
@@ -6490,29 +6266,15 @@ const Game={
     if(camera){ctx.translate(W/2,H/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);}
     const viewY=camera?clamp(camera.y-H/2,WORLD_TOP,0):0;
     for(const layer of [this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
-    if(this.location==='street'&&this.streetBG){
-      ctx.drawImage(this.streetBG,0,WORLD_TOP,W,H-WORLD_TOP);
-      drawDoor(ctx,streetDoorX(W),this.gy-42,!!this.doors?.ground,true,false);
-      drawDoor(ctx,streetDoorX(W),BRIDGE_Y,!!this.doors?.upper,true,true);
-    }else{
-      ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
-      if(this.worlds){
-        drawDoor(ctx,arenaDoorX(),this.gy,!!this.doors?.ground,false,false);
-        drawDoor(ctx,arenaDoorX(),BRIDGE_Y,!!this.doors?.upper,false,true);
-      }
-      // Cords belong behind the bridge structure and all characters.
-      clearPixelLayer(this.lampLayer);
-      for(const lamp of this.lamps)drawLampCord(this.lampLayer.ctx,lamp);
-      ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
-      ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
-      clearPixelLayer(this.audienceLayer);
-      if(this.audience)this.audience.draw(this.audienceLayer.ctx);
-      ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
-      ctx.drawImage(this.bg.front,0,0,W,H);
-      clearPixelLayer(this.lampLayer);
-      for(const lamp of this.lamps)drawLamp(this.lampLayer.ctx,lamp);
-      ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
-    }
+    ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
+    ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
+    clearPixelLayer(this.audienceLayer);
+    if(this.audience)this.audience.draw(this.audienceLayer.ctx);
+    ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
+    ctx.drawImage(this.bg.front,0,0,W,H);
+    clearPixelLayer(this.lampLayer);
+    for(const lamp of this.lamps)drawLamp(this.lampLayer.ctx,lamp);
+    ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
     ctx.drawImage(this.dc,0,0,W,H);
     const blood=this.fx.bloodField;
     if(this.bloodVersion!==blood.version){
@@ -6736,7 +6498,7 @@ const Game={
 
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const lamp of this.lamps){
-      if(lamp.detached||lamp.ladder)continue;
+      if(lamp.detached)continue;
       const lx=lamp.x,ly=lamp.y+18,r=380,fl=.96+Math.sin(this.time*2.3+lx*.01)*.025;
       const g=ctx.createRadialGradient(lx,ly,0,lx,ly,r);
       // Fill the entire gradient: truncating its bounds makes hard light bands.
@@ -6750,19 +6512,18 @@ const Game={
     ctx.restore();
     ctx.restore(); // Camera transform; vignettes stay fixed to the screen.
     ctx.imageSmoothingEnabled=true;
-    ctx.globalAlpha=this.location==='street'?.28:1;ctx.drawImage(this.vig,0,0,W,H);ctx.globalAlpha=1;
+    ctx.drawImage(this.vig,0,0,W,H);
     drawCinematicBars(ctx,W,H,this.special);
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.setTransform(S,0,0,S,0,0);
   }
 };
 /* ============================ ENTRY POINT ============================ */
-export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(location:string)=>{}){
+export function startGame(onCommandMenu=(menu:any)=>{}){
   // The public game starts empty; the legacy pair/auto-spawn setup remains
   // available to the engine's autonomous combat simulations.
-  Game.init({sandbox:true,social:true,locations:true});
-  Game.onViewLocationChange=location=>{onCommandMenu(null);onLocationChange(location);};
+  Game.init({sandbox:true,social:true});
   const cv=Game.cv;
-  let gesture=null,selectedSkin=null,selectedBehavior='passive',selectedProp=null,menuOpen=false,wheelTimer=null;
+  let gesture=null,selectedSkin=null,selectedBehavior='passive',selectedProp=null,menuOpen=false;
   const touches=new Set(),LINK_HOLD_MS=140,LINK_INTENT_MS=90,DRAG_PX=10;
   const redrawPaused=()=>{if(Game.paused)Game.render();};
   const panCamera=delta=>{
@@ -6775,14 +6536,11 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
   const closeLink=()=>{Game.socialLink=null;Game.objectMenu=null;onCommandMenu(null);redrawPaused();};
   const cancelGesture=(keepLink=false)=>{
     if(gesture?.holdTimer)clearTimeout(gesture.holdTimer);
-    gesture=null;Game.releaseLocationPull();cv.classList?.remove('panning');if(!keepLink&&!Game.socialLink?.menuOpen)Game.socialLink=null;
+    gesture=null;cv.classList?.remove('panning');if(!keepLink&&!Game.socialLink?.menuOpen)Game.socialLink=null;
     redrawPaused();
   };
   const worldPoint=e=>{
-    const r=cv.getBoundingClientRect(),t=Game.locationTransition;
-    // During a slide there are two visible coordinate systems. A tap cannot
-    // accidentally place an object in the wrong one.
-    if(t&&!t.dragging&&Math.abs(t.progress-t.target)>.015)return null;
+    const r=cv.getBoundingClientRect();
     if(!r.width||!r.height||e.clientX<r.left||e.clientX>r.left+r.width||e.clientY<r.top||e.clientY>r.top+r.height)return null;
     return {x:Game.screenToWorldX((e.clientX-r.left)/r.width*Game.W),
       y:Game.screenToWorldY((e.clientY-r.top)/r.height*VIEW_H)};
@@ -6812,7 +6570,7 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     return hits.filter(p=>p.holder===top.holder).sort((a,b)=>
       Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y))[0]||top;
   };
-  const friendAt=point=>point&&[...(Game.friendLinks||[])].reverse().find(r=>point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom&&Game.hasFighter(r.friend));
+  const friendAt=point=>point&&[...(Game.friendLinks||[])].reverse().find(r=>point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom&&Game.fighters.includes(r.friend));
   const actionsFor=(p,actor=null)=>{
     if(!p.kind){
       const out=[];
@@ -6847,8 +6605,7 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     return out;
   };
   const contextActions=p=>{
-    if(!p.kind)return [...(p.hp>0?[{key:'flip',label:'Развернуть'},
-      ...(Game.worlds?[{key:'travel',label:Game.location==='arena'?'Выйти на улицу':'Вернуться на арену'}]:[])]:[]),{key:'remove',label:'Удалить'}];
+    if(!p.kind)return [...(p.hp>0?[{key:'flip',label:'Развернуть'}]:[]),{key:'remove',label:'Удалить'}];
     const out=[];
     if(p.kind==='radio'||p.kind==='lamp')out.push({key:p.playing||p.pending||p.on?'off':'on',label:p.playing||p.pending||p.on?'Выключить':'Включить'});
     if(p.kind==='microphone'&&p.speaker)out.push({key:'stopBroadcast',label:'Закончить выступление'});
@@ -6919,7 +6676,7 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
   };
   const onMove=e=>{
     if(!gesture||e.pointerId!==gesture.id)return;
-    const g=gesture,previousX=g.lastX,previousY=g.lastY,dist=Math.hypot(e.clientX-g.startX,e.clientY-g.startY);
+    const g=gesture,previousY=g.lastY,dist=Math.hypot(e.clientX-g.startX,e.clientY-g.startY);
     if(dist>DRAG_PX)g.dragged=true;
     g.lastX=e.clientX;g.lastY=e.clientY;
     if(Game.socialLink&&!Game.socialLink.menuOpen){updateLink(e);redrawPaused();return;}
@@ -6940,17 +6697,9 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     }
     if(g.dragged&&g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}
     if(g.kind==='pan'||(g.kind==='touch'&&g.dragged)){
-      const rect=cv.getBoundingClientRect();
-      if(!g.panAxis&&g.dragged)g.panAxis=Math.abs(e.clientX-g.startX)>Math.abs(e.clientY-g.startY)*1.1?'x':'y';
-      if(g.panAxis==='x'&&rect.width){
-        const fromX=g.panStarted?previousX:g.startX;
-        Game.pullLocation((e.clientX-fromX)*Game.W/rect.width);
-        if(Game.paused)Game.render();
-      }else if(g.panAxis==='y'&&rect.height){
-        const fromY=g.panStarted?previousY:g.startY;
-        panCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
-      }
-      if(g.panAxis)g.panStarted=true;
+      const rect=cv.getBoundingClientRect(),fromY=g.panStarted?previousY:g.startY;
+      if(rect.height)panCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
+      g.panStarted=true;
     }
   };
   const onUp=e=>{
@@ -6959,13 +6708,6 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     const g=gesture,link=Game.socialLink;
     const moved=g.dragged||Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>DRAG_PX;
     if(link&&!link.menuOpen){
-      // Touch has no right-click. A longer stationary hold opens the same
-      // character menu on release; a short hold + drag remains a relationship.
-      if(!moved&&g.kind==='touch'&&performance.now()-g.startTime>=450&&
-         Game.fighters.includes(link.actor)&&link.actor.hp>0){
-        const actor=link.actor;cancelGesture();Game.objectMenu=actor;
-        onCommandMenu({kind:'context',actions:contextActions(actor),x:e.clientX,y:e.clientY});redrawPaused();return;
-      }
       updateLink(e);
       if(moved&&link.valid&&link.target){
         link.menuOpen=true;cancelGesture(true);
@@ -7019,12 +6761,7 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
   const onWheel=e=>{
     e.preventDefault();
     const unit=e.deltaMode===1?28:e.deltaMode===2?VIEW_H:1;
-    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Math.abs(e.deltaX)>0){
-      Game.pullLocation(-e.deltaX*unit);
-      if(wheelTimer)clearTimeout(wheelTimer);
-      wheelTimer=setTimeout(()=>{wheelTimer=null;Game.releaseLocationPull();redrawPaused();},140);
-      redrawPaused();
-    }else panCamera(e.deltaY*unit);
+    panCamera(e.deltaY*unit);
   };
   const onKeyDown=e=>{
     if(e.key==='Escape'&&(Game.socialLink?.menuOpen||Game.objectMenu)){closeLink();return;}
@@ -7033,9 +6770,6 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&(!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target?.tagName)||focusedControl)){
       if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();panCamera(-180);}
       if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();panCamera(180);}
-      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-        e.preventDefault();Game.setViewLocation(e.key==='ArrowLeft'?'street':'arena');redrawPaused();
-      }
       if(e.key==='Home'){
         e.preventDefault();Game.resetCamera();
         if(Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.updateShake(0);Game.render();}
@@ -7049,10 +6783,6 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
   addEventListener('resize',onResize);
   addEventListener('keydown',onKeyDown);addEventListener('keyup',onKeyUp);addEventListener('blur',onBlur);
   let raf=0,last=performance.now(),running=true;
-  streetBackdrop(()=>{
-    if(!running||!Game.worlds||Game.cv!==cv)return;
-    Game.streetBG=makeStreetBackground(Game.W,VIEW_H,Game.gy,WORLD_RENDER_SCALE);Game.render();
-  });
   // Canvas backgrounds are cached; repaint them once the local title font is
   // ready, without advancing physics or changing the visible paused frame.
   if(document.fonts?.load)document.fonts.load("900 56px 'Russo One'").then(()=>{
@@ -7062,13 +6792,7 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
   const frame=ts=>{
     if(!running)return;
     raf=requestAnimationFrame(frame);
-    const dt=Math.min(.033,(ts-last)/1000);last=ts;if(!(dt>0))return;
-    if(Game.paused){
-      const before=Game.locationTransition?.progress;
-      Game.updateLocationTransition(dt);
-      if(before!==Game.locationTransition?.progress)Game.render();
-      return;
-    }
+    const dt=Math.min(.033,(ts-last)/1000);last=ts;if(!(dt>0)||Game.paused)return;
     Game.update(dt);
     const link=Game.socialLink;
     if(link?.menuOpen&&(!Game.fighters.includes(link.actor)||link.actor.hp<=0||
@@ -7083,21 +6807,20 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
       Snd.on=next;Game.soundEnabled=next;
       // Music keeps its position and gameplay state while muted, including
       // radios created after the toggle and requests already loading.
-      Game.forEachLocation(()=>{for(const p of Game.props)if(p.kind==='radio'&&p.audio)p.audio.muted=!next;});
+      for(const p of Game.props)if(p.kind==='radio'&&p.audio)p.audio.muted=!next;
       if(changed)Snd.sync();
     },
     setPaused(paused){
       const next=!!paused;if(Game.paused===next)return;
-      Game.paused=next;touches.clear();cancelGesture();closeLink();Game.shiftCrouch=false;
-      Game.forEachLocation(()=>pauseRadios(Game,next));
+      Game.paused=next;touches.clear();cancelGesture();closeLink();Game.shiftCrouch=false;pauseRadios(Game,next);
       // Pause and mute are independent; unpausing must not unmute the game.
       Snd.sync();
       if(next)Game.render();
     },
-    clearAll(){closeLink();Game.forEachLocation(()=>Game.clearAll());Game.transferQueue=[];redrawPaused();},
-    clearBodies(){closeLink();Game.forEachLocation(()=>Game.clearBodies());redrawPaused();},
-    clearBlood(){Game.forEachLocation(()=>Game.clearBlood());redrawPaused();},
-    restoreMap(){Game.forEachLocation(()=>Game.restoreMap());redrawPaused();},
+    clearAll(){closeLink();Game.clearAll();redrawPaused();},
+    clearBodies(){closeLink();Game.clearBodies();redrawPaused();},
+    clearBlood(){Game.clearBlood();redrawPaused();},
+    restoreMap(){Game.restoreMap();redrawPaused();},
     selectSkin(skin,behavior='passive'){selectedSkin=SKIN_META[skin]?skin:null;selectedBehavior=isBehavior(behavior)?behavior:'passive';selectedProp=null;cancelGesture();},
     selectProp(kind){selectedProp=PROP_KINDS.includes(kind)?kind:null;selectedSkin=null;cancelGesture();},
     setMenuOpen(open){menuOpen=!!open;cancelGesture();if(open)closeLink();},
@@ -7106,7 +6829,6 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
       let result=false;
       if(p&&!p.kind&&Game.fighters.includes(p)){
         if(action==='remove')result=Game.removeFighter(p);
-        else if(action==='travel'&&p.hp>0)result=Game.requestTravel(p);
         else if(action==='flip'&&p.hp>0){
           p.dir=-p.dir;p.cur=null;p.buildRig(0);
           if(p.carriedProp)positionCarried(p);
@@ -7131,13 +6853,12 @@ export function startGame(onCommandMenu=(menu:any)=>{},onLocationChange=(locatio
     },
     dismissSocialCommand(){closeLink();},
     destroy(){
-      running=false;cancelAnimationFrame(raf);touches.clear();cancelGesture();closeLink();
-      if(wheelTimer)clearTimeout(wheelTimer);Game.forEachLocation(()=>disposeProps(Game));
+      running=false;cancelAnimationFrame(raf);touches.clear();cancelGesture();closeLink();disposeProps(Game);
       cv.removeEventListener('pointerdown',onDown);cv.removeEventListener('pointermove',onMove);cv.removeEventListener('pointerup',onUp);cv.removeEventListener('pointercancel',onCancel);cv.removeEventListener('lostpointercapture',onCancel);
       cv.removeEventListener('contextmenu',onCtx);cv.removeEventListener('wheel',onWheel);
       removeEventListener('resize',onResize);
       removeEventListener('keydown',onKeyDown);removeEventListener('keyup',onKeyUp);removeEventListener('blur',onBlur);
-      Game.shiftCrouch=false;Game.onViewLocationChange=null;
+      Game.shiftCrouch=false;
     }
   };
 }
