@@ -39,7 +39,7 @@ const { outputFiles } = await build({
   bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2020',
 });
 const mod = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
-const { LedSign, SIGN_BOARD, SIGN_WIDTH } = await import('../src/game/sign.ts');
+const { LedSign, SIGN_TOP, SIGN_WIDTH } = await import('../src/game/sign.ts');
 const { drawProceduralProp } = await import('../src/game/propArt.ts');
 
 const W = 1000, H = 540, gy = 468, viewY = -800;
@@ -52,7 +52,7 @@ ctx.translate(0, -viewY);
 ctx.drawImage(unwrap(bg.back), 0, mod.WORLD_TOP, W, H - mod.WORLD_TOP);
 const sign = new LedSign(W, 2024);
 for (let i = 0; i < 60 * 37; i++) sign.update(1 / 60);
-sign.draw(ctx, (W - SIGN_WIDTH) / 2, SIGN_BOARD.top + SIGN_BOARD.pad);
+sign.draw(ctx, (W - SIGN_WIDTH) / 2, SIGN_TOP);
 const lamps = mod.makeLamps(W);
 for (const lamp of lamps) mod.drawLampRope(ctx, lamp, 'upper');
 ctx.drawImage(unwrap(upper), 0, mod.WORLD_TOP, W, -mod.WORLD_TOP);

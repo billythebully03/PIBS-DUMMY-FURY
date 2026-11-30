@@ -6553,7 +6553,10 @@ const Game={
     this.fx.draw(this.fxLayer.ctx);
     drawFirearms(this.fxLayer.ctx,this);
     drawRadioNotes(this.fxLayer.ctx,this);
-    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);drawBits(this.fxLayer.ctx,this);}
+    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
+    // Bits are character acting, not sandbox UI: a phone or a wave has to show
+    // in the arena as well, or the brain's best moments stay invisible.
+    drawBits(this.fxLayer.ctx,this);
     ctx.drawImage(this.fxLayer.canvas,0,viewY,W,H);
     if(this.fx.laserSparks.length){
       clearPixelLayer(this.laserLayer);this.fx.drawLaserSparks(this.laserLayer.ctx);
