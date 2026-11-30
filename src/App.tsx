@@ -8,12 +8,14 @@ type CommandMenu = { kind: "radio" | "fighter" | "prop" | "context"; radioOn?: b
 export default function App() {
   const api = useRef<ReturnType<typeof startGame> | null>(null);
   const [paused, setPaused] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [command, setCommand] = useState<CommandMenu | null>(null);
   const commandPointer = useRef(false);
 
   useEffect(() => { commandPointer.current = false; }, [command]);
   useEffect(() => {
     api.current = startGame((menu: CommandMenu | null) => setCommand(menu));
+    api.current.setSoundEnabled(soundEnabled);
     return () => {
       api.current?.destroy();
       api.current = null;
@@ -24,6 +26,11 @@ export default function App() {
     const next = !paused;
     api.current?.setPaused(next);
     setPaused(next);
+  }
+  function toggleSound() {
+    const next = !soundEnabled;
+    api.current?.setSoundEnabled(next);
+    setSoundEnabled(next);
   }
   function choose(action: string) {
     api.current?.socialCommand(action);
@@ -68,6 +75,12 @@ export default function App() {
         onClick={togglePause}
       >
         <img src={paused ? "/icons/play.png" : "/icons/pause.png"} alt=""
+          onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
+          onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
+      </button>
+      <button className="soundToggle" type="button" aria-label={soundEnabled ? "Выключить звук" : "Включить звук"}
+        aria-pressed={soundEnabled} data-fallback="♫" onClick={toggleSound}>
+        <img src="/icons/sound.png" alt=""
           onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
           onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
       </button>

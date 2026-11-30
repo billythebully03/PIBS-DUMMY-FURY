@@ -2151,7 +2151,7 @@ test('ordinary impacts use much smaller occasional blood sprays without reducing
   fx.blood = function (...args) { calls.push(args); return blood.apply(this, args); };
   try {
     victim.hp = 60; Math.random = () => .1; victim.ragInjury(5);
-    assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(3), [2, .15]);
+    assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(3), [2, .15, victim.gy]);
     calls.length = 0; Math.random = () => .2; victim.ragInjury(5);
     assert.equal(calls.length, 0, 'most ordinary impacts do not spray blood');
     Math.random = () => .1; victim.hp = 100; victim.ragInjury(5);
@@ -3615,7 +3615,7 @@ test('sandbox: cleanup actions are independent and restore broken map fixtures w
   Game.update(1); assert.equal(Game.fighters.length, 0, 'clear all never auto-respawns fighters');
 });
 
-test('sandbox: pause freezes physics, visual clocks, sound and input; cleanup still redraws', () => {
+test('sandbox: pause freezes physics, clocks and sound but permits camera movement and cleanup', () => {
   const listeners = new Map();
   const saved = {
     add: gameCanvas.addEventListener, remove: gameCanvas.removeEventListener,
@@ -3653,7 +3653,9 @@ test('sandbox: pause freezes physics, visual clocks, sound and input; cleanup st
     assert.equal(Game.fighters.length, 1, 'paused canvas does not add a fighter');
     const oldTarget = Game.camera.targetY;
     listeners.get('wheel')({ deltaY: -100, deltaMode: 0, preventDefault() {} });
-    assert.equal(Game.camera.targetY, oldTarget, 'paused camera does not move');
+    assert.ok(Game.camera.targetY < oldTarget, 'the paused camera responds to the wheel');
+    assert.equal(Game.camera.y, Game.camera.targetY, 'paused camera movement is immediately visible');
+    assert.equal(Game.time, snapshot.time);assert.equal(f.x, snapshot.x, 'camera input does not advance physics');
     Game.fx.bloodField.add(400, Game.gy + 5, 'seep'); api.clearBlood();
     assert.equal(Game.fx.bloodField.cells.size, 0);
     assert.ok(gameCanvas.getContext('2d').stats.drawImage > pixels, 'an explicit cleanup redraws the paused frame');
@@ -5150,7 +5152,7 @@ test('held mouse and touch links validate targets, slow the world, issue command
   gameCanvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540});
   gameCanvas.setPointerCapture=()=>{};gameCanvas.classList={add(){},remove(){}};
   globalThis.cancelAnimationFrame=()=>{};globalThis.removeEventListener=()=>{};
-  globalThis.setTimeout=(fn,ms)=>{assert.equal(ms,350);scheduled={id:++sequence,fn};return sequence};
+  globalThis.setTimeout=(fn,ms)=>{assert.ok([140,450].includes(ms));scheduled={id:++sequence,fn,ms};return sequence};
   globalThis.clearTimeout=id=>{if(scheduled?.id===id)scheduled=null};
   const hold=()=>{assert.ok(scheduled,'a hold timer is scheduled');const timer=scheduled;scheduled=null;timer.fn()};
   const point=(x,y)=>({x:((x-Game.camera.x)*Game.camera.zoom+Game.W/2)/Game.W*960,
@@ -5283,7 +5285,7 @@ test('social furniture is a second layer: people and ragdolls cross and land on 
 });
 
 test('new procedural props spawn and render on both floors; plants have two stable variants', () => {
-  const kinds=['vase','lamp','pan','bat','guitar','plant','bath'];
+  const kinds=['vase','lamp','bat','guitar','plant','bath'];
   for(const upper of [false,true])for(const kind of kinds){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
     const p=propOnFloor(kind,480,floor,.25);assert.ok(p,kind);assert.equal(p.floor,floor);
@@ -5343,11 +5345,11 @@ test('a radio can be picked up, supported at the shoulder, carried and danced to
 });
 
 test('found weapons retain modest damage and an unarmed combatant can go and pick one up', () => {
-  Game.init({sandbox:true,social:true});const pan=propOnFloor('pan',390,Game.gy,.4);tick(.8);
+  Game.init({sandbox:true,social:true});const bat=propOnFloor('bat',390,Game.gy,.4);tick(.8);
   const a=socialFighter(260,1,'walt','passive'),b=socialFighter(690,-1,'jane','passive');
   a.ambientRandom=()=>.1;disableAI(b);assert.ok(commandSocial(Game,a,b,'attack'));
-  advanceUntil(()=>a.carriedProp===pan,600);assert.equal(pan.holder,a);
-  a.state='idle';a.st=0;assert.ok(a.startAttack(0));assert.equal(a.atk.pan,true);assert.equal(a.atk.dmg,6);
+  advanceUntil(()=>a.carriedProp===bat,600);assert.equal(bat.holder,a);
+  a.state='idle';a.st=0;assert.ok(a.startAttack(0));assert.equal(a.atk.bat,true);assert.equal(a.atk.dmg,6);
   Game.render();
   for(const kind of ['bat','guitar']){
     Game.init({sandbox:true,social:true});const p=propOnFloor(kind,400,Game.gy,.4),f=socialFighter(400,1,'walt');
@@ -5680,7 +5682,7 @@ test('a scuffle approaches inside shove reach instead of stalling in the 105–1
 });
 
 test('dropping or removing a carried weapon cancels its unfinished swing and its guitar flex settles', () => {
-  for(const kind of ['bat','guitar','pan'])for(const removal of ['drop','remove','ragdoll']){
+  for(const kind of ['bat','guitar'])for(const removal of ['drop','remove','ragdoll']){
     Game.init({sandbox:true,social:true});
     const holder=socialFighter(350,1,'walt'),victim=socialFighter(430,-1,'jane'),p=propOnFloor(kind,340,Game.gy,.4);
     disableAI(holder,victim);assert.ok(grabCarried(Game,holder,p));
@@ -5719,7 +5721,7 @@ test('the bath waterline also clips a bather’s stowed weapon, not a passer’s
 
 test('found Lucille keeps its lethal finisher, but other found items cannot inherit it', () => {
   const cases=[['negan',null,true],['walt','bat',true],['chester','bat',true],
-    ['negan','guitar',false],['negan','pan',false],['walt','guitar',false]];
+    ['negan','guitar',false],['walt','guitar',false]];
   for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1])for(const [skin,kind,finisher] of cases){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
     const item=kind?propOnFloor(kind,420,floor,.4):null;
@@ -5780,8 +5782,8 @@ test('friend-label pointer ownership prevents accidental spawns and focuses the 
   }
 });
 
-test('found bat, guitar and pan are stowed behind the body at rest and grip their real swing in combat', () => {
-  for(const kind of ['bat','guitar','pan'])for(const upper of [false,true])for(const dir of [-1,1]){
+test('found bat and guitar are stowed behind the body at rest and grip their real swing in combat', () => {
+  for(const kind of ['bat','guitar'])for(const upper of [false,true])for(const dir of [-1,1]){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
     const item=propOnFloor(kind,420,floor,.4),f=socialFighter(420,dir,'walt','passive',upper);disableAI(f);
     assert.ok(grabCarried(Game,f,item));Game.update(1/60);
@@ -5796,7 +5798,7 @@ test('found bat, guitar and pan are stowed behind the body at rest and grip thei
     assert.equal(item.carriedStowed,false);assert.ok(f.rig.bd);assert.ok(distance(f.rig.wN,f.rig.wF)>4);
     const offset=kind==='bat'?38:kind==='guitar'?18:34;
     assert.ok(distance({x:item.x,y:item.y},{x:f.rig.wN.x+f.rig.bd.x*offset,y:f.rig.wN.y+f.rig.bd.y*offset})<.01);
-    assert.equal(!!f.atk.pan,kind==='pan');assert.equal(!!f.atk.guitar,kind==='guitar');
+    assert.equal(!!f.atk.guitar,kind==='guitar');
     f.state='idle';f.peaceful=true;f.combatTarget=null;f.cur=null;f.buildRig(0);positionCarried(f);
     assert.equal(item.carriedStowed,true);assert.equal(f.rig.bd,undefined);
   }
@@ -6099,11 +6101,11 @@ test('a coarse simulation step crossing the entire active strike window still re
 test('small and large weapons occupy independent hip and back slots and can be switched or dropped separately', () => {
   for(const upper of [false,true])for(const dir of [-1,1]){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const bat=propOnFloor('bat',400,floor,.3),gun=propOnFloor('pistol',500,floor,.3),knife=propOnFloor('knife',570,floor,.3);
+    const bat=propOnFloor('bat',400,floor,.3),gun=propOnFloor('pistol',500,floor,.3),spare=propOnFloor('pistol',570,floor,.3);
     const f=socialFighter(450,dir,'walt','passive',upper);disableAI(f);
     assert.ok(grabCarried(Game,f,bat));assert.ok(grabCarried(Game,f,gun));
     assert.equal(f.weaponSlots.back,bat);assert.equal(f.weaponSlots.holster,gun);assert.equal(f.carriedProp,gun);
-    assert.equal(canCarry(f,knife),false,'one small weapon per holster');
+    assert.equal(canCarry(f,spare),false,'one pistol per holster');
     tick(.3);assert.equal(bat.holder,f);assert.equal(gun.holder,f);
     assert.ok(stowsCarriedWeapon(f,bat));assert.ok(stowsCarriedWeapon(f,gun));
     assert.ok(Math.abs(gun.y-f.rig.pel.y)<24,'the small weapon is stowed by the hip');
@@ -6115,19 +6117,12 @@ test('small and large weapons occupy independent hip and back slots and can be s
   }
 });
 
-test('knife uses fast one-handed thrust and slash animations and lands actual close-range hits', () => {
-  for(const dt of [1/30,1/60,1/120])for(const upper of [false,true])for(const dir of [-1,1]){
+test('the knife and pan cannot be spawned on either floor', () => {
+  for(const upper of [false,true]){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const knife=propOnFloor('knife',400,floor,.4),a=socialFighter(400,dir,'walt','passive',upper),b=socialFighter(400+dir*86,-dir,'jane','passive',upper);
-    disableAI(a,b);assert.ok(grabCarried(Game,a,knife));assert.ok(commandSocial(Game,a,b,'attack'));
-    assert.ok(a.startAttack(0));assert.equal(a.atk.knife,true);assert.ok(a.atk.dur<.38);
-    let low=Infinity,high=-Infinity;
-    for(let i=0;i<Math.ceil(.3/dt);i++){
-      Game.update(dt);if(a.rig?.wN){const x=(a.rig.wN.x-a.rig.sh.x)*dir;low=Math.min(low,x);high=Math.max(high,x);}
-    }
-    assert.ok(b.hp<100,`knife connected at ${dt}/${upper}/${dir}`);
-    assert.ok(high-low>15,'the near arm visibly winds up and thrusts');
-    a.state='idle';a.st=0;assert.ok(a.startAttack(1));assert.equal(a.atk.n,'knife-slash');
+    assert.equal(Game.spawnPropAt(400,floor-20,'knife'),null);
+    assert.equal(Game.spawnPropAt(400,floor-20,'pan'),null);
+    assert.equal(Game.props.length,0);
   }
 });
 
@@ -6289,14 +6284,14 @@ test('interrupting a shot or reload cannot fire or refill a dropped or removed p
 test('a peaceful armed character can use a microphone with both weapons safely stowed', () => {
   for(const upper of [false,true])for(const facing of [-1,1]){
     Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy;
-    const mic=propOnFloor('microphone',540,floor,.3),bat=propOnFloor('bat',350,floor,.3),knife=propOnFloor('knife',390,floor,.3);
+    const mic=propOnFloor('microphone',540,floor,.3),bat=propOnFloor('bat',350,floor,.3),gun=propOnFloor('pistol',390,floor,.3);
     tick(.9);if(facing<0)assert.ok(flipProp(Game,mic));
     const f=socialFighter(370,1,'saul','passive',upper);disableAI(f);f.ambientRandom=()=>.5;
-    assert.ok(grabCarried(Game,f,bat));assert.ok(grabCarried(Game,f,knife));
+    assert.ok(grabCarried(Game,f,bat));assert.ok(grabCarried(Game,f,gun));
     assert.ok(commandSocial(Game,f,mic,'broadcast'));
     advanceUntil(()=>f.state==='social_broadcast',300);
-    assert.equal(bat.holder,f);assert.equal(knife.holder,f);
-    assert.ok(stowsCarriedWeapon(f,bat));assert.ok(stowsCarriedWeapon(f,knife));
+    assert.equal(bat.holder,f);assert.equal(gun.holder,f);
+    assert.ok(stowsCarriedWeapon(f,bat));assert.ok(stowsCarriedWeapon(f,gun));
     assert.equal(Math.sign(f.x-mic.x),facing);
     tick(1);assert.ok(Game.socialSpeech.some(p=>p.text==='Blah'));
   }
@@ -6379,12 +6374,12 @@ test('mouse and touch can target overlapping carried hip and back weapons indepe
   gameCanvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540});
   gameCanvas.setPointerCapture=()=>{};gameCanvas.classList={add(){},remove(){}};
   globalThis.cancelAnimationFrame=()=>{};globalThis.removeEventListener=()=>{};
-  globalThis.setTimeout=(fn,ms)=>{assert.equal(ms,350);scheduled={id:++sequence,fn};return sequence};
+  globalThis.setTimeout=(fn,ms)=>{assert.ok([140,450].includes(ms));scheduled={id:++sequence,fn,ms};return sequence};
   globalThis.clearTimeout=id=>{if(scheduled?.id===id)scheduled=null};
   const hold=()=>{assert.ok(scheduled);const timer=scheduled;scheduled=null;timer.fn()};
   const point=(x,y)=>({x:((x-Game.camera.x)*Game.camera.zoom+Game.W/2)/Game.W*960,
                        y:(y-Game.camera.y)*Game.camera.zoom+270});
-  const send=(type,where,pointerType)=>listeners.get(type)?.({button:0,pointerType,pointerId:1,
+  const send=(type,where,pointerType,button=0)=>listeners.get(type)?.({button,pointerType,pointerId:1,
     clientX:where.x,clientY:where.y,preventDefault(){}});
   try{
     api=startGame(value=>{menu=value});
@@ -6404,7 +6399,8 @@ test('mouse and touch can target overlapping carried hip and back weapons indepe
       send('pointerup',to,pointerType);assert.ok(menu.actions.some(a=>a.key==='equip'));
       assert.ok(api.socialCommand('equip'));assert.equal(f.carriedProp,gun);
       positionCarried(f);const back=point(bat.x,bat.y);
-      send('pointerdown',back,pointerType);hold();send('pointerup',back,pointerType);
+      if(pointerType==='touch'){send('pointerdown',back,pointerType);hold();send('pointerup',back,pointerType);}
+      else {send('pointerdown',back,pointerType,2);send('pointerup',back,pointerType,2);}
       assert.equal(Game.objectMenu,bat);assert.ok(menu.actions.some(a=>a.key==='drop'));
       assert.ok(api.socialCommand('drop'));assert.equal(bat.holder,null);assert.equal(gun.holder,f);
     }
@@ -6799,4 +6795,355 @@ test('corpse-limit cleanup releases a weapon even during the fatal stumbling ani
   assert.ok(Game.fighters.includes(f));
   Game.spawnFighter(500,1,0,'saul',{behavior:'passive'});
   assert.ok(!Game.fighters.includes(f));assert.equal(gun.holder,null);assert.ok(Game.props.includes(gun));
+});
+
+// Exercise the actual canvas listeners with a deterministic clock. In
+// particular, fast swipes and short deliberate holds must not be confused.
+function sandboxInputHarness() {
+  const canvasListeners=new Map(),windowListeners=new Map(),timers=new Map();
+  const saved={add:gameCanvas.addEventListener,remove:gameCanvas.removeEventListener,
+    rect:gameCanvas.getBoundingClientRect,capture:gameCanvas.setPointerCapture,classes:gameCanvas.classList,
+    timeout:globalThis.setTimeout,clear:globalThis.clearTimeout,performance:globalThis.performance,
+    addWindow:globalThis.addEventListener,removeWindow:globalThis.removeEventListener,
+    cancel:globalThis.cancelAnimationFrame,audio:Snd.ac,soundOn:Snd.on};
+  let now=1000,sequence=0,menu=null;
+  gameCanvas.addEventListener=(name,fn)=>canvasListeners.set(name,fn);
+  gameCanvas.removeEventListener=(name,fn)=>{if(canvasListeners.get(name)===fn)canvasListeners.delete(name)};
+  gameCanvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540});
+  gameCanvas.setPointerCapture=()=>{};gameCanvas.classList={add(){},remove(){}};
+  globalThis.addEventListener=(name,fn)=>windowListeners.set(name,fn);
+  globalThis.removeEventListener=(name,fn)=>{if(windowListeners.get(name)===fn)windowListeners.delete(name)};
+  globalThis.cancelAnimationFrame=()=>{};globalThis.performance={now:()=>now};
+  globalThis.setTimeout=(fn,ms)=>{const id=++sequence;timers.set(id,{fn,at:now+ms});return id};
+  globalThis.clearTimeout=id=>timers.delete(id);Snd.ac=null;Snd.on=true;
+  const api=startGame(value=>{menu=value});
+  const advance=ms=>{
+    const end=now+ms;
+    while(true){
+      const next=[...timers.entries()].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];
+      if(!next)break;
+      timers.delete(next[0]);now=next[1].at;next[1].fn();
+    }
+    now=end;
+  };
+  const send=(type,point,pointerType='mouse',button=0,id=1)=>canvasListeners.get(type)?.({
+    button,pointerType,pointerId:id,clientX:point.x,clientY:point.y,preventDefault(){}
+  });
+  const point=(x,y)=>({x:((x-Game.camera.x)*Game.camera.zoom+Game.W/2)/Game.W*960,
+    y:(y-Game.camera.y)*Game.camera.zoom+270});
+  return {api,advance,send,point,canvasListeners,windowListeners,get menu(){return menu},get timers(){return timers.size},
+    close(){
+      api.destroy();gameCanvas.addEventListener=saved.add;gameCanvas.removeEventListener=saved.remove;
+      gameCanvas.getBoundingClientRect=saved.rect;gameCanvas.setPointerCapture=saved.capture;gameCanvas.classList=saved.classes;
+      globalThis.setTimeout=saved.timeout;globalThis.clearTimeout=saved.clear;globalThis.performance=saved.performance;
+      globalThis.addEventListener=saved.addWindow;globalThis.removeEventListener=saved.removeWindow;
+      globalThis.cancelAnimationFrame=saved.cancel;Snd.ac=saved.audio;Snd.on=saved.soundOn;
+    }};
+}
+
+test('short intentional mouse and touch links work while paused, but taps, swipes and multitouch do not link', () => {
+  const h=sandboxInputHarness();
+  try{
+    h.api.setPaused(true);
+    for(const pointerType of ['mouse','touch'])for(const upper of [false,true]){
+      h.api.clearAll();Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
+      const actor=socialFighter(300,1,'saul','passive',upper),target=socialFighter(620,-1,'jane','passive',upper);
+      disableAI(actor,target);const before={time:Game.time,x:actor.x,t:actor.t};
+      const from=()=>h.point(actor.rig.head.x,actor.rig.head.y);
+      const to=()=>h.point(target.rig.head.x,target.rig.head.y);
+      // A tap with small natural jitter should never create a link, even
+      // after the original deadline would have passed.
+      let p=from();h.send('pointerdown',p,pointerType);h.advance(35);
+      h.send('pointermove',{x:p.x+5,y:p.y+3},pointerType);
+      h.send('pointerup',{x:p.x+5,y:p.y+3},pointerType);h.advance(160);
+      assert.equal(Game.socialLink,null);assert.equal(h.menu,null);
+      // A very fast decisive drag is a swipe, even if the finger/button stays
+      // down at its end longer than the link deadline.
+      p=from();h.send('pointerdown',p,pointerType);h.advance(20);h.send('pointermove',to(),pointerType);
+      h.advance(200);assert.equal(Game.socialLink,null,`${pointerType}: quick swipe cannot become a delayed link`);
+      h.send('pointerup',to(),pointerType);assert.equal(h.menu,null);
+      Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
+      // The actor need not stay perfectly still for the full timer: after a
+      // 100 ms hold, deliberate movement starts the line immediately.
+      p=from();h.send('pointerdown',p,pointerType);h.advance(45);
+      h.send('pointermove',{x:p.x+4,y:p.y+2},pointerType);h.advance(55);
+      h.send('pointermove',to(),pointerType);
+      assert.equal(Game.socialLink?.actor,actor);assert.equal(Game.socialLink?.target,target);
+      assert.equal(Game.socialLink?.valid,true);h.send('pointerup',to(),pointerType);
+      assert.equal(h.menu?.kind,'fighter');assert.ok(h.api.socialCommand('chat'));
+      assert.equal(actor.socialGoal?.kind,'chat');assert.equal(actor.socialGoal?.target,target);
+      assert.equal(Game.paused,true);assert.deepEqual({time:Game.time,x:actor.x,t:actor.t},before);
+      // Holding without any drag, then releasing, cannot issue a command.
+      p=from();h.send('pointerdown',p,pointerType);h.advance(145);
+      assert.equal(Game.socialLink?.actor,actor);h.send('pointerup',p,pointerType);
+      assert.equal(Game.socialLink,null);assert.equal(h.menu,null);
+      if(pointerType==='touch'){
+        h.send('pointerdown',from(),'touch',0,1);h.advance(145);assert.ok(Game.socialLink);
+        h.send('pointerdown',to(),'touch',0,2);assert.equal(Game.socialLink,null);
+        h.send('pointerup',to(),'touch',0,2);h.send('pointerup',from(),'touch',0,1);
+        assert.equal(h.menu,null);
+      }
+      assert.deepEqual({time:Game.time,x:actor.x,t:actor.t},before);
+    }
+  }finally{h.close();}
+});
+
+test('paused camera accepts wheel, right-drag, touch and keyboard without advancing physics', () => {
+  const h=sandboxInputHarness();
+  try{
+    const f=socialFighter(480,1,'walt');disableAI(f);h.api.setPaused(true);
+    const snapshot={time:Game.time,x:f.x,t:f.t},pixels=gameCanvas.getContext('2d').stats.drawImage;
+    const up=()=>assert.equal(Game.camera.y,Game.camera.targetY,'camera updates immediately');
+    h.canvasListeners.get('wheel')({deltaY:-80,deltaMode:0,preventDefault(){}});up();
+    assert.equal(Game.camera.y,190);
+    h.send('pointerdown',{x:55,y:200},'mouse',2);h.send('pointermove',{x:55,y:250},'mouse',2);
+    h.send('pointerup',{x:55,y:250},'mouse',2);up();assert.equal(Game.camera.y,140);assert.equal(h.menu,null);
+    h.send('pointerdown',{x:55,y:180},'touch');h.send('pointermove',{x:55,y:220},'touch');
+    h.send('pointerup',{x:55,y:220},'touch');up();assert.equal(Game.camera.y,100);
+    h.windowListeners.get('keydown')({key:'ArrowUp',target:{tagName:'BUTTON',classList:{contains:k=>k==='pauseToggle'}},preventDefault(){}});
+    up();assert.equal(Game.camera.y,-80);
+    h.windowListeners.get('keydown')({key:'Home',target:{tagName:'BODY'},preventDefault(){}});
+    up();assert.equal(Game.camera.y,270);
+    assert.deepEqual({time:Game.time,x:f.x,t:f.t},snapshot);assert.equal(Game.paused,true);
+    assert.ok(gameCanvas.getContext('2d').stats.drawImage>pixels,'the paused camera redraws');
+  }finally{h.close();}
+});
+
+test('desktop right-click immediately opens prop and fighter menus on either floor, including while paused', () => {
+  const h=sandboxInputHarness();
+  try{
+    for(const paused of [false,true])for(const upper of [false,true]){
+      h.api.clearAll();h.api.setPaused(paused);Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
+      const floor=upper?BRIDGE_Y:Game.gy,f=socialFighter(480,1,'walt','passive',upper);
+      const radio=propOnFloor('radio',430,floor,.4);disableAI(f);assert.ok(grabCarried(Game,f,radio));
+      f.cur=null;f.buildRig(0);positionCarried(f);
+      const click=point=>{h.send('pointerdown',point,'mouse',2);h.send('pointerup',point,'mouse',2)};
+      const face=h.point(f.rig.head.x+15,f.rig.head.y);
+      click(face);assert.equal(h.timers,0,'right-click does not wait for a hold timer');
+      assert.equal(Game.objectMenu,f);assert.deepEqual(h.menu.actions.map(a=>a.key),['flip','remove']);
+      const old=f.dir,time=Game.time;assert.ok(h.api.socialCommand('flip'));assert.equal(f.dir,-old);
+      assert.equal(f.rig.dir,f.dir);assert.equal(Game.time,time);
+      assert.ok(Math.abs(radio.x-(f.rig.sh.x-f.dir*(radio.w*.5+4)))<.01,'the carried radio follows the flipped shoulder');
+      click(h.point(radio.x,radio.y));assert.equal(Game.objectMenu,radio);
+      assert.ok(h.menu.actions.some(a=>a.key==='drop'));assert.ok(h.api.socialCommand('drop'));
+      assert.equal(radio.holder,null);assert.equal(f.carriedProp,null);
+      const vase=propOnFloor('vase',700,floor,.3);click(h.point(vase.x,vase.y));
+      assert.equal(Game.objectMenu,vase);assert.ok(h.menu.actions.some(a=>a.key==='break'));
+      assert.ok(h.api.socialCommand('break'));assert.ok(vase.broken);
+      // A dead body is selectable too, but cannot be flipped or linked to.
+      f.hp=0;f.toRagdoll(0,0,true);f.rag.frozen=true;f.buildRig(0);
+      click(h.point(f.rig.pel.x,f.rig.pel.y));assert.equal(Game.objectMenu,f);
+      assert.deepEqual(h.menu.actions.map(a=>a.key),['remove']);assert.ok(h.api.socialCommand('remove'));
+      assert.ok(!Game.fighters.includes(f));assert.equal(Game.paused,paused);
+    }
+    // Severed pieces remain selectable at their actual, displaced nodes.
+    h.api.clearAll();h.api.setPaused(true);Game.camera.y=Game.camera.targetY=270;
+    const body=socialFighter(480,1,'walt');body.hp=0;body.gorePieces=makeLaserPieces(body,{slope:0,dir:1});
+    const node=body.gorePieces.flatMap(p=>p.nodes)[0],q=h.point(node.x,node.y);
+    h.send('pointerdown',q,'mouse',2);h.send('pointerup',q,'mouse',2);
+    assert.equal(Game.objectMenu,body);assert.ok(h.api.socialCommand('remove'));
+    assert.equal(Game.fighters.length,0);assert.equal(Game.goreKey,null);
+  }finally{h.close();}
+});
+
+test('removing an NPC releases carried items, bath, partners, memories and queued references', () => {
+  Game.init({sandbox:true,social:true});
+  const f=socialFighter(420,1,'walt'),partner=socialFighter(550,-1,'jane'),source=socialFighter(700,-1,'saul');
+  const bath=propOnFloor('bath',240,Game.gy,.3),bat=propOnFloor('bat',480,Game.gy,.3),gun=propOnFloor('pistol',500,Game.gy,.3);
+  disableAI(f,partner,source);assert.ok(grabCarried(Game,f,bat));assert.ok(grabCarried(Game,f,gun));
+  f.state='social_bath';f.bathProp=bath;bath.occupiedBy=f;
+  f.socialPartner=partner;partner.socialPartner=f;partner.state='social_chat';
+  partner.friends.add(f);partner.enemies.add(f);partner.socialMemory.set(f,{});partner.socialTruce.set(f,100);
+  partner.combatTarget=f;partner.combatLastContact=4;partner.weaponPlan={prop:gun};
+  const references=['friendNotice','lastThreat','shoveTarget','duckTarget','rollTarget','rollBlindBy','familyOwner',
+    'chairThrowTarget','bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'];
+  for(const key of references)partner[key]=f;
+  partner.fallDamage={amount:8,source:f};partner.socialMemory.set(source,{witnessVictim:f});
+  const brainKeys=['reactAttacker','downTarget','vaultTarget','avoidBody','pendingShove','hangSeen','openingTarget','duckPlanTarget','gunTarget'];
+  for(const key of brainKeys)partner.autopilot[key]=f;
+  partner.autopilot.bridgeAlert={climber:f};
+  source.socialGoal={kind:'stand_clear',from:partner,victim:f,remaining:2};
+  const chair=propOnFloor('chair',800,Game.gy,.3);chair.thrownBy=f;
+  const car={owner:partner,hits:new Set([f,source]),brothers:[f,source]};
+  Game.friendLinks=[{friend:f}];Game.pendingCalls=[{owner:f},{owner:partner}];Game.cars=[{owner:f},car];
+  Game.ducks=[{owner:f},{owner:source}];Game.bullets=[{owner:f},{owner:source}];
+  Game.fx.gibs=[{owner:f.id},{owner:partner.id}];
+  assert.ok(Game.removeFighter(f));assert.equal(Game.removeFighter(f),false);
+  assert.ok(!Game.fighters.includes(f));assert.equal(bath.occupiedBy,null);assert.equal(partner.socialPartner,null);
+  assert.equal(bat.holder,null);assert.equal(gun.holder,null);assert.equal(f.carriedProp,null);
+  assert.equal(f.weaponSlots.back,null);assert.equal(f.weaponSlots.holster,null);
+  for(const key of [...references,'combatTarget','combatLastContact','weaponPlan'])assert.equal(partner[key],null,key);
+  for(const key of brainKeys)assert.equal(partner.autopilot[key],null,key);
+  assert.equal(partner.autopilot.bridgeAlert,null);
+  assert.equal(partner.friends.has(f),false);assert.equal(partner.enemies.has(f),false);
+  assert.equal(partner.socialMemory.has(f),false);assert.equal(partner.socialTruce.has(f),false);
+  assert.equal(partner.socialMemory.get(source).witnessVictim,null);
+  assert.notEqual(partner.fallDamage.source,f);assert.equal(partner.fallDamage.source.dir,f.dir);
+  assert.notEqual(chair.thrownBy,f);assert.equal(chair.thrownBy.dir,f.dir);
+  assert.equal(Game.ducks[0].owner,null);assert.equal(Game.ducks[1].owner,source);
+  assert.notEqual(Game.bullets[0].owner,f);assert.equal(Game.bullets[0].owner.dir,f.dir);assert.equal(Game.bullets[1].owner,source);
+  assert.equal(source.socialGoal.victim,null);assert.equal(Game.friendLinks.length,0);
+  assert.deepEqual(Game.pendingCalls.map(c=>c.owner),[partner]);assert.deepEqual(Game.cars,[car]);
+  assert.equal(car.hits.has(f),false);assert.deepEqual(car.brothers,[source]);
+  assert.deepEqual(Game.fx.gibs.map(g=>g.owner),[partner.id]);
+});
+
+test('removing a fighter preserves a flying projectile and pending fall damage without a ghost attacker', () => {
+  Game.init({sandbox:true,social:true});
+  const shooter=socialFighter(250,1,'walt'),target=socialFighter(650,-1,'jane');disableAI(shooter,target);
+  const gun=propOnFloor('pistol',250,Game.gy,.3);assert.ok(grabCarried(Game,shooter,gun));
+  gun.x=target.rig.pel.x-200;gun.y=target.rig.pel.y-25+gun.h*9/32;gun.angle=0;gun.weaponFlip=1;
+  assert.ok(spawnPistolShot(Game,shooter,gun));
+  const duck=launchDuck(Game,shooter,target,{x:target.rig.pel.x-105,y:target.rig.pel.y-25});assert.ok(duck);
+  target.fallDamage={amount:8,source:shooter};
+  assert.ok(Game.removeFighter(shooter));assert.equal(gun.holder,null);
+  const health=target.hp;updateFirearms(Game,.06,BRIDGE_Y,WORLD_TOP);
+  assert.ok(target.hp<health,'the bullet already in flight can still hit');
+  assert.equal(target.combatTarget,null);assert.equal(target.socialMemory.has(shooter),false);
+  for(let i=0;i<30;i++)updateDucks(Game,1/120,BRIDGE_Y,WORLD_TOP);
+  assert.ok(duck.hits>0,'the already-thrown duck still collides without its owner');
+  target.toRagdoll(0,0,true);const beforeFall=target.hp;target.applyFallDamage();
+  assert.equal(target.hp,Math.max(0,beforeFall-8),'the original fall damage still applies');
+});
+
+test('clearing bodies and enforcing the corpse limit detach the same references as individual removal', () => {
+  for(const method of ['clearBodies','corpseLimit']){
+    Game.init({sandbox:true,social:true});
+    const dead=socialFighter(300,1,'walt'),living=socialFighter(650,-1,'jane');
+    dead.hp=0;living.lastThreat=dead;living.autopilot.gunTarget=dead;
+    if(method==='clearBodies')Game.clearBodies();
+    else{
+      for(let i=0;i<6;i++){const corpse=socialFighter(100+i*100,1,'saul');corpse.hp=0;}
+      Game.spawnFighter(750,1,0,'jane');
+    }
+    assert.ok(!Game.fighters.includes(dead));assert.equal(living.lastThreat,null);assert.equal(living.autopilot.gunTarget,null);
+  }
+});
+
+test('global sound toggle mutes existing and future radios independently of pause and pending play', async () => {
+  const h=sandboxInputHarness();
+  const context={state:'running',calls:[],suspend(){this.calls.push('suspend');this.state='suspended';return Promise.resolve()},
+    resume(){this.calls.push('resume');this.state='running';return Promise.resolve()}};
+  try{
+    Snd.ac=context;const audios=[];
+    Game.audioFactory=()=>{const a={muted:false,plays:[],pauses:0,currentTime:0,
+      play(){return new Promise(resolve=>this.plays.push(resolve))},pause(){this.pauses++}};audios.push(a);return a};
+    h.api.setSoundEnabled(false);assert.equal(Snd.on,false);assert.equal(Game.soundEnabled,false);
+    assert.deepEqual(context.calls,['suspend']);Snd.init();assert.deepEqual(context.calls,['suspend']);
+    const first=propOnFloor('radio',300,Game.gy,.3);primeRadio(Game,first);
+    assert.equal(audios[0].muted,true,'the silent unlock is muted too');
+    assert.ok(setRadio(Game,first,true));const second=propOnFloor('radio',650,Game.gy,.3);
+    assert.ok(setRadio(Game,second,true));assert.equal(audios[1].muted,true,'a new radio inherits the switch');
+    audios[0].plays[0]();audios[0].plays[1]();await Promise.resolve();
+    assert.equal(first.playing,true);assert.equal(audios[0].muted,true);
+    h.api.setSoundEnabled(true);assert.equal(audios[0].muted,false);assert.equal(audios[1].muted,false);
+    audios[1].plays[0]();await Promise.resolve();assert.equal(second.playing,true);
+    h.api.setSoundEnabled(false);h.api.setPaused(true);assert.ok(audios.every(a=>a.muted&&a.pauses>0));
+    const count=context.calls.length;h.api.setSoundEnabled(true);Snd.init();
+    assert.equal(context.calls.at(-1),'suspend');assert.equal(context.calls.length,count+1,'muted or paused audio never resumes');
+    h.api.setSoundEnabled(false);h.api.setPaused(false);assert.equal(context.calls.at(-1),'suspend');
+    assert.ok(audios.every(a=>a.muted),'unpausing cannot unmute music');
+    for(const a of audios)a.plays.at(-1)();await Promise.resolve();
+    assert.ok(first.playing&&second.playing);assert.ok(audios.every(a=>a.muted));
+    h.api.setSoundEnabled(true);assert.equal(context.calls.at(-1),'resume');assert.ok(audios.every(a=>!a.muted));
+    assert.equal(Game.paused,false);
+  }finally{h.close();}
+});
+
+test('sound and pause reconcile out-of-order Web Audio operations and silence scheduled effects immediately', async () => {
+  const h=sandboxInputHarness(),oldMaster=Snd.master,operations=[];
+  const context={state:'running',currentTime:0,
+    suspend(){return new Promise(resolve=>operations.push({method:'suspend',finish(){context.state='suspended';resolve()}}))},
+    resume(){return new Promise(resolve=>operations.push({method:'resume',finish(){context.state='running';resolve()}}))}};
+  const master={context,gain:{value:1}};
+  const finish=async operation=>{operation.finish();await Promise.resolve();await Promise.resolve();};
+  try{
+    Snd.ac=context;Snd.master=master;
+    h.api.setSoundEnabled(false);assert.equal(master.gain.value,0,'mute does not wait for suspend');
+    h.api.setSoundEnabled(true);assert.equal(master.gain.value,1);
+    assert.deepEqual(operations.map(op=>op.method),['suspend','resume']);
+    await finish(operations[1]);await finish(operations[0]);
+    assert.equal(operations.at(-1).method,'resume','a late suspend is corrected');
+    await finish(operations.at(-1));assert.equal(context.state,'running');
+
+    context.state='suspended';Snd.init();
+    const oldResume=operations.at(-1);assert.equal(oldResume.method,'resume');
+    h.api.setPaused(true);assert.equal(master.gain.value,0,'pause also silences immediately');
+    const pause=operations.at(-1);assert.equal(pause.method,'suspend');
+    await finish(pause);await finish(oldResume);
+    assert.equal(operations.at(-1).method,'suspend','a late gesture-triggered resume is corrected');
+    assert.equal(master.gain.value,0);await finish(operations.at(-1));assert.equal(context.state,'suspended');
+    h.api.setSoundEnabled(false);h.api.setPaused(false);
+    assert.equal(master.gain.value,0,'unpausing does not override mute');
+    assert.equal(operations.at(-1).method,'suspend');
+  }finally{Snd.master=oldMaster;h.close();}
+});
+
+test('vases use continuous pastel hues, a cached textured sprite and matching ceramic shards', () => {
+  Game.init({sandbox:true,social:true});const hues=[];
+  for(let i=0;i<40;i++){
+    const p=Game.spawnPropAt(480,Game.gy-20,'vase');assert.ok(p);hues.push(p.vaseHue);
+    assert.ok(p.vaseHue>=0&&p.vaseHue<360);assert.ok(p.vaseSaturation>=40&&p.vaseSaturation<62);
+    assert.ok(p.vaseLightness>=77&&p.vaseLightness<86);assert.ok(removeProp(Game,p));
+  }
+  assert.equal(new Set(hues).size,hues.length,'colors are not chosen from a fixed short palette');
+  assert.ok(Math.min(...hues)<50&&Math.max(...hues)>300,'the full hue circle is available');
+  const vase=Game.spawnPropAt(480,Game.gy-20,'vase'),g=makeCanvas().getContext('2d');
+  drawProp(g,vase);const image=createdImages.find(i=>i.src==='/scene/props/vase.png');assert.ok(image);
+  const saved={complete:image.complete,width:image.naturalWidth,height:image.naturalHeight};
+  try{
+    image.complete=true;image.naturalWidth=96;image.naturalHeight=144;drawProp(g,vase);
+    const tinted=vase.vaseCanvas;assert.ok(tinted);assert.deepEqual([tinted.width,tinted.height],[96,144]);
+    const stats=tinted.getContext('2d').stats;assert.ok(stats.composites.has('multiply')&&stats.composites.has('destination-in'));
+    assert.ok([...stats.colors].some(c=>c===`hsl(${vase.vaseHue} ${vase.vaseSaturation}% ${vase.vaseLightness}%)`));
+    drawProp(g,vase);assert.equal(vase.vaseCanvas,tinted,'the recoloring is cached for the life of the vase');
+  }finally{image.complete=saved.complete;image.naturalWidth=saved.width;image.naturalHeight=saved.height;}
+  assert.ok(breakProp(Game,vase,450));assert.ok(Game.propDebris.length>=7);
+  assert.ok(Game.propDebris.every(p=>p.shardColor.startsWith(`hsl(${vase.vaseHue} ${vase.vaseSaturation}%`)));
+});
+
+test('hit blood jets scatter independently forwards and backwards and land on the correct floor', () => {
+  for(const upper of [false,true])for(const dir of [-1,1]){
+    Game.init({sandbox:true,social:true});const floor=upper?BRIDGE_Y:Game.gy,fx=Game.fx;
+    fx.bloodField.state=0x12345678;fx.blood(480,floor-120,dir,120,1,floor,true);
+    const drops=[...fx.bl];assert.ok(drops.length>30);
+    assert.ok(drops.some(d=>d.vx*dir>0)&&drops.some(d=>d.vx*dir<0),'both forward spray and backsplatter exist');
+    assert.ok(drops.some(d=>d.vy<0)&&drops.some(d=>d.vy>0));
+    assert.ok(drops.every(d=>d.floor===floor&&d.venous&&Number.isFinite(d.tail)));
+    assert.ok(drops.some(d=>d.shape==='jet')&&drops.some(d=>d.shape==='line')&&drops.some(d=>d.shape==='drop'));
+    const ctx=makeCanvas().getContext('2d');fx.draw(ctx);assert.ok(ctx.stats.fillRect>drops.length*2,'jets have tapered pixel tails');
+    for(let i=0;i<150;i++)fx.update(1/120);
+    assert.ok(fx.bloodField.cells.size>0);assert.ok([...fx.bloodField.groups].some(g=>g.venousMass>0));
+    for(const key of fx.bloodField.cells.keys()){
+      const y=(key-Math.floor(key/1024)*1024-512)*3;
+      assert.ok(y>=floor-6&&y<=floor+36,`drop landed at ${y} on floor ${floor}`);
+    }
+    for(let i=0;i<20;i++)fx.blood(480,floor-120,dir,120,1,floor);
+    assert.ok(fx.bl.length<=400,'airborne effects remain bounded');
+  }
+});
+
+test('blood drying begins at varied local pixels and progresses using irregular masks', () => {
+  const patterns=new Set();
+  for(const mode of ['inside','edge'])for(const seed of [1,42,12345,987654321]){
+    const field=new BloodField(960,468,seed),group={cells:new Set(),drops:10,mass:100,venousMass:20,
+      age:0,dryAfter:0,dryMode:mode,dryClock:0,dryCredit:0,dryHoles:new Set(),dryStartSize:0};
+    field.groups.add(group);for(let x=100;x<110;x++)for(let y=150;y<160;y++)field.addCell(group,x,y);
+    const before=new Set(group.cells);field.update(.6);
+    const gone=[...before].filter(k=>!group.cells.has(k));assert.ok(gone.length>0&&gone.length<=5);
+    assert.ok(Math.abs(gone.length+group.dryCredit-5)<1e-8,'unused credit is retained for the next mask');
+    assert.ok(group.mass<100&&group.venousMass<20);assert.equal(field.version,1);
+    if(mode==='inside')assert.equal(group.dryHoles.size,gone.length);
+    patterns.add(`${mode}:${gone.sort((a,b)=>a-b).join(',')}`);
+  }
+  assert.ok(patterns.size>=6,'seeded rotations and local anchors produce visibly different drying patterns');
+});
+
+test('each shove enforces a longer six to nine second cooldown', () => {
+  for(const value of [0,.5,.999]){
+    Game.init({sandbox:true,social:true});const a=socialFighter(400,1,'walt'),b=socialFighter(480,-1,'jane');
+    disableAI(a,b);const old=Math.random;try{Math.random=()=>value;assert.ok(a.startShove(b));}finally{Math.random=old;}
+    assert.ok(a.shoveCD>=6&&a.shoveCD<=9);a.state='idle';assert.equal(a.startShove(b),false);
+    a.shoveCD=0;assert.ok(a.startShove(b),'the character can shove again after the cooldown expires');
+  }
 });

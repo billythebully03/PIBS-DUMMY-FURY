@@ -63,28 +63,7 @@ export function drawGuitarShape(g,damage=0,flex=0){
   g.restore();g.restore();
 }
 
-// Small found weapons use the same hard-edged, restrained palette as the
-// fighters and larger props. Their silhouettes follow the supplied chef's
-// knife and compact semiautomatic pistol, rather than generic icons.
-function drawKnife(g,p){
-  const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
-  g.save();g.scale(p.w/25,p.h/10);g.translate(-12.5,-5);
-  // Black, slightly curved handle with three steel rivets and a full tang.
-  px(0,4,9,4,'#18191b');px(1,3,7,5,'#222426');px(1,4,7,3,'#35373a');
-  px(2,4,1,1,'#b6b9b5');px(4,5,1,1,'#c5c7c1');px(6,4,1,1,'#b6b9b5');
-  px(1,7,6,1,'#0c1012');px(8,3,2,5,'#292e31');px(8,3,1,4,'#a3aaa8');
-  // Broad chef's blade: dark outline, satin face and a sharpened stepped edge.
-  for(let x=10;x<25;x++){
-    const top=x<21?2:2+Math.floor((x-20)/2);
-    const bottom=x<13?8:x<18?7:x<22?6:x<24?5:4;
-    if(bottom<top)continue;
-    px(x,top,1,bottom-top+1,'#293036');
-    if(bottom-top>1){px(x,top+1,1,bottom-top-1,'#b2b8b6');px(x,top+1,1,1,'#e2e2d6');}
-    if(bottom-top>2)px(x,bottom-1,1,1,'#d4d6cf');
-  }
-  px(10,3,8,1,'#ebebe1');px(10,6,7,1,'#8d9696');
-  g.restore();
-}
+// The compact pistol shares the same hard-edged palette as the fighters.
 function drawPistol(g,p){
   const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
   g.save();g.scale(p.w/24,p.h/16);g.translate(-12,-8);
@@ -120,7 +99,6 @@ export function drawWeaponProp(g,p){
     if(image)g.drawImage(image,-BAT_LENGTH/2,-BAT_HEIGHT/2,BAT_LENGTH,BAT_HEIGHT);
   }else if(p.kind==='guitar'){
     g.translate(-48,0);drawGuitarShape(g,p.guitarDamage||0,p.guitarFlex||0);
-  }else if(p.kind==='knife')drawKnife(g,p);
-  else if(p.kind==='pistol')drawPistol(g,p);
+  }else if(p.kind==='pistol')drawPistol(g,p);
   g.restore();
 }

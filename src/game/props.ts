@@ -6,11 +6,11 @@ import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
-export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'knife' | 'pistol' | 'plant' | 'bath';
-export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'knife', 'pistol', 'plant', 'bath'] as const;
-export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','knife','pistol'];
-export const WEAPON_KINDS = ['pan','bat','guitar','knife','pistol'];
-export const weaponSlot=kind=>['knife','pistol'].includes(kind)?'holster':['bat','guitar','pan'].includes(kind)?'back':null;
+export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'bat' | 'guitar' | 'pistol' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'bat', 'guitar', 'pistol', 'plant', 'bath'] as const;
+export const CARRY_KINDS = ['radio','lamp','bat','guitar','pistol'];
+export const WEAPON_KINDS = ['bat','guitar','pistol'];
+export const weaponSlot=kind=>kind==='pistol'?'holster':['bat','guitar'].includes(kind)?'back':null;
 export function canCarry(f,p){
   if(!f||!p||!CARRY_KINDS.includes(p.kind))return false;
   const slot=weaponSlot(p.kind),current=f.carriedProp;
@@ -20,7 +20,7 @@ export function canCarry(f,p){
 }
 // Shared by the chair orientation and the speaker/listener AI.
 export const MICROPHONE_RADIUS = 420;
-const IMAGE_KINDS = ['table','chair','radio','microphone'];
+const IMAGE_KINDS = ['table','chair','radio','microphone','vase'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
 export const RADIO_PICKUP_GRAB_AT = .4, RADIO_PICKUP_LIFT_DURATION = 1.2;
@@ -60,8 +60,8 @@ function makeParts(kind,w,h) {
   return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
-  const sizes={radio:[96,60],microphone:[68,175],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
-    guitar:[132,48],knife:[50,20],pistol:[56,36],plant:[82,112],bath:[230,100]};
+  const sizes={radio:[96,60],microphone:[68,175],vase:[48,72],lamp:[55,94],bat:[118,24],
+    guitar:[132,48],pistol:[56,36],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
   else if(kind==='chair'){w=72+random()*5;h=96+random()*5;}
@@ -74,6 +74,11 @@ function makeProp(kind,x,y,floor,random=Math.random) {
     parts:makeParts(kind,w,h),broken:false,holder:null,occupiedBy:null,
     impactLock:0,thrownBy:null,throwTime:0,hitIds:new Set(),frameDX:0,frameDY:0,
     playing:false,pending:false,noteTimer:0,on:false,flowers:kind==='plant'&&random()<.5,
+    // A continuous hue rather than a fixed palette makes every ceramic vase
+    // unique; light, low-saturation glazes stay pastel across the full circle.
+    vaseHue:kind==='vase'?random()*360:undefined,
+    vaseSaturation:kind==='vase'?40+random()*22:undefined,
+    vaseLightness:kind==='vase'?77+random()*9:undefined,
     ammo:kind==='pistol'?8:undefined,magazineSize:kind==='pistol'?8:undefined,
     waterOn:false,hot:true,waterLevel:.65,warmth:0,waterTime:0
   };
@@ -151,6 +156,20 @@ export function removeProp(game,p){
   return true;
 }
 
+function vaseSprite(p,image){
+  if(p.vaseCanvas&&p.vaseImage===image)return p.vaseCanvas;
+  const canvas=document.createElement('canvas');
+  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const q=canvas.getContext('2d');if(!q)return image;
+  q.imageSmoothingEnabled=false;q.drawImage(image,0,0);
+  // Multiply retains all of the hand-painted shading and highlights. Mask
+  // again afterwards so no coloured rectangle appears around the silhouette.
+  q.globalCompositeOperation='multiply';
+  q.fillStyle=`hsl(${p.vaseHue??180} ${p.vaseSaturation??50}% ${p.vaseLightness??82}%)`;
+  q.fillRect(0,0,canvas.width,canvas.height);
+  q.globalCompositeOperation='destination-in';q.drawImage(image,0,0);
+  q.globalCompositeOperation='source-over';p.vaseImage=image;p.vaseCanvas=canvas;return canvas;
+}
 function paintFallback(g,p) {
   const colors=p.kind==='radio'?['#252936','#8a887f','#c5b9a6']:['#342018','#8a542c','#bb8751'];
   for(const b of p.parts){
@@ -169,19 +188,16 @@ export function drawProp(g,p) {
     // Individually sized, irregular ceramic chips instead of pre-cut boards.
     g.fillStyle=p.shardColor||'#a96169';g.beginPath();g.moveTo(-p.w*.5,p.h*.15);
     g.lineTo(-p.w*.17,-p.h*.5);g.lineTo(p.w*.5,-p.h*.2);g.lineTo(p.w*.28,p.h*.5);g.closePath();g.fill();
-    g.fillStyle='#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
-  }else if(['bat','guitar','knife','pistol'].includes(p.kind))drawWeaponProp(g,p);
+    g.fillStyle=p.shardHighlight||'#e0a39d';g.fillRect(-p.w*.15,-p.h*.3,Math.max(2,p.w*.3),Math.max(2,p.h*.13));
+  }else if(['bat','guitar','pistol'].includes(p.kind))drawWeaponProp(g,p);
   else if(image?.complete&&image.naturalWidth){
     if(p.kind==='fragment'){
       const c=p.clip;
       g.drawImage(image,c.x*image.naturalWidth,c.y*image.naturalHeight,c.w*image.naturalWidth,c.h*image.naturalHeight,-p.w/2,-p.h/2,p.w,p.h);
-    }else g.drawImage(image,-p.w/2,-p.h/2,p.w,p.h);
-  }else if(kind==='microphone')drawProceduralProp(g,p);
+    }else g.drawImage(kind==='vase'?vaseSprite(p,image):image,-p.w/2,-p.h/2,p.w,p.h);
+  }else if(kind==='microphone'||kind==='vase')drawProceduralProp(g,p);
   else if(IMAGE_KINDS.includes(kind))paintFallback(g,p);
-  else {
-    if(p.kind==='pan'&&p.holder&&p.weaponFlip<0)g.scale(1,-1);
-    drawProceduralProp(g,p);
-  }
+  else drawProceduralProp(g,p);
   if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
   g.restore();
 }
@@ -293,7 +309,8 @@ export function breakProp(game,p,impulse=250,contact=null) {
     return {id:nextId++,kind:'fragment',sourceKind:p.kind,sourceId:p.id,clip,
       x:p.x+offset.x,y:p.y+offset.y,floor:p.floor,w,h,angle:p.angle,spin:p.spin+(ceramic?(Math.random()-.5)*9:0),
       vx:p.vx-p.spin*offset.y+(Math.random()-.5)*scatter,vy:p.vy+p.spin*offset.x-(ceramic?Math.random()*scatter*.7:0),mass:.22,
-      shardColor:['#874750','#a45b64','#ca8585','#e0a39d'][i%4],
+      shardColor:ceramic?`hsl(${p.vaseHue} ${p.vaseSaturation}% ${Math.max(34,p.vaseLightness-35+i%4*7)}%)`:undefined,
+      shardHighlight:ceramic?`hsl(${p.vaseHue} ${p.vaseSaturation}% ${Math.min(92,p.vaseLightness+4)}%)`:undefined,
       parts:[board(0,0,w,h)],broken:false,impactLock:0,frameDX:0,frameDY:0};
   });
   if(contact&&pieces.length){
@@ -420,8 +437,7 @@ export function dropCarried(f,item=f?.carriedProp){
   const p=item;if(!f||!p||p.holder!==f)return null;
   const active=f.carriedProp===p,a=f.atk;
   const usingItem=active&&f.state==='attack'&&a&&!f.boxing&&(
-    (p.kind==='bat'&&a.bat&&!a.guitar&&!a.pan&&!a.axe)||
-    (p.kind==='guitar'&&a.guitar)||(p.kind==='pan'&&a.pan)||(p.kind==='knife'&&a.knife));
+    (p.kind==='bat'&&a.bat&&!a.guitar&&!a.axe)||(p.kind==='guitar'&&a.guitar));
   if(usingItem||(active&&p.kind==='pistol'&&['pistol_fire','pistol_reload'].includes(f.state))){
     f.state=f.y>0?'air':'idle';f.st=0;f.atk=null;f.queued=false;f.gunShotPending=false;
   }
@@ -475,9 +491,6 @@ function positionItem(f,p){
     x=lerp(R.pel.x-f.dir*22,hx,u);y=lerp(R.pel.y+6,hy,u);
     const from=Math.PI/2,da=Math.atan2(Math.sin(a-from),Math.cos(a-from));
     angle=from+da*u;flip=f.dir;
-  }else if(p.kind==='knife'){
-    const dx=R.wN.x-R.eN.x,dy=R.wN.y-R.eN.y,l=Math.hypot(dx,dy)||1;
-    x=R.wN.x+dx/l*15;y=R.wN.y+dy/l*15;angle=Math.atan2(dy,dx);flip=f.dir;
   }else if(WEAPON_KINDS.includes(p.kind)&&R.bd&&!f.boxing){
     const v=R.bd,offset=p.kind==='bat'?54-16:p.kind==='guitar'?48-30:34;
     x=R.wN.x+v.x*offset;y=R.wN.y+v.y*offset;

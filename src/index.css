@@ -31,7 +31,7 @@ button { font: inherit; }
   position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; width: 0;
   pointer-events: none; font-family: "Press Start 2P", monospace;
 }
-.pickerToggle, .pauseToggle {
+.pickerToggle, .pauseToggle, .soundToggle {
   position: absolute; top: max(12px, env(safe-area-inset-top)); width: 44px; height: 44px;
   display: grid; place-items: center; padding: 7px; border: 0; border-radius: 0;
   background: transparent; cursor: pointer; pointer-events: auto;
@@ -45,9 +45,11 @@ button { font: inherit; }
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0s, visibility 0s;
 }
-.pauseToggle { z-index: 11; right: max(12px, env(safe-area-inset-right)); }
-.pickerToggle img, .pauseToggle img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.pickerToggle:focus-visible, .pauseToggle:focus-visible, .menuTab:focus-visible,
+.pauseToggle, .soundToggle { z-index: 11; right: max(12px, env(safe-area-inset-right)); }
+.soundToggle { top: calc(max(12px, env(safe-area-inset-top)) + 48px); }
+.soundToggle[aria-pressed="false"] { opacity: .38; }
+.pickerToggle img, .pauseToggle img, .soundToggle img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.pickerToggle:focus-visible, .pauseToggle:focus-visible, .soundToggle:focus-visible, .menuTab:focus-visible,
 .characterCard:focus-visible, .sectionToggle:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .menuDrawer {
   position: absolute; top: 0; bottom: 0; left: 0; width: var(--drawer-width);
@@ -73,7 +75,7 @@ button { font: inherit; }
   position: relative; min-width: 0; height: 44px; display: grid; place-items: center;
   padding: 7px; border: 0; border-radius: 0; background: transparent; cursor: pointer;
 }
-.menuTab img { display: block; width: 25px; height: 25px; object-fit: contain; opacity: .6; }
+.menuTab img { display: block; width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; opacity: .6; }
 .menuTab[aria-selected="true"] { background: rgba(255, 255, 255, .09); }
 .menuTab[aria-selected="true"] img, .menuTab:hover img { opacity: 1; }
 .menuBody { flex: 1 1 auto; min-height: 0; padding: 16px 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-color: #56515a transparent; }
@@ -124,9 +126,15 @@ button { font: inherit; }
 }
 .socialIcons {
   grid-column: 1 / -1; display: flex; justify-content: center; align-items: center;
-  gap: 17px; padding: 0 0 6px; pointer-events: none;
+  gap: 8px; padding: 0 0 6px;
 }
-.socialIcons img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; opacity: .72; }
+.socialIcon {
+  width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; cursor: pointer;
+}
+.socialIcon img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; opacity: .68; transition: opacity 160ms ease, filter 160ms ease; }
+.socialIcon:hover img, .socialIcon:focus-visible img { opacity: 1; filter: brightness(1.12); }
+.socialIcon:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .menuAction {
   min-width: 0; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 0;
   background: #303037; color: #f5f2f4; font-family: "Russo One", sans-serif; font-size: 12px; line-height: 1.25;
@@ -154,7 +162,7 @@ button { font: inherit; }
   .menuActions, .characterGrid { grid-template-columns: minmax(0, 1fr); }
   .menuActions { grid-auto-rows: max-content; }
   .socialIcons { gap: min(8px, 5%); }
-  .socialIcons img { width: min(20px, 22%); height: auto; aspect-ratio: 1; }
+  .socialIcons img { width: min(20px, 100%); height: auto; aspect-ratio: 1; }
   .characterNameText { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-height: 420px) {

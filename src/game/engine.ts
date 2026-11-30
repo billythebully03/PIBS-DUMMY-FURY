@@ -57,11 +57,40 @@ const knockScaleFor=skin=>1-wstat(skin).knockResist*.55;
 const knockThresholdFor=skin=>.25+wstat(skin).knockResist*.55;
 const ragMassFor=skin=>wstat(skin).ragMass;
 /* ============================ AUDIO ============================ */
-const Snd={ac:null,on:true,nb:null,
-init(){ if(this.ac){ if(this.ac.state==='suspended')this.ac.resume(); return;}
-  try{ this.ac=new (window.AudioContext||window.webkitAudioContext)(); const n=this.ac.sampleRate; this.nb=this.ac.createBuffer(1,n,n); const d=this.nb.getChannelData(0); for(let i=0;i<n;i++)d[i]=Math.random()*2-1; }catch(e){this.ac=null} },
-noise(dur,f0,f1,q,gain,type,delay){ if(!this.on||!this.ac)return; const ac=this.ac,t=ac.currentTime+(delay||0); const s=ac.createBufferSource(); s.buffer=this.nb; s.loop=true; const f=ac.createBiquadFilter(); f.type=type||'bandpass'; f.frequency.setValueAtTime(f0,t); f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur); f.Q.value=q; const g=ac.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); s.connect(f);f.connect(g);g.connect(ac.destination); s.start(t); s.stop(t+dur+.05); },
-tone(f0,f1,dur,gain,type,delay){ if(!this.on||!this.ac)return; const ac=this.ac,t=ac.currentTime+(delay||0); const o=ac.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur); const g=ac.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.connect(g);g.connect(ac.destination); o.start(t); o.stop(t+dur+.05); },
+const Snd={ac:null,on:true,nb:null,master:null,revision:0,
+// The master gain silences already-scheduled effects immediately. Context
+// suspension also freezes their playback while the game is paused or muted.
+sync(){
+  const ac=this.ac;if(!ac||ac.state==='closed')return;
+  const enabled=this.on&&!Game.paused,revision=++this.revision;
+  if(this.master?.context===ac)this.master.gain.value=enabled?1:0;
+  try{
+    const pending=ac[enabled?'resume':'suspend']?.();
+    pending?.then?.(()=>{
+      if(this.ac!==ac||revision===this.revision||ac.state==='closed')return;
+      // A previous request may finish after a newer one. Reconcile it with the
+      // current choice without waiting to invoke resume in a user gesture.
+      const wanted=this.on&&!Game.paused;
+      if((wanted&&ac.state==='suspended')||(!wanted&&ac.state==='running'))this.sync();
+    })?.catch?.(()=>{});
+  }catch{}
+},
+init(){
+  if(!this.on||Game.paused)return;
+  if(this.ac&&this.ac.state!=='closed'){
+    if(this.ac.state==='suspended'||this.ac.state==='interrupted')this.sync();
+    return;
+  }
+  try{
+    this.ac=new (window.AudioContext||window.webkitAudioContext)();
+    this.master=this.ac.createGain();this.master.connect(this.ac.destination);
+    const n=this.ac.sampleRate;this.nb=this.ac.createBuffer(1,n,n);
+    const d=this.nb.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+    if(this.ac.state==='suspended'||this.ac.state==='interrupted')this.sync();
+  }catch(e){this.ac=null;this.master=null}
+},
+noise(dur,f0,f1,q,gain,type,delay){ if(!this.on||!this.ac)return; const ac=this.ac,t=ac.currentTime+(delay||0); const s=ac.createBufferSource(); s.buffer=this.nb; s.loop=true; const f=ac.createBiquadFilter(); f.type=type||'bandpass'; f.frequency.setValueAtTime(f0,t); f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur); f.Q.value=q; const g=ac.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); s.connect(f);f.connect(g);g.connect(this.master?.context===ac?this.master:ac.destination); s.start(t); s.stop(t+dur+.05); },
+tone(f0,f1,dur,gain,type,delay){ if(!this.on||!this.ac)return; const ac=this.ac,t=ac.currentTime+(delay||0); const o=ac.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur); const g=ac.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.connect(g);g.connect(this.master?.context===ac?this.master:ac.destination); o.start(t); o.stop(t+dur+.05); },
 hit(p){p=p||1; this.noise(.14,2200,260,.8,.55*p,'lowpass'); this.tone(160,42,.18,.8*p); this.noise(.05,4000,1500,2,.2*p,'highpass');},
 bat(p){p=p||1; this.noise(.16,1800,200,.7,.6*p,'lowpass'); this.tone(120,40,.2,.9*p,'triangle'); this.tone(900,300,.08,.15*p,'square');},
 splat(p){p=p||1; this.noise(.19,1600,180,1.2,.42*p,'bandpass'); this.tone(110,38,.14,.45*p,'triangle');},
@@ -681,38 +710,18 @@ const GUITAR_KF=[
     [.28,Object.assign({},AIRL,GUITAR_FOLLOW)],[.4,Object.assign({},AIRL,{bg:1})]])
 ];
 const ATK_GUITAR=ATK_BAT.map((a,i)=>Object.assign({},a,{guitar:true,kf:GUITAR_KF[i]}));
-// Found objects use the existing animated grip and hit detection; a pan is
-// only a little stronger than fists, rather than a one-hit weapon.
-const ATK_PAN=ATK_BAT.map((a,i)=>Object.assign({},a,{pan:true,dmg:[6,7,8,11,7][i]}));
-// A short chef's knife has its own quick one-handed thrusts and a reverse
-// slash. These are not the slow, two-handed bat/guitar keyframes.
-const KNIFE_READY={H:82,tl:7,hd:2,px:0,a1:38,e1:65,c1:0,a2:35,e2:95,c2:1,f1x:22,f2x:-21,bg:0};
-const KNIFE_BACK={...KNIFE_READY,tl:-12,px:-6,a1:-40,e1:100,a2:42,e2:98,f1x:18};
-const KNIFE_THRUST={...KNIFE_READY,H:78,tl:26,hd:10,px:11,a1:86,e1:2,a2:42,e2:110,f1x:37};
-const KNIFE_HIGH={...KNIFE_READY,H:82,tl:20,px:9,a1:118,e1:4,a2:45,e2:105,f1x:34};
-const KNIFE_LOW={...KNIFE_READY,H:70,tl:30,px:10,a1:65,e1:8,a2:54,e2:94,f1x:36};
-const ATK_KNIFE=[
-  {n:'knife-thrust',dur:.31,hs:.10,he:.18,cancel:.19,reach:100,dmg:9,zone:'torso',pw:.45,stun:.29,kb:65,knife:true,lt:.06,lunge:180,y:[65,170],
-    kf:KF([[0,KNIFE_READY],[.075,KNIFE_BACK],[.13,KNIFE_THRUST],[.19,KNIFE_THRUST],[.31,KNIFE_READY]])},
-  {n:'knife-slash',dur:.34,hs:.11,he:.20,cancel:.22,reach:102,dmg:10,zone:'head',pw:.5,stun:.32,kb:80,knife:true,lt:.07,lunge:165,y:[90,200],
-    kf:KF([[0,KNIFE_READY],[.08,{...KNIFE_BACK,a1:150,e1:55}],[.14,KNIFE_HIGH],[.21,KNIFE_THRUST],[.34,KNIFE_READY]])},
-  {n:'knife-low',dur:.37,hs:.12,he:.22,cancel:.24,reach:98,dmg:11,zone:'torso',pw:.58,stun:.35,kb:85,knife:true,lt:.08,lunge:180,y:[48,155],
-    kf:KF([[0,KNIFE_READY],[.09,KNIFE_BACK],[.15,KNIFE_LOW],[.23,KNIFE_LOW],[.37,KNIFE_READY]])},
-  {n:'knife-finish',dur:.43,hs:.15,he:.25,cancel:9,reach:102,dmg:13,zone:'torso',pw:.7,stun:.4,kb:100,knife:true,lt:.1,lunge:200,y:[60,170],
-    kf:KF([[0,KNIFE_READY],[.11,{...KNIFE_BACK,H:72}],[.18,KNIFE_THRUST],[.26,KNIFE_LOW],[.43,KNIFE_READY]])},
-  {n:'knife-air',air:true,dur:.35,hs:.11,he:.23,cancel:9,reach:100,dmg:8,zone:'torso',pw:.45,stun:.3,kb:100,knife:true,lt:0,lunge:0,y:[20,155],
-    kf:KF([[0,AIRL],[.1,{...AIRL,...KNIFE_BACK}],[.15,{...AIRL,...KNIFE_THRUST}],[.35,AIRL]])}
-];
+// The pistol keeps a compact, relaxed ready pose between shots.
+const PISTOL_READY={H:82,tl:7,hd:2,px:0,a1:38,e1:65,c1:0,a2:35,e2:95,c2:1,f1x:22,f2x:-21,bg:0};
 const ATK_AXE=ATK_BAT.map(a=>Object.assign({},a,{axe:true}));
 // Hector fights with his hands: never select the ordinary standing knee kick.
 const ATK_HECTOR=[ATK[0],ATK[1],ATK[3],ATK[0],ATK[0]];
 const atkSetFor=skin=>skin==='salamanca_axe'?ATK_AXE:skin==='hector'?ATK_HECTOR:skin==='negan'?ATK_BAT:skin==='chester'?ATK_GUITAR:skin==='homelander'?ATK_HL:ATK;
 // Several found items reuse the bat poses. Only the actual Lucille prop or
-// Negan's own bat should inherit its lethal head strike, never a pan, axe,
+// Negan's own bat should inherit its lethal head strike, never an axe,
 // or guitar that happens to use an attack with `bat: true`.
 function isLucilleAttack(f,a){
   const held=f.carriedProp?.kind;
-  return !!a?.bat&&!a.guitar&&!a.pan&&!a.axe&&
+  return !!a?.bat&&!a.guitar&&!a.axe&&
     (held==='bat'||(f.skin==='negan'&&!WEAPON_KINDS.includes(held)));
 }
 /* ---- Dive kick (running leap) and back-hop poses ---- */
@@ -2198,21 +2207,20 @@ class FX{
   puff(x,y,n,s){for(let i=0;i<n;i++)this.smoke(x+rnd(-6,6),y+rnd(-6,6),rnd(-40,40),-rnd(10,40),rnd(3,6)*(s||1),rnd(10,20),rnd(.4,.7),.45);}
   blood(x,y,dir,n,pw,floor=this.floorY,venous=false){
     if(pw>.5 && Math.random()<.55)this.smoke(x+dir*5,y,dir*rnd(12,38),-rnd(3,16),rnd(4,8),rnd(14,24),rnd(.18,.28),.22,2);
-    const count=Math.max(1,Math.ceil(n*(1+pw*.75)/4));
+    const field=this.bloodField,count=Math.max(1,Math.ceil(n*(1+pw*.75)/4));
     for(let i=0;i<count;i++){
-      const mist=Math.random()<.20;
-      const fleck=!mist&&Math.random()<.22;
-      const shape=mist?'mist':fleck?'line':(Math.random()<.48?'drop':'block');
+      const mist=field.random()<.16,fleck=!mist&&field.random()<.28;
+      const shape=mist?'mist':fleck?'line':(field.random()<.6?'drop':'jet');
+      // Each droplet chooses its own side, rather than making one uniform
+      // spray. Back-spray can travel toward the attacker as well as forward.
+      const side=(dir||1)*(field.random()<.33?-1:1);
       this.bl.push({
-        x,y,
-        vx:(dir*rnd(55,255)+rnd(-125,125))*1.18,
-        vy:rnd(-190,72)*1.12,
-        r:mist?2:fleck?2:rnd(2,4),
-        fy:floor+rnd(2,20),floor,venous,
-        life:2.5,
-        fleck,shape
+        x,y,vx:side*field.range(65,255),vy:field.range(-205,85),
+        r:mist||fleck?2:field.range(2,4),tail:field.range(6,18),
+        fy:floor+field.range(2,20),floor,venous,life:2.5,fleck,shape
       });
     }
+    if(this.bl.length>400)this.bl.splice(0,this.bl.length-400);
   }
   headFragments(x,y,dir,owner,floor=this.floorY){
     const colors=['#6e0815','#a31825','#cc413d','#e4a080','#f0c0a2'];
@@ -2345,10 +2353,17 @@ class FX{
       const x=snap(b.x), y=snap(b.y), sz=Math.max(q,snap(b.r));
       const speed=Math.hypot(b.vx,b.vy), ux=b.vx/(speed||1), uy=b.vy/(speed||1);
       ctx.fillStyle='rgba(43,0,5,.92)';
-      if(b.shape==='line'){
-        const tailX=snap(x-ux*9),tailY=snap(y-uy*9);
-        ctx.fillRect(tailX-q,tailY-q,sz+q,sz+q);
-        ctx.fillStyle=b.venous?'rgba(91,5,23,.96)':'rgba(174,13,28,.96)';ctx.fillRect(x,y,sz+q,q);
+      if(b.shape==='line'||b.shape==='jet'){
+        // A short, tapered, broken pixel stream follows the moving droplet;
+        // it remains part of the airborne sprite, not a mark on the skin.
+        const tail=Math.min(b.tail||9,Math.max(3,speed*.065)),steps=Math.ceil(tail/q);
+        for(let i=steps;i>0;i--){
+          const u=i/steps,tx=snap(x-ux*tail*u),ty=snap(y-uy*tail*u);
+          if(b.shape==='jet'||i%2===0)ctx.fillRect(tx,ty,u<.45?q*2:q,q);
+        }
+        ctx.fillStyle=b.venous?'rgba(91,5,23,.96)':'rgba(174,13,28,.96)';
+        ctx.fillRect(x,y,b.shape==='jet'?sz+q:sz,q);
+        if(b.shape==='jet')ctx.fillRect(x,y+q,sz,q);
       }else if(b.shape==='drop'){
         ctx.fillRect(x,y-q,sz+q,sz+q*2);
         ctx.fillStyle=b.venous?'rgba(91,5,23,.96)':'rgba(174,13,28,.96)';ctx.fillRect(x+q,y,Math.max(q,sz-q),sz+q);
@@ -2604,7 +2619,7 @@ class Fighter{
   startAttack(i,boxing=false){
     const item=this.carriedProp?.kind;
     if(item==='pistol'&&!boxing)return false; // firing has its own timing and magazine
-    const heldSet=item==='pan'?ATK_PAN:item==='bat'?ATK_BAT:item==='guitar'?ATK_GUITAR:item==='knife'?ATK_KNIFE:null;
+    const heldSet=item==='bat'?ATK_BAT:item==='guitar'?ATK_GUITAR:null;
     const set=boxing?(this.skin==='homelander'?ATK_HL:ATK):(heldSet||atkSetFor(this.skin));
     let a=set[i];
     if(!a)return false;
@@ -2692,7 +2707,7 @@ class Fighter{
        !Game.fighters.includes(this)||!Game.fighters.includes(v)||areAllies(this,v)||!v.canBeHit()||v.y>5||
        v.state==='lamp_jump'||Math.abs(v.gy-this.gy)>100||Math.abs(v.x-this.x)>SHOVE_REACH)return false;
     this.dir=v.x>=this.x?1:-1;this.state='shove';this.st=0;this.vx=0;
-    this.shoveTarget=v;this.shoveDone=false;this.shoveCD=rnd(3,4.5);this.hlBrake=0;
+    this.shoveTarget=v;this.shoveDone=false;this.shoveCD=rnd(6,9);this.hlBrake=0;
     Snd.whoosh();return true;
   }
   receiveShove(att){
@@ -3426,7 +3441,7 @@ class Fighter{
     else addW(this,p,{k:Math.random()<.5?'abr':'scratch',t:rnd(.2,.9),s:rnd(-.6,.6),r:rnd(3,5.2),v:.75});
     // An ordinary ground impact is a scuff, not another combat-sized spray.
     if(this.hp<70&&Math.random()<.12&&this.fx){
-      const r=this.rig;if(r)this.fx.blood(r.pel.x,r.pel.y,this.dir,2,.15);
+      const r=this.rig;if(r)this.fx.blood(r.pel.x,r.pel.y,this.dir,2,.15,this.gy);
     }
   }
   applyFallDamage(point){
@@ -3470,7 +3485,7 @@ class Fighter{
     this.lampPullTarget=null;this.shoveTarget=null;
     this.breakChoke();this.breakAssist();this.boxing=false;
     this.hp=Math.max(0,this.hp-(first?3.5:1.6));
-    if(this.fx&&first)this.fx.blood(pt.x,pt.y,att.dir,6,.5);
+    if(this.fx&&first)this.fx.blood(pt.x,pt.y,att.dir,6,.5,this.gy);
     if(this.hp<=0){
       // Homelander's laser still burns and knocks out its target, but no
       // longer cuts the body into pieces on a finishing hit.
@@ -4487,7 +4502,7 @@ class Fighter{
      case 'pistol_fire':
      case 'pistol_reload':{
       const recoil=this.state==='pistol_fire'&&this.st>GUN_FIRE_AT?Math.sin(Math.PI*clamp((this.st-GUN_FIRE_AT)/(GUN_FIRE_DUR-GUN_FIRE_AT),0,1)):0;
-      return P({...KNIFE_READY,H:83-recoil*2,tl:4-recoil*12,hd:2-recoil*5,px:-recoil*5,f1x:24,f2x:-23});}
+      return P({...PISTOL_READY,H:83-recoil*2,tl:4-recoil*12,hd:2-recoil*5,px:-recoil*5,f1x:24,f2x:-23});}
      case 'attack':return sampleKF(this.atk.kf,this.st);
     }
     if(s==='idle'&&this.crouchActive){
@@ -4580,10 +4595,10 @@ class Fighter{
     const k=hard?1:(this.state==='attack'||this.state==='hit')?1-Math.exp(-dt*45):1-Math.exp(-dt*24);
     this.cur=(this.cur&&!hard)?mix(this.cur,tp,k):Object.assign({},tp);
     const heldKind=this.carriedProp?.kind;
-    const heldSignature=['bat','guitar','pan'].includes(heldKind)&&!this.boxing&&
+    const heldSignature=['bat','guitar'].includes(heldKind)&&!this.boxing&&
       this.state!=='prop_pickup'&&!stowsCarriedWeapon(this);
     const hasBat=(isWeaponSkin(this.skin)&&this.hp>0&&!this.batLost&&!stowsBat(this))||
-      (this.hp>0&&(heldSignature||(this.state==='attack'&&!this.boxing&&['bat','guitar','pan'].includes(heldKind))));
+      (this.hp>0&&(heldSignature||(this.state==='attack'&&!this.boxing&&['bat','guitar'].includes(heldKind))));
     const guarding=this.state==='guard'||this.state==='guard_recoil';
     let pose=guarding?guardWobblePose(this.cur,this):this.cur;
     if(this.skin==='hector'&&this.chair?.attached)pose=seatedHectorPose(pose,this);
@@ -5260,10 +5275,9 @@ class AutoCombat{
     if(f.skin==='homelander'&&dist>200&&dist<760&&this.laserCD<=0&&this.attackWait<=0&&Math.random()<dt*.8){
       c.laser=true;this.laserCD=rnd(5,9);this.attackWait=rnd(.8,1.2);return;
     }
-    const knife=f.carriedProp?.kind==='knife';
-    if(dist>(knife?94:108))c.mx=toward;
+    if(dist>108)c.mx=toward;
     else if(dist<62)c.mx=-toward*.08;
-    const reach=knife?108:(incoming&&this.intercept)?170:136;
+    const reach=(incoming&&this.intercept)?170:136;
     if(dist<=reach&&this.attackWait<=0){
       c.mx=0;
       if(!incoming&&dist<=SHOVE_REACH&&f.shoveCD<=0&&Math.random()<.14&&f.startShove(o)){
@@ -5558,7 +5572,7 @@ const Game={
     this.ctx=this.cv.getContext('2d');
     this.ctx.imageSmoothingEnabled=false;
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.props=[];this.propDebris=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
-    this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
+    this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.soundEnabled=Snd.on;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
     this.hectorSpecialEnabled=false;
     this.camera={x:this.W/2,y:270,targetY:270,zoom:1,vignette:0};this.audience=null;
     skinCursor=0;
@@ -5820,11 +5834,7 @@ const Game={
   spawnFighter(x,dir,delay,skin,options={}){
     const dead=this.fighters.filter(f=>f.hp<=0);
     if(dead.length>6){
-      const corpse=dead[0],idx=this.fighters.indexOf(corpse);
-      if(idx>=0){
-        endSocial(corpse);if(corpse.heldProp)releaseChair(corpse,false);dropAllCarried(corpse);
-        corpse.clearLamp();corpse.breakChoke();corpse.breakAssist();this.fighters.splice(idx,1);
-      }
+      this.removeFighter(dead[0]);
       if(this.droppedBats.length>6)this.droppedBats.shift();
     }
     const chosenSkin=skin&&SKIN_META[skin]?skin:pickSkin();
@@ -5920,12 +5930,56 @@ const Game={
   screenToWorldX(x){
     const c=this.camera;return c?(x-this.W/2)/c.zoom+c.x:x;
   },
+  removeFighter(f){
+    const index=this.fighters.indexOf(f);if(index<0)return false;
+    if(this.special?.owner===f)this.cancelHectorSpecial();
+    endSocial(f);if(f.heldProp)releaseChair(f,false);dropAllCarried(f);
+    f.clearLamp();f.breakChoke();f.breakAssist();
+    this.fighters.splice(index,1);
+    this.friendLinks=(this.friendLinks||[]).filter(link=>link.friend!==f);
+    this.pendingCalls=this.pendingCalls.filter(call=>call.owner!==f);
+    this.cars=this.cars.filter(car=>car.owner!==f);
+    for(const car of this.cars){
+      car.hits?.delete(f);
+      if(car.brothers)car.brothers=car.brothers.filter(brother=>brother!==f);
+    }
+    // Already-launched projectiles and falls keep their momentum and damage,
+    // but no longer retain or target the removed person as an active fighter.
+    const source={dir:f.dir||1,x:f.x,familyId:f.familyId};
+    for(const bullet of this.bullets||[])if(bullet.owner===f)bullet.owner=source;
+    for(const duck of this.ducks||[])if(duck.owner===f)duck.owner=null;
+    for(const prop of [...this.props,...this.propDebris]){
+      if(prop.thrownBy===f)prop.thrownBy=source;
+      if(prop.holder===f)prop.holder=null;
+      if(prop.occupiedBy===f)prop.occupiedBy=null;
+      if(prop.speaker===f)prop.speaker=null;
+    }
+    for(const other of this.fighters){
+      if(other.socialPartner===f)endSocial(other);
+      if(other.chokeTarget===f||other.chokedBy===f)other.breakChoke();
+      if(other.assistTarget===f||other.assistedBy===f)other.breakAssist();
+      other.friends?.delete(f);other.enemies?.delete(f);other.socialMemory?.delete(f);other.socialTruce?.delete(f);
+      for(const memory of other.socialMemory?.values()||[])if(memory?.witnessVictim===f)memory.witnessVictim=null;
+      for(const key of ['friendNotice','lastThreat','familyOwner','shoveTarget','duckTarget','rollTarget','rollBlindBy',
+        'chairThrowTarget','bridgeTarget','lampPullTarget','lastHitTarget','dodgedBy','overextendFor','flankTarget'])
+        if(other[key]===f)other[key]=null;
+      if(other.fallDamage?.source===f)other.fallDamage.source=source;
+      const brain=other.autopilot;
+      if(brain){
+        for(const key of ['reactAttacker','downTarget','vaultTarget','avoidBody','pendingShove','hangSeen','openingTarget','duckPlanTarget','gunTarget'])
+          if(brain[key]===f)brain[key]=null;
+        if(brain.bridgeAlert?.climber===f)brain.bridgeAlert=null;
+      }
+      if(other.combatTarget===f){other.combatTarget=null;other.combatTimeout=0;other.combatLastContact=null;other.weaponPlan=null;}
+      if(other.socialGoal?.target===f||other.socialGoal?.from===f)endSocial(other);
+      else if(other.socialGoal?.victim===f)other.socialGoal.victim=null;
+    }
+    this.fx.gibs=this.fx.gibs.filter(gib=>gib.owner!==f.id);this.goreKey=null;
+    return true;
+  },
   clearBodies(){
     if(this.special?.owner?.hp<=0)this.cancelHectorSpecial();
-    for(const f of this.fighters)if(f.hp<=0){
-      endSocial(f);if(f.heldProp)releaseChair(f,false);dropAllCarried(f);f.clearLamp();f.breakChoke();f.breakAssist();
-    }
-    this.fighters=this.fighters.filter(f=>f.hp>0);
+    for(const f of [...this.fighters])if(f.hp<=0)this.removeFighter(f);
     this.fx.gibs=[];this.droppedBats=[];this.goreKey=null;
   },
   clearAll(){
@@ -5984,7 +6038,7 @@ const Game={
     v.headDestroyed=true;
     const p=v.rig?.head||{x,y};
     this.fx.headFragments(p.x,p.y,att.dir,v.id,v.gy);
-    this.fx.blood(p.x,p.y,att.dir,65,1.5);
+    this.fx.blood(p.x,p.y,att.dir,65,1.5,v.gy);
     for(const f of this.fighters){
       if(f===v||!f.rig||!f.visible)continue;
       if(f.gorePieces){splashSevered(f,p);continue;}
@@ -6002,7 +6056,7 @@ const Game={
   },
   hitFX(att,vic,a,x,y){
     this.fx.impact(x,y,att.dir,a.pw);
-    this.fx.blood(x,y,att.dir,Math.floor(5+a.pw*8),a.pw*.72);
+    this.fx.blood(x,y,att.dir,Math.floor(5+a.pw*8),a.pw*.72,vic.gy);
     this.shakeAt(1+a.pw*3+(a.bat?1.5:0),x,y);
     this.hs=.035+a.pw*.045;
     if(a.bat)Snd.bat(.7+a.pw*.5);else Snd.hit(.6+a.pw*.6);
@@ -6033,11 +6087,11 @@ const Game={
     if(this.audience)this.audience.cheer();
     if((a.preserveRagdoll||a.keepRag)&&v.state==='ragdoll'&&v.rag){
       v.rag.t=0;v.rag.settle=0;
-      if(!a.noBlood)this.fx.blood(v.x,v.gy-22,att.dir,16,.72);
+      if(!a.noBlood)this.fx.blood(v.x,v.gy-22,att.dir,16,.72,v.gy);
     }else{
       if(delayed)v.startStagger();
       else v.toRagdoll(att.dir*(a.lvx||320)*1.15,(a.lvy||520)+150);
-      if(!a.noBlood)this.fx.blood(v.x,v.gy-v.y-125,att.dir,16,.72);
+      if(!a.noBlood)this.fx.blood(v.x,v.gy-v.y-125,att.dir,16,.72,v.gy);
     }
     this.ts=.32;this.tsT=.95;
     Snd.ko();if(!a.noBlood)Snd.splat(1.2);
@@ -6470,12 +6524,20 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   Game.init({sandbox:true,social:true});
   const cv=Game.cv;
   let gesture=null,selectedSkin=null,selectedBehavior='passive',selectedProp=null,menuOpen=false;
-  const touches=new Set();
+  const touches=new Set(),LINK_HOLD_MS=140,LINK_INTENT_MS=90,DRAG_PX=10;
+  const redrawPaused=()=>{if(Game.paused)Game.render();};
+  const panCamera=delta=>{
+    Game.moveCamera(delta);
+    // Physics and animation remain frozen, but manual camera changes must be
+    // visible immediately even though the normal camera easing is paused.
+    if(Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.updateShake(0);Game.render();}
+  };
   const capture=e=>{if(cv.setPointerCapture)try{cv.setPointerCapture(e.pointerId);}catch{}};
-  const closeLink=()=>{Game.socialLink=null;Game.objectMenu=null;onCommandMenu(null);};
+  const closeLink=()=>{Game.socialLink=null;Game.objectMenu=null;onCommandMenu(null);redrawPaused();};
   const cancelGesture=(keepLink=false)=>{
     if(gesture?.holdTimer)clearTimeout(gesture.holdTimer);
     gesture=null;cv.classList?.remove('panning');if(!keepLink&&!Game.socialLink?.menuOpen)Game.socialLink=null;
+    redrawPaused();
   };
   const worldPoint=e=>{
     const r=cv.getBoundingClientRect();
@@ -6483,10 +6545,14 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     return {x:Game.screenToWorldX((e.clientX-r.left)/r.width*Game.W),
       y:Game.screenToWorldY((e.clientY-r.top)/r.height*VIEW_H)};
   };
-  const fighterAt=(point,except=null)=>{
+  const fighterAt=(point,except=null,includeDead=false)=>{
     if(!point)return null;
     return [...Game.fighters].reverse().find(f=>{
-      if(f===except||f.hp<=0||!f.visible||!f.rig||f.gorePieces)return false;
+      if(f===except||(!includeDead&&f.hp<=0)||!f.visible||!f.rig)return false;
+      if(f.gorePieces){
+        if(!includeDead)return false;
+        return f.gorePieces.some(piece=>piece.nodes.some(n=>Math.hypot(point.x-n.x,point.y-n.y)<24));
+      }
       const R=f.rig,top=Math.min(R.head.y-30,R.sh.y-20),bottom=Math.max(R.aN.y,R.aF.y,R.pel.y)+18;
       return point.y>=top&&point.y<=bottom&&Math.abs(point.x-R.pel.x)<46;
     })||null;
@@ -6539,6 +6605,7 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     return out;
   };
   const contextActions=p=>{
+    if(!p.kind)return [...(p.hp>0?[{key:'flip',label:'Развернуть'}]:[]),{key:'remove',label:'Удалить'}];
     const out=[];
     if(p.kind==='radio'||p.kind==='lamp')out.push({key:p.playing||p.pending||p.on?'off':'on',label:p.playing||p.pending||p.on?'Выключить':'Включить'});
     if(p.kind==='microphone'&&p.speaker)out.push({key:'stopBroadcast',label:'Закончить выступление'});
@@ -6561,70 +6628,114 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
       Math.abs(link.actor.gy-(target.gy??target.floor))<30&&
       (target.kind?actionsFor(target,link.actor).length>0:target.hp>0);
   };
+  const startLink=current=>{
+    const actor=current.actor;
+    if(gesture!==current||current.panIntent||current.suppressSpawn||!actor||
+       !Game.fighters.includes(actor)||actor.hp<=0)return false;
+    const point=worldPoint({clientX:current.lastX,clientY:current.lastY})||current.origin;
+    Game.socialLink={actor,x:point.x,y:point.y,target:null,valid:false,menuOpen:false};
+    updateLink({clientX:current.lastX,clientY:current.lastY});redrawPaused();return true;
+  };
   const onDown=e=>{
-    if(Game.paused||Game.socialLink?.menuOpen||Game.objectMenu)return;
-    const touch=e.pointerType==='touch';
+    if(Game.socialLink?.menuOpen||Game.objectMenu)return;
+    const touch=e.pointerType==='touch',button=e.button??0;
+    if(!touch&&button!==0&&button!==2)return;
     if(touch){
       touches.add(e.pointerId);capture(e);
-      // A second finger can never turn a pan or a multi-touch gesture into a tap.
-      if(touches.size>1){if(gesture){gesture.suppressSpawn=true;if(gesture.holdTimer)clearTimeout(gesture.holdTimer);Game.socialLink=null;}return;}
+      // Multi-touch is never a placement or a relationship gesture.
+      if(touches.size>1){
+        if(gesture){gesture.suppressSpawn=true;if(gesture.holdTimer)clearTimeout(gesture.holdTimer);gesture.holdTimer=null;Game.socialLink=null;redrawPaused();}
+        return;
+      }
     }
     if(gesture)return;
-    const button=e.button??0;if(!touch&&button!==0&&button!==2)return;
     const kind=touch?'touch':button===2?'pan':'place';
-    Snd.init();
-    const point=worldPoint(e),friend=friendAt(point),hitF=kind==='pan'||menuOpen||friend?null:fighterAt(point);
-    const hitP=kind==='pan'||menuOpen||friend?null:propAt(point);
+    if(!Game.paused)Snd.init();
+    const point=worldPoint(e);if(!point)return;
+    const friend=kind==='pan'?null:friendAt(point);
+    const hitF=menuOpen||friend?null:fighterAt(point,null,kind==='pan');
+    const hitP=menuOpen||friend?null:propAt(point);
     const prop=hitP&&(!hitF||hitP.holder||hitP.kind==='bath'||point.y>hitF.rig.pel.y+18)?hitP:null;
     const actor=prop?null:hitF;
-    gesture={id:e.pointerId,kind,startX:e.clientX,startY:e.clientY,lastY:e.clientY,dragged:false,
+    gesture={id:e.pointerId,kind,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY,
+      startTime:performance.now(),origin:point,dragged:false,panStarted:false,panIntent:false,
       suppressSpawn:menuOpen,actor,prop,friend,menuOpened:false,holdTimer:null};
     const current=gesture;
-    if(actor)current.holdTimer=setTimeout(()=>{
-      if(gesture!==current||current.dragged||current.suppressSpawn||Game.paused||!Game.fighters.includes(actor)||actor.hp<=0)return;
-      Game.socialLink={actor,x:point.x,y:point.y,target:null,valid:false,menuOpen:false};
-    },350);
-    else if(prop)current.holdTimer=setTimeout(()=>{
-      if(gesture!==current||current.dragged||current.suppressSpawn||Game.paused||!Game.props.includes(prop)||prop.broken)return;
+    if(kind!=='pan'&&actor&&actor.hp>0)current.holdTimer=setTimeout(()=>{
+      current.holdTimer=null;startLink(current);
+    },LINK_HOLD_MS);
+    // Desktop context menus belong to a single right click. Touch keeps a
+    // longer press for an object because there is no secondary mouse button.
+    else if(touch&&prop)current.holdTimer=setTimeout(()=>{
+      current.holdTimer=null;
+      if(gesture!==current||current.dragged||current.suppressSpawn||!Game.props.includes(prop)||prop.broken)return;
       current.menuOpened=true;Game.objectMenu=prop;
-      onCommandMenu({kind:'context',actions:contextActions(prop),x:current.startX,y:current.startY});
-    },350);
+      onCommandMenu({kind:'context',actions:contextActions(prop),x:current.startX,y:current.startY});redrawPaused();
+    },450);
     if(!touch)capture(e);if(kind==='pan')cv.classList?.add('panning');e.preventDefault?.();
   };
   const onMove=e=>{
-    if(Game.paused||!gesture||e.pointerId!==gesture.id)return;
-    const g=gesture,wasDragged=g.dragged;
-    if(Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>8)g.dragged=true;
-    if(Game.socialLink&&!Game.socialLink.menuOpen){updateLink(e);g.lastY=e.clientY;return;}
+    if(!gesture||e.pointerId!==gesture.id)return;
+    const g=gesture,previousY=g.lastY,dist=Math.hypot(e.clientX-g.startX,e.clientY-g.startY);
+    if(dist>DRAG_PX)g.dragged=true;
+    g.lastX=e.clientX;g.lastY=e.clientY;
+    if(Game.socialLink&&!Game.socialLink.menuOpen){updateLink(e);redrawPaused();return;}
+    if(g.actor&&g.actor.hp>0&&g.kind!=='pan'&&!g.suppressSpawn&&!g.panIntent){
+      const elapsed=performance.now()-g.startTime;
+      // A deliberate short hold followed by a drag can start the line even
+      // when the hand began moving before the full hold timer expired.
+      if(g.dragged&&elapsed>=LINK_INTENT_MS){
+        if(g.holdTimer)clearTimeout(g.holdTimer);g.holdTimer=null;
+        if(startLink(g))return;
+      }
+      // A quick, decisive movement before the short hold is a swipe, not a
+      // relationship. Touch swipes pan; mouse swipes just cancel the link.
+      // Small early jitter remains eligible for an intentional drag.
+      if(g.dragged&&elapsed<LINK_INTENT_MS&&dist>20){
+        g.panIntent=true;if(g.holdTimer)clearTimeout(g.holdTimer);g.holdTimer=null;
+      }else return;
+    }
     if(g.dragged&&g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}
     if(g.kind==='pan'||(g.kind==='touch'&&g.dragged)){
-      const rect=cv.getBoundingClientRect(),fromY=g.kind==='touch'&&!wasDragged?g.startY:g.lastY;
-      if(rect.height)Game.moveCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
+      const rect=cv.getBoundingClientRect(),fromY=g.panStarted?previousY:g.startY;
+      if(rect.height)panCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
+      g.panStarted=true;
     }
-    g.lastY=e.clientY;
   };
   const onUp=e=>{
-    if(Game.paused)return;
     if(e.pointerType==='touch')touches.delete(e.pointerId);
     if(!gesture||e.pointerId!==gesture.id)return;
     const g=gesture,link=Game.socialLink;
-    const moved=g.dragged||Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>8;
+    const moved=g.dragged||Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>DRAG_PX;
     if(link&&!link.menuOpen){
       updateLink(e);
-      if(link.valid&&link.target){
+      if(moved&&link.valid&&link.target){
         link.menuOpen=true;cancelGesture(true);
         onCommandMenu({kind:link.target.kind==='radio'?'radio':link.target.kind?'prop':'fighter',
           radioOn:!!(link.target.playing||link.target.pending),actions:actionsFor(link.target,link.actor),x:e.clientX,y:e.clientY});
-      }else{cancelGesture();Game.socialLink=null;}
+      }else{cancelGesture();Game.socialLink=null;redrawPaused();}
       return;
     }
     if(g.menuOpened){cancelGesture(true);return;}
+    if(g.kind==='pan'){
+      const target=g.prop||g.actor;
+      cancelGesture();
+      if(!moved&&!g.suppressSpawn&&!menuOpen&&target&&
+         (target.kind?Game.props.includes(target)&&!target.broken:Game.fighters.includes(target))){
+        Game.objectMenu=target;
+        onCommandMenu({kind:'context',actions:contextActions(target),x:e.clientX,y:e.clientY});redrawPaused();
+      }
+      return;
+    }
     cancelGesture();
-    if(g.kind==='pan'||g.suppressSpawn||menuOpen)return;
+    if(g.suppressSpawn||menuOpen)return;
     // A moving/repainted label can disappear between down and up. Its original
     // pointer-down still owns the gesture and can never fall through to spawn.
-    if(g.friend){if(!moved)Game.focusFriend(g.friend.friend);return;}
-    if(moved)return;
+    if(g.friend){
+      if(!moved&&Game.focusFriend(g.friend.friend)&&Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.render();}
+      return;
+    }
+    if(moved||Game.paused)return;
     const point=worldPoint(e);if(!point)return;
     const friend=friendAt(point);if(friend){Game.focusFriend(friend.friend);return;}
     const prop=propAt(point);
@@ -6649,18 +6760,20 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   const onCtx=e=>e.preventDefault();
   const onWheel=e=>{
     e.preventDefault();
-    if(Game.paused)return;
     const unit=e.deltaMode===1?28:e.deltaMode===2?VIEW_H:1;
-    Game.moveCamera(e.deltaY*unit);
+    panCamera(e.deltaY*unit);
   };
   const onKeyDown=e=>{
     if(e.key==='Escape'&&(Game.socialLink?.menuOpen||Game.objectMenu)){closeLink();return;}
-    if(Game.paused)return;
-    if(e.key==='Shift'&&!e.ctrlKey&&!e.altKey&&!e.metaKey)Game.shiftCrouch=true;
-    if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target?.tagName)){
-      if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();Game.moveCamera(-180);}
-      if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();Game.moveCamera(180);}
-      if(e.key==='Home'){e.preventDefault();Game.resetCamera();}
+    if(!Game.paused&&e.key==='Shift'&&!e.ctrlKey&&!e.altKey&&!e.metaKey)Game.shiftCrouch=true;
+    const focusedControl=e.target?.classList?.contains('pauseToggle')||e.target?.classList?.contains('soundToggle');
+    if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&(!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target?.tagName)||focusedControl)){
+      if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();panCamera(-180);}
+      if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();panCamera(180);}
+      if(e.key==='Home'){
+        e.preventDefault();Game.resetCamera();
+        if(Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.updateShake(0);Game.render();}
+      }
     }
   };
   const onKeyUp=e=>{if(e.key==='Shift')Game.shiftCrouch=false;};
@@ -6684,23 +6797,24 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     const link=Game.socialLink;
     if(link?.menuOpen&&(!Game.fighters.includes(link.actor)||link.actor.hp<=0||
        (link.target?.kind?!Game.props.includes(link.target):!Game.fighters.includes(link.target)||link.target.hp<=0)))closeLink();
-    if(Game.objectMenu&&!Game.props.includes(Game.objectMenu))closeLink();
+    if(Game.objectMenu&&(Game.objectMenu.kind?!Game.props.includes(Game.objectMenu):!Game.fighters.includes(Game.objectMenu)))closeLink();
     Game.render();
   };
   raf=requestAnimationFrame(frame);
-  const redrawPaused=()=>{if(Game.paused)Game.render();};
   return {
+    setSoundEnabled(enabled){
+      const next=!!enabled,changed=next!==Snd.on;
+      Snd.on=next;Game.soundEnabled=next;
+      // Music keeps its position and gameplay state while muted, including
+      // radios created after the toggle and requests already loading.
+      for(const p of Game.props)if(p.kind==='radio'&&p.audio)p.audio.muted=!next;
+      if(changed)Snd.sync();
+    },
     setPaused(paused){
       const next=!!paused;if(Game.paused===next)return;
       Game.paused=next;touches.clear();cancelGesture();closeLink();Game.shiftCrouch=false;pauseRadios(Game,next);
-      // Suspend already-scheduled Web Audio too, rather than merely silencing
-      // new effects. Resume from the user's play-button gesture.
-      const method=next?'suspend':'resume';
-      if(Snd.ac&&Snd.ac.state!=='closed'){
-        // Queue both operations even if the previous asynchronous state change
-        // has not settled yet (for rapid pause / resume clicks).
-        try{Snd.ac[method]?.()?.catch?.(()=>{});}catch{}
-      }
+      // Pause and mute are independent; unpausing must not unmute the game.
+      Snd.sync();
       if(next)Game.render();
     },
     clearAll(){closeLink();Game.clearAll();redrawPaused();},
@@ -6713,7 +6827,15 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     socialCommand(action){
       const link=Game.socialLink,p=Game.objectMenu;
       let result=false;
-      if(p&&Game.props.includes(p)){
+      if(p&&!p.kind&&Game.fighters.includes(p)){
+        if(action==='remove')result=Game.removeFighter(p);
+        else if(action==='flip'&&p.hp>0){
+          p.dir=-p.dir;p.cur=null;p.buildRig(0);
+          if(p.carriedProp)positionCarried(p);
+          if(p.heldProp)positionHeldChair(p);
+          result=true;
+        }
+      }else if(p&&Game.props.includes(p)){
         if(action==='flip')result=flipProp(Game,p);
         else if(action==='remove')result=removeProp(Game,p);
         else if(action==='break'&&p.kind==='vase')result=breakProp(Game,p,420);
