@@ -36,6 +36,7 @@ export const ENTITY_LIST: { key: PropKind; label: string; color: string; categor
   { key: "plant", label: "Куст", color: "#76A86B", category: "furniture" },
   { key: "radio", label: "Магнитофон", color: "#B8B4AA", category: "other" },
   { key: "microphone", label: "Микрофон", color: "#AEB9B7", category: "other" },
+  { key: "dynamite", label: "Динамит", color: "#D45742", category: "other" },
   { key: "vase", label: "Ваза", color: "#CF9093", category: "other" },
   { key: "lamp", label: "Лампа", color: "#E9C58F", category: "other" },
   { key: "pan", label: "Сковородка", color: "#B6B5B1", category: "other" },

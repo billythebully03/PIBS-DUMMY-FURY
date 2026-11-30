@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const radius = name => name === 'head' ? 12 : name === 'pel' ? 9 : name[0] === 'a' ? 7 : 5;
 
-function sliceTexture(def, from, to) {
+function sliceTexture(def, from, to, style='laser') {
   if (!def.canvas) return null;
   const startPad = from === 0 ? def.padA : 0, endPad = to === 1 ? def.padB : 0;
   const y0 = def.padA + from * def.length - startPad;
@@ -20,9 +20,9 @@ function sliceTexture(def, from, to) {
   // around it. It remains on that specific moving fragment indefinitely.
   g.globalCompositeOperation = 'source-atop';
   const edge = y => {
-    g.fillStyle = '#8c210b'; g.fillRect(0, y, c.width, 5);
-    g.fillStyle = '#ff8219'; g.fillRect(0, y + 1, c.width, 3);
-    g.fillStyle = '#ffd261'; g.fillRect(0, y + 2, c.width, 1);
+    g.fillStyle = style==='blast'?'#510c17':'#8c210b'; g.fillRect(0, y, c.width, 5);
+    g.fillStyle = style==='blast'?'#a6222a':'#ff8219'; g.fillRect(0, y + 1, c.width, 3);
+    g.fillStyle = style==='blast'?'#d6534a':'#ffd261'; g.fillRect(0, y + 2, c.width, 1);
   };
   if (from > 0) edge(0);
   if (to < 1) edge(Math.max(0, c.height - 5));
@@ -102,6 +102,58 @@ export function splitArticulated(rig, rag, definitions, job, floor) {
     p.heads=p.parts.filter(s=>s.name==='neck'&&s.t1===1).map(s=>({head:s.b,neck:s.a}));
     p.feet=p.parts.filter(s=>(s.name==='sN'||s.name==='sF')&&s.t1===1).map(s=>({ankle:s.b,knee:s.a,side:s.name[1]}));
     updateCenter(p);
+  }
+  return pieces;
+}
+
+// Unlike the laser's body-wide planes, a blast may detach one limb at a
+// single bone. Both sides retain the real skin texture and the detached elbow
+// or knee remains an articulated joint rather than a loose rectangular shard.
+export function splitBlastLimb(rig,rag,definitions,job,floor){
+  const chosen=job.limb,cut=clamp(job.cut??.28,.15,.55);
+  if(!definitions.some(d=>d.name===chosen))return [];
+  const nodes=[],nodeByKey=new Map(),links=[],segments=[];
+  const velocity=name=>{
+    if(name==='sh'&&rag?.p?.neck&&rag?.p?.pel){
+      const a=rag.p.neck,b=rag.p.pel;
+      return {x:lerp((a.x-a.px)/STEP,(b.x-b.px)/STEP,.07),y:lerp((a.y-a.py)/STEP,(b.y-b.py)/STEP,.07)};
+    }
+    const p=rag?.p?.[name];return p?{x:(p.x-p.px)/STEP,y:(p.y-p.py)/STEP}:{x:0,y:0};
+  };
+  function node(key,p,v,r,joint=null){
+    if(nodeByKey.has(key))return nodeByKey.get(key);
+    const n={x:p.x,y:p.y,px:p.x-v.x*STEP,py:p.y-v.y*STEP,r,joint,index:nodes.length};
+    nodes.push(n);nodeByKey.set(key,n);return n;
+  }
+  for(const def of definitions){
+    const a=rig[def.a],b=rig[def.b];if(!a||!b)continue;
+    const va=velocity(def.a),vb=velocity(def.b),splits=def.name===chosen?[0,cut,1]:[0,1];
+    const pos=t=>({x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t)});
+    const vel=t=>({x:lerp(va.x,vb.x,t),y:lerp(va.y,vb.y,t)});
+    for(let i=0;i<splits.length-1;i++){
+      const t0=splits[i],t1=splits[i+1],p0=pos(t0),p1=pos(t1);
+      const key=(t,side)=>t===0?def.a:t===1?def.b:`cut:${chosen}:${side}`;
+      const n0=node(key(t0,'limb'),p0,vel(t0),t0===0?radius(def.a):Math.max(4,(def.width||12)*.25),t0===0?def.a:null);
+      const n1=node(key(t1,'body'),p1,vel(t1),t1===1?radius(def.b):Math.max(4,(def.width||12)*.25),t1===1?def.b:null);
+      const link={a:n0,b:n1,length:Math.hypot(p1.x-p0.x,p1.y-p0.y)};links.push(link);
+      segments.push({name:def.name,z:def.z,a:n0,b:n1,t0,t1,...sliceTexture(def,t0,t1,'blast')});
+    }
+  }
+  const parent=nodes.map((_,i)=>i),find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+  for(const l of links){const a=find(l.a.index),b=find(l.b.index);if(a!==b)parent[b]=a;}
+  const groups=new Map();
+  for(const n of nodes){const root=find(n.index);if(!groups.has(root))groups.set(root,{nodes:[],links:[],parts:[],floor,acc:0,age:0,rest:0,settled:false});groups.get(root).nodes.push(n);}
+  for(const l of links)groups.get(find(l.a.index)).links.push(l);
+  for(const part of segments)groups.get(find(part.a.index)).parts.push(part);
+  const pieces=[...groups.values()];
+  for(const piece of pieces){
+    piece.parts.sort((a,b)=>a.z-b.z);
+    piece.heads=piece.parts.filter(s=>s.name==='neck'&&s.t1===1).map(s=>({head:s.b,neck:s.a}));
+    piece.feet=piece.parts.filter(s=>(s.name==='sN'||s.name==='sF')&&s.t1===1).map(s=>({ankle:s.b,knee:s.a,side:s.name[1]}));
+    if(piece.parts.some(s=>s.name===chosen&&s.t0>0))for(const n of piece.nodes){
+      n.px-=(job.dir||1)*(100+(job.power||0)*100)*STEP;n.py+=(120+(job.power||0)*90)*STEP;
+    }
+    updateCenter(piece);
   }
   return pieces;
 }

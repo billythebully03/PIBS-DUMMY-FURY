@@ -6,8 +6,8 @@ import { drawWeaponProp } from './weaponArt';
 
 // Props retain their own rigid-body physics. In the social sandbox people
 // pass through them unless they deliberately sit, pick up, or strike one.
-export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
-export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
+export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'dynamite' | 'vase' | 'lamp' | 'pan' | 'bat' | 'guitar' | 'extinguisher' | 'plant' | 'bath';
+export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'dynamite', 'vase', 'lamp', 'pan', 'bat', 'guitar', 'extinguisher', 'plant', 'bath'] as const;
 export const CARRY_KINDS = ['radio','lamp','pan','bat','guitar','extinguisher'];
 export const WEAPON_KINDS = ['pan','bat','guitar','extinguisher'];
 // Shared by the chair orientation and the speaker/listener AI.
@@ -51,7 +51,7 @@ function makeParts(kind,w,h) {
   return [board(0,0,w*.94,h*.9,0)];
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
-  const sizes={radio:[96,60],microphone:[68,200],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
+  const sizes={radio:[96,60],microphone:[68,200],dynamite:[48,42],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
     guitar:[132,48],extinguisher:[46,92],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
@@ -72,6 +72,12 @@ export function propBounds(p) {
   const c=Math.abs(Math.cos(p.angle||0)),s=Math.abs(Math.sin(p.angle||0));
   const ex=(p.w*c+p.h*s)/2,ey=(p.h*c+p.w*s)/2;
   return {left:p.x-ex,right:p.x+ex,top:p.y-ey,bottom:p.y+ey,ex,ey};
+}
+// The drawn fuse tip in world coordinates, including a fallen or flipped
+// bundle's transform. Used by both the reaching hand and the ignition check.
+export function dynamiteFusePoint(p){
+  const x=(p.facing||1)*p.w/12,y=-p.h*20/42,a=p.angle||0;
+  return {x:p.x+x*Math.cos(a)-y*Math.sin(a),y:p.y+x*Math.sin(a)+y*Math.cos(a)};
 }
 // The nearest microphone takes precedence over a table, on the same floor.
 // Re-evaluating after physics also handles a stand being moved or removed; an
@@ -605,12 +611,16 @@ export function planChairUse(game,brain,f,target,dt){
 }
 function localGrip(p){return {x:-p.w*.39,y:-p.h*.49};}
 export function chairGrip(f){
-  const p=f.heldProp;if(!p)return null;const t=f.st,u=ease((t-.25)/.48),swing=ease((t-.91)/.21);
+  const p=f.heldProp;if(!p)return null;const t=f.st,u=ease((t-.25)/.48);
+  // Continue from the pickup into one accelerating overhand swing. Unlike a
+  // second eased keyframe, the motion still has velocity at release.
+  const phase=clamp((t-.73)/(CHAIR_RELEASE-.73),0,1),swing=phase*phase*phase;
   const start=p.grabGrip,behind={x:f.x-f.dir*29,y:f.gy-f.y-207},forward={x:f.x+f.dir*32,y:f.gy-f.y-189};
   return {x:lerp(lerp(start.x,behind.x,u),forward.x,swing),y:lerp(lerp(start.y,behind.y,u),forward.y,swing)};
 }
 export function positionHeldChair(f){
-  const p=f.heldProp;if(!p)return;const grip=chairGrip(f),u=ease((f.st-.25)/.48),swing=ease((f.st-.91)/.21);
+  const p=f.heldProp;if(!p)return;const grip=chairGrip(f),u=ease((f.st-.25)/.48);
+  const phase=clamp((f.st-.73)/(CHAIR_RELEASE-.73),0,1),swing=phase*phase*phase;
   const raised=f.dir>0?Math.PI:-Math.PI/2,release=f.dir>0?Math.PI*.55:-Math.PI*.15;
   p.angle=lerp(lerp(p.grabAngle,raised,u),release,swing);
   const local=localGrip(p),offset=rotate(local.x,local.y,p.angle);
