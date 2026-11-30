@@ -2,7 +2,7 @@
 import { Audience } from './audience';
 import { BloodField } from './blood';
 import { drawDuck, launchDuck, updateDucks, DUCK_RELEASE, DUCK_THROW_DURATION } from './duck';
-import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, dropAllCarried, equipCarried, carriedWeapons, canCarry, stowsCarriedWeapon, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION } from './props';
+import { spawnProp, drawProp, drawProps, drawPropFront, updateProps, disposeProps, resolveFighterProps, strikeProp, breakProp, ragdollSurface, ragdollFloor, ragdollPropImpact, navigateProps, planChairUse, propBounds, grabChair, chairGrip, positionHeldChair, releaseChair, flipProp, removeProp, grabCarried, positionCarried, dropCarried, dropAllCarried, equipCarried, carriedWeapons, canCarry, stowsCarriedWeapon, PROP_KINDS, CARRY_KINDS, WEAPON_KINDS, CHAIR_RELEASE, CHAIR_THROW_DURATION, RADIO_PICKUP_GRAB_AT, RADIO_PICKUP_LIFT_DURATION } from './props';
 import { initSocial, befriend, socialOpponent, updateSocialAI, updateCombatSocial, avoidSocialCrowd, noticeSocialHit, socialCombatPair, endSocial, commandSocial, canConverse, underThreat, updateSocialEffects, drawSocialEffects, drawBehaviorIcons, isBehavior, DANCE_RATE, DANCE_DURATION, danceStepOffset } from './social';
 import { resetSandboxEffects, updateSandboxEffects, drawSandboxEffects } from './sandboxEffects';
 import { resetFirearms, spawnPistolShot, updateFirearms, drawFirearms, bulletZone, pistolMuzzle } from './firearms';
@@ -203,7 +203,7 @@ function armFK(J,s,a,e){
 function armIK(J,s,t,preferUp=false,bend=0){
   const sh=J.sh; let dx=t.x-sh.x,dy=t.y-sh.y,L=Math.hypot(dx,dy)||1e-3;
   const maxL=(UA+FA)*.998,minL=Math.abs(UA-FA)+3;
-  if(L>maxL){dx*=maxL/L;dy*=maxL/L;L=maxL;} if(L<minL){dx*=minL/L;dy*=minL/L;L=minL;}
+  if(L>maxL){dx*=maxL/L;dy*=maxL/L;L=maxL;} if(L<minL){if(Math.abs(dx)+Math.abs(dy)<.001){dx=1;dy=0;L=1;}dx*=minL/L;dy*=minL/L;L=minL;}
   const cosA=(UA*UA+L*L-FA*FA)/(2*UA*L),A=Math.acos(clamp(cosA,-1,1)),base=Math.atan2(dy,dx);
   let best=null,bs=-1e9;
   // A fixed bend side is important for the chair: choosing the "best" elbow
@@ -279,6 +279,18 @@ function aimArmWorld(R,s,x,y,preferUp=false,bend=0){
   R['e'+s]={x:R.sh.x+J['e'+s].x*d,y:R.sh.y+J['e'+s].y};
   R['w'+s]={x:R.sh.x+J['w'+s].x*d,y:R.sh.y+J['w'+s].y};
 }
+// Raise a hand around the shoulder rather than through it. A straight line
+// between a resting hand and the back of the head passes the IK singularity
+// and spins the elbow even when both bone lengths are technically correct.
+function raisedHandTarget(R,from,to,u,clockwise=false){
+  const dx0=(from.x-R.sh.x)*R.dir,dy0=from.y-R.sh.y;
+  const dx1=(to.x-R.sh.x)*R.dir,dy1=to.y-R.sh.y;
+  const a0=Math.atan2(dy0,dx0),a1=Math.atan2(dy1,dx1);
+  let sweep=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0));
+  if(clockwise&&sweep>0)sweep-=TAU;
+  const a=a0+sweep*u,r=lerp(Math.hypot(dx0,dy0),Math.hypot(dx1,dy1),u);
+  return {x:R.sh.x+R.dir*Math.cos(a)*r,y:R.sh.y+Math.sin(a)*r};
+}
 function gunAimPoint(target,zone){
   const R=target?.rig;if(!R)return null;
   if(zone==='head')return {x:R.head.x,y:R.head.y-6};
@@ -298,10 +310,10 @@ function posePistolArms(R,f){
   const reload=f.state==='pistol_reload'?
     ease(clamp(f.st/.22,0,1))*(1-ease(clamp((f.st-.95)/.35,0,1))):0;
   const recoil=f.state==='pistol_fire'&&!f.gunShotPending&&f.st>=GUN_FIRE_AT?
-    Math.sin(Math.PI*clamp((f.st-GUN_FIRE_AT)/(GUN_FIRE_DUR-GUN_FIRE_AT),0,1))*.10:0;
+    Math.sin(Math.PI*clamp((f.st-GUN_FIRE_AT)/(GUN_FIRE_DUR-GUN_FIRE_AT),0,1))*.23:0;
   const angle=clamp((f.gunAim||0)-recoil,-.56,.48),v={x:f.dir*Math.cos(angle),y:Math.sin(angle)};
   R.gunDir=v;
-  const reach=58-reload*17,aim={x:R.sh.x+v.x*reach,y:R.sh.y+v.y*reach};
+  const reach=58-reload*17-(recoil/.23)*6,aim={x:R.sh.x+v.x*reach,y:R.sh.y+v.y*reach};
   let near;
   if(draw<.32){const u=ease(draw/.32);near={x:lerp(oldN.x,hip.x,u),y:lerp(oldN.y,hip.y,u)};}
   else {const u=ease((draw-.32)/.68);near={x:lerp(hip.x,aim.x,u),y:lerp(hip.y,aim.y,u)};}
@@ -1517,6 +1529,107 @@ function surfacePoint(R,b){
   const nx=R.dir*dy/len,ny=-R.dir*dx/len;
   return {x:A.x+dx*b.t+nx*b.s,y:A.y+dy*b.t+ny*b.s};
 }
+// Bullet openings live in articulated skin coordinates, so they follow both
+// animation and ragdolls. The entry and exit are independent small cavities.
+function bulletSurface(f,zone,side,point,kind){
+  const R=f.rig;if(!R)return null;
+  const field=f.fx?.bloodField,random=()=>field?field.random():Math.random();
+  const fallback=zone==='head'?R.head:zone==='leg'?R['k'+(side||'N')]:pointBetween(R.sh,R.pel,.42);
+  const x=Number.isFinite(point?.x)?point.x:fallback.x,y=Number.isFinite(point?.y)?point.y:fallback.y;
+  let mark;
+  if(zone==='head'){
+    const angle=Math.atan2(R.head.y-R.neck.y,R.head.x-R.neck.x)+Math.PI/2;
+    const ca=Math.cos(angle),sa=Math.sin(angle),dx=x-R.head.x,dy=y-R.head.y;
+    mark={seg:'head',layer:'head',lx:clamp(dx*ca+dy*sa,-11,11),ly:clamp(-dx*sa+dy*ca,-18,11)};
+  }else{
+    let seg=point?.part;
+    if(zone==='leg'&&(!seg||!/[ts][NF]/.test(seg))){
+      const suffix=side||'N',thigh=distSeg(x,y,R.pel.x,R.pel.y,R['k'+suffix].x,R['k'+suffix].y);
+      const shin=distSeg(x,y,R['k'+suffix].x,R['k'+suffix].y,R['a'+suffix].x,R['a'+suffix].y);
+      seg=(thigh<=shin?'t':'s')+suffix;
+    }
+    if(zone!=='leg'&&(!seg||!BURN_MAP[seg]))seg='torso';
+    const info=BURN_MAP[seg]||BURN_MAP.torso,A=R[info[1]],B=R[info[2]];
+    const dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy)||1;
+    const t=clamp(((x-A.x)*dx+(y-A.y)*dy)/(len*len),.12,.88);
+    const nx=R.dir*dy/len,ny=-R.dir*dx/len;
+    const offset=(x-(A.x+dx*t))*nx+(y-(A.y+dy*t))*ny;
+    mark={seg:info[0],layer:info[4],t,s:clamp(offset,-info[3]*.68,info[3]*.68)};
+  }
+  const bleeding=random()<.92;
+  return Object.assign(mark,{kind,variant:Math.floor(random()*3),venous:random()<(zone==='head'?.28:.45),
+    bleeding,bleedUntil:Game.time+8+random()*3,nextDrip:Game.time+.05+random()*.12,deathEnd:null});
+}
+function addBulletWounds(f,zone,side,point,dir){
+  const entry=bulletSurface(f,zone,side,point,'entry');
+  // A direct caller may not supply a swept exit. Mirror the entry across the
+  // impacted region instead of stacking the two marks at the same pixel.
+  const guess=point?{x:point.x+dir*20,y:point.y,part:point.part}:null;
+  const out=point?.exit||guess;
+  const exit=bulletSurface(f,out?.zone||zone,out?.side||side,out,'exit');
+  f.bulletWounds ||= [];
+  if(entry)f.bulletWounds.push(entry);if(exit)f.bulletWounds.push(exit);
+  if(f.bulletWounds.length>30)f.bulletWounds.splice(0,f.bulletWounds.length-30);
+  return {entry,exit};
+}
+function markBulletDeath(f){
+  if(f.bulletDeathAt!==null&&f.bulletDeathAt!==undefined)return;
+  f.bulletDeathAt=Game.time;
+  for(const wound of f.bulletWounds||[])
+    wound.deathEnd=wound.bleeding&&wound.bleedUntil>Game.time?Game.time+5:Game.time;
+}
+function updateBulletBleeding(f){
+  if(!f.fx||!f.rig||!f.bulletWounds?.length)return;
+  if(f.hp<=0)markBulletDeath(f);
+  const now=Game.time,field=f.fx.bloodField;
+  for(const wound of f.bulletWounds){
+    if(!wound.bleeding)continue;
+    const end=f.hp<=0?(wound.deathEnd??now):wound.bleedUntil;
+    // Absolute world time keeps the promised duration independent of FPS and
+    // the dramatic slow-motion effect immediately after a knockout.
+    if(now>=end)continue;
+    let emitted=0;
+    while(wound.nextDrip<=now&&wound.nextDrip<end&&emitted++<4){
+      const pt=f.gorePieces?goreSurfacePoint(f,wound):surfacePoint(f.rig,wound);
+      if(pt)f.fx.drip(pt.x,pt.y,f.gy,wound.venous,f.vx||0);
+      wound.nextDrip+=.14+field.random()*.16;
+    }
+  }
+}
+const BULLET_SHAPES={
+  entry:[[[0,-1],[-1,0],[0,0],[1,0],[0,1]],
+    [[-1,-1],[0,-1],[-1,0],[0,0],[1,0],[0,1]],
+    [[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1]]],
+  exit:[[[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]],
+    [[-1,-1],[0,-1],[-1,0],[0,0],[1,0],[2,0],[0,1],[1,1]],
+    [[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[0,2]]]
+};
+// Paint a dark recessed interior first, then exclude its irregular pixel cells
+// from the actual skin artwork. This is a geometric cut in the sprite, not a
+// red decal on top; it also works in the reflected animated artwork.
+function drawBulletSkin(g,R,f,layer,paint){
+  const wounds=(f.bulletWounds||[]).filter(w=>w.layer===layer);
+  if(!wounds.length){paint();return;}
+  const q=layer==='head'?1.5:2,cells=new Map();
+  for(const wound of wounds){
+    const p=surfacePoint(R,wound);if(!p)continue;
+    const bx=Math.round(p.x/q),by=Math.round(p.y/q);
+    for(const [dx,dy] of BULLET_SHAPES[wound.kind][wound.variant]){
+      const key=(bx+dx)+','+(by+dy);
+      cells.set(key,{x:(bx+dx)*q,y:(by+dy)*q,center:dx===0&&dy===0,
+        lip:dy>0&&dx>=0,venous:wound.venous});
+    }
+  }
+  if(!cells.size){paint();return;}
+  g.save();
+  for(const cell of cells.values()){
+    g.fillStyle=cell.center?'#210309':cell.lip?(cell.venous?'#691122':'#ad2029'):(cell.venous?'#3c0712':'#650914');
+    g.fillRect(cell.x,cell.y,q,q);
+  }
+  g.beginPath();g.rect(-10000,-10000,20000,20000);
+  for(const cell of cells.values())g.rect(cell.x,cell.y,q,q);
+  g.clip('evenodd');paint();g.restore();
+}
 function paintBurnSpot(g,wx,wy,b){
   const k=b.life/b.max, a=Math.min(1,k*1.6);
   const x=Math.round(wx/3)*3, y=Math.round(wy/3)*3;
@@ -1561,6 +1674,7 @@ function drawFighterBody(ctx, f) {
   const R = f.rig;
   if (!R || !f.visible) return;
   const S = SK_[f.skin] || SK_.jane;
+  drawBulletSkin(ctx,R,f,'body',()=>{
   drawPixelArm(ctx, R, f, 'F', true, S);
   drawPixelLeg(ctx, R, f, true, S);
   drawSkinCape(ctx, R, f);
@@ -1579,20 +1693,25 @@ function drawFighterBody(ctx, f) {
   drawSaulTie(ctx, R, f);
   drawPixelLeg(ctx, R, f, false, S);
   drawLayerBurns(ctx, R, f, 'body');
+  });
 }
 function drawFighterHead(ctx, f) {
   const R = f.rig;
   if (!R || !f.visible || f.headDestroyed) return;
-  drawSkinHead(ctx, R, f);
-  drawLayerBurns(ctx, R, f, 'head');
+  drawBulletSkin(ctx,R,f,'head',()=>{
+    drawSkinHead(ctx, R, f);
+    drawLayerBurns(ctx, R, f, 'head');
+  });
 }
 function drawFighterFrontArm(ctx, f) {
   const R = f.rig;
   if (!R || !f.visible) return;
   const S = SK_[f.skin] || SK_.jane;
-  drawPixelArm(ctx, R, f, 'N', false, S);
-  drawSkinOutfitDetails(ctx, R, f, 'arms');
-  drawLayerBurns(ctx, R, f, 'front');
+  drawBulletSkin(ctx,R,f,'front',()=>{
+    drawPixelArm(ctx, R, f, 'N', false, S);
+    drawSkinOutfitDetails(ctx, R, f, 'arms');
+    drawLayerBurns(ctx, R, f, 'front');
+  });
 }
 function drawPistolSupportHand(ctx,f){
   const R=f.rig;if(f.carriedProp?.kind!=='pistol'||!R?.gunDir||(f.gunDraw||0)<.75)return;
@@ -1602,6 +1721,10 @@ function drawPistolSupportHand(ctx,f){
   ctx.save();ctx.beginPath();ctx.rect(R.wF.x-11,R.wF.y-11,22,22);ctx.clip();
   drawPixelArm(ctx,R,f,'F',true,SK_[f.skin]||SK_.jane);ctx.restore();
 }
+function radioBehindBody(f){
+  return f.carriedProp?.kind==='radio'&&(f.state!=='prop_pickup'||
+    f.st>=RADIO_PICKUP_GRAB_AT+RADIO_PICKUP_LIFT_DURATION*.55);
+}
 // The reflection uses the real animated artwork, not a separate stick figure.
 // Its colours are flattened after drawing and before applying it to the floor.
 function drawReflectedFighter(g,f){
@@ -1610,10 +1733,11 @@ function drawReflectedFighter(g,f){
   else{
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))drawStowedBat(g,f);
     for(const p of new Set([f.carriedProp,...carriedWeapons(f)]))if(p&&stowsCarriedWeapon(f,p))drawProp(g,p);
+    if(radioBehindBody(f))drawProp(g,f.carriedProp);
     drawFighterBody(g,f);
     const armBehindHead=f.seatRelaxed&&(f.listenBlend||0)<.5&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
     if(armBehindHead)drawFighterFrontArm(g,f);
-    if(f.carriedProp?.kind==='radio')drawProp(g,f.carriedProp);
+    if(f.carriedProp?.kind==='radio'&&!radioBehindBody(f))drawProp(g,f.carriedProp);
     drawFighterHead(g,f);
     if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&f.rig.bd&&!WEAPON_KINDS.includes(f.carriedProp?.kind))drawBat(g,f);
     if(f.carriedProp&&f.carriedProp.kind!=='radio'&&!stowsCarriedWeapon(f))drawProp(g,f.carriedProp);
@@ -1879,14 +2003,16 @@ function paintGoreSegmentMarks(g,part,f,len,marks){
 }
 function gorePartCanvas(part,f,marks){
   const applies=mark=>mark.seg===part.name&&mark.t>=part.t0&&mark.t<=part.t1;
-  const localMarks=marks.filter(applies),kind=part.name[0],side=part.name[1];
+  const localMarks=marks.filter(applies),localWounds=(f.bulletWounds||[]).filter(applies);
+  const kind=part.name[0],side=part.name[1];
   const joint=(kind==='u'||kind==='f'?'e':kind==='t'||kind==='s'?'k':null);
   const jointLevel=joint?Math.ceil(f.jointBlood[joint+side]||0):0;
   const footLevel=kind==='s'?Math.ceil(f.footBlood[side]||0):0;
-  if(!localMarks.length&&!jointLevel&&!footLevel)return part.canvas;
-  // Composite stains on a tiny cached texture, not the full-screen layer.
-  // Quantized fade steps avoid continuously re-uploading textures to the GPU.
+  if(!localMarks.length&&!localWounds.length&&!jointLevel&&!footLevel)return part.canvas;
+  // Rebuild the small fragment texture only when its marks change. Keeping the
+  // original intact also lets Clear Blood remove holes from detached limbs.
   let key=`${jointLevel}:${footLevel}:`;
+  for(const w of localWounds)key+=`bullet,${w.kind},${w.t},${w.s},${w.variant},${w.venous};`;
   for(const m of localMarks){
     const age=m.kind==='blood'?Math.floor(Math.min(m.age,4)):Math.floor(m.life*2);
     key+=`${m.kind||'burn'},${m.t},${m.s},${m.sz},${age};`;
@@ -1895,9 +2021,16 @@ function gorePartCanvas(part,f,marks){
   let c=part.markCanvas;
   if(!c){c=mk();c.width=part.canvas.width;c.height=part.canvas.height;part.markCanvas=c;}
   const q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.globalCompositeOperation='source-over';
-  q.clearRect(0,0,c.width,c.height);q.imageSmoothingEnabled=false;q.drawImage(part.canvas,0,0);
+  q.clearRect(0,0,c.width,c.height);q.imageSmoothingEnabled=false;
+  const len=Math.max(.01,c.height-part.padA-part.padB),info=BURN_MAP[part.name];
+  if(info&&localWounds.length){
+    const a={x:c.width/2,y:part.padA},b={x:c.width/2,y:part.padA+len};
+    const rig={dir:f.dir,[info[1]]:a,[info[2]]:b};
+    const wounds=localWounds.map(w=>({...w,t:(w.t-part.t0)/(part.t1-part.t0)}));
+    drawBulletSkin(q,rig,{bulletWounds:wounds},info[4],()=>q.drawImage(part.canvas,0,0));
+  }else q.drawImage(part.canvas,0,0);
   q.save();q.translate(c.width/2,part.padA);
-  paintGoreSegmentMarks(q,part,f,Math.max(.01,c.height-part.padA-part.padB),localMarks);
+  paintGoreSegmentMarks(q,part,f,len,localMarks);
   q.restore();part.markKey=key;
   return c;
 }
@@ -1908,6 +2041,7 @@ function goreVisualKey(f){
   let key=`${f.id}:${portrait?.complete?portrait.naturalWidth:0}:${portrait?.src||''}:`;
   for(const k of ['eN','eF','kN','kF'])key+=`${Math.ceil(f.jointBlood[k]||0)},`;
   key+=`${Math.ceil(f.footBlood.N||0)},${Math.ceil(f.footBlood.F||0)};`;
+  for(const wound of f.bulletWounds||[])key+=`bullet,${wound.seg},${wound.kind},${wound.t},${wound.s},${wound.lx},${wound.ly},${wound.variant};`;
   for(const wound of f.wounds.head)key+=`${wound.k},${wound.x},${wound.y},${wound.r},${wound.a},${wound.v},${wound.old};`;
   for(const mark of [...f.burns,...f.bloodStains]){
     const age=mark.kind==='blood'?Math.floor(Math.min(mark.age,4)):Math.floor(mark.life*2);
@@ -1925,7 +2059,7 @@ function goreHeadCanvas(head,f){
   const q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.globalCompositeOperation='source-over';
   q.clearRect(0,0,c.width,c.height);q.imageSmoothingEnabled=false;
   const rig={head:{x:36,y:36},neck:{x:36,y:56}};
-  drawSkinHead(q,rig,f);drawLayerBurns(q,rig,f,'head');
+  drawBulletSkin(q,rig,f,'head',()=>{drawSkinHead(q,rig,f);drawLayerBurns(q,rig,f,'head');});
   head.textureKey=key;return c;
 }
 function drawGorePieces(g,pieces,f){
@@ -1999,7 +2133,6 @@ function addLaserRip(f,mark){
   return true;
 }
 function injure(f,zone,pw,laserMark=null){
-  f.bulletNoBleed=false; // a separate non-bullet injury can still leave marks
   const rr=Math.random;
   // Laser cuts are created separately on the actual impact segment.
   if(f.skin!=='tubtrooper'&&zone!=='head'&&!laserMark){
@@ -2063,7 +2196,7 @@ class FX{
   step(x,y,dir){ if(Math.random()<.5)this.smoke(x,y-1,-dir*rnd(10,40),-rnd(3,12),rnd(4,7),rnd(3,6),rnd(.25,.45),.35); }
   dash(x,y,dir){this.smoke(x-dir*rnd(0,16),y-3,-dir*rnd(60,190),-rnd(2,20),rnd(6,11),rnd(20,34),rnd(.35,.6),.5);}
   puff(x,y,n,s){for(let i=0;i<n;i++)this.smoke(x+rnd(-6,6),y+rnd(-6,6),rnd(-40,40),-rnd(10,40),rnd(3,6)*(s||1),rnd(10,20),rnd(.4,.7),.45);}
-  blood(x,y,dir,n,pw){
+  blood(x,y,dir,n,pw,floor=this.floorY,venous=false){
     if(pw>.5 && Math.random()<.55)this.smoke(x+dir*5,y,dir*rnd(12,38),-rnd(3,16),rnd(4,8),rnd(14,24),rnd(.18,.28),.22,2);
     const count=Math.max(1,Math.ceil(n*(1+pw*.75)/4));
     for(let i=0;i<count;i++){
@@ -2075,7 +2208,7 @@ class FX{
         vx:(dir*rnd(55,255)+rnd(-125,125))*1.18,
         vy:rnd(-190,72)*1.12,
         r:mist?2:fleck?2:rnd(2,4),
-        fy:this.floorY+rnd(2,27),
+        fy:floor+rnd(2,20),floor,venous,
         life:2.5,
         fleck,shape
       });
@@ -2088,15 +2221,21 @@ class FX{
       color:colors[i%colors.length],life:rnd(8,14),owner,floor,settled:false});
     if(this.gibs.length>160)this.gibs.splice(0,this.gibs.length-160);
   }
-  stampDrip(x,y){this.bloodField.add(x,y,'drip');}
-  splash(x,y,dir,power){
+  drip(x,y,floor=this.floorY,venous=false,drift=0){
+    const field=this.bloodField;
+    if(this.bl.length>=400)this.bl.shift();
+    this.bl.push({x,y,vx:clamp(drift*.18,-35,35)+field.range(-9,9),vy:field.range(12,42),
+      r:2.2,fy:floor+field.range(2,15),floor,venous,life:2.5,shape:'drop',fleck:false,drip:true});
+  }
+  stampDrip(x,y,venous=false,floor=this.floorY){this.bloodField.add(x,y,'drip',1,venous,floor);}
+  splash(x,y,dir,power,floor=this.floorY,venous=false){
     // A strong step produces just a few tiny droplets, not another hit spray.
     // Cosmetic randomness stays independent of the combat random stream.
     const field=this.bloodField,n=3+(power>.85?2:1);
     for(let i=0;i<n;i++)this.bl.push({
       x:x+field.range(-4,4),y:y-2,
       vx:(i%2?1:-1)*field.range(25,75)+dir*field.range(0,18),
-      vy:-field.range(55,150),r:1.5,fy:this.floorY+field.range(2,20),
+      vy:-field.range(55,150),r:1.5,fy:floor+field.range(2,20),floor,venous,
       life:1.2,shape:'drop',fleck:false,drip:true,splash:true
     });
   }
@@ -2136,7 +2275,7 @@ class FX{
     }
     ctx.globalAlpha=1;
   }
-  stamp(x,y,r,vx){this.bloodField.add(x,y,'hit',r);}
+  stamp(x,y,r,vx,venous=false,floor=this.floorY){this.bloodField.add(x,y,'hit',r,venous,floor);}
   pool(x,y,r){this.bloodField.add(x,y,'seep',r);}
   crack(x,y,dir){
     const d=this.decal;if(!d)return;
@@ -2157,8 +2296,9 @@ class FX{
     for(const b of this.bl){
       b.vy+=1600*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
       if(b.y>=b.fy){
-        if(b.splash)this.bloodField.add(b.x,b.fy,'splash');
-        else if(b.drip)this.stampDrip(b.x,b.fy);else this.stamp(b.x,b.fy,b.r,b.vx);
+        if(b.splash)this.bloodField.add(b.x,b.fy,'splash',1,b.venous,b.floor??this.floorY);
+        else if(b.drip)this.stampDrip(b.x,b.fy,b.venous,b.floor??this.floorY);
+        else this.stamp(b.x,b.fy,b.r,b.vx,b.venous,b.floor??this.floorY);
         b.dead=true;
       }
     }
@@ -2208,13 +2348,13 @@ class FX{
       if(b.shape==='line'){
         const tailX=snap(x-ux*9),tailY=snap(y-uy*9);
         ctx.fillRect(tailX-q,tailY-q,sz+q,sz+q);
-        ctx.fillStyle='rgba(174,13,28,.96)';ctx.fillRect(x,y,sz+q,q);
+        ctx.fillStyle=b.venous?'rgba(91,5,23,.96)':'rgba(174,13,28,.96)';ctx.fillRect(x,y,sz+q,q);
       }else if(b.shape==='drop'){
         ctx.fillRect(x,y-q,sz+q,sz+q*2);
-        ctx.fillStyle='rgba(174,13,28,.96)';ctx.fillRect(x+q,y,Math.max(q,sz-q),sz+q);
+        ctx.fillStyle=b.venous?'rgba(91,5,23,.96)':'rgba(174,13,28,.96)';ctx.fillRect(x+q,y,Math.max(q,sz-q),sz+q);
       }else{
         ctx.fillRect(x-q,y-q/2,sz+q,sz+q/2);
-        ctx.fillStyle=b.shape==='mist'?'rgba(120,12,24,.82)':'rgba(132,5,19,.96)';
+        ctx.fillStyle=b.venous?'rgba(75,3,20,.96)':b.shape==='mist'?'rgba(120,12,24,.82)':'rgba(132,5,19,.96)';
         ctx.fillRect(x,y,sz,sz);
       }
       if(speed>90){
@@ -2442,7 +2582,8 @@ class Fighter{
       duckCD:1.2,duckTarget:null,duckReleased:false,
       propSupport:null,propDecisionT:0,heldProp:null,chairThrowTarget:null,
       weaponSlots:{back:null,holster:null},gunDraw:0,gunAim:0,gunAimZone:null,gunCD:0,gunShotPending:false,
-      bulletNoBleed:false,legInjuryTime:0,legInjurySide:'N',
+      bulletWounds:[],bulletDeathAt:null,bulletReaction:null,bulletReactionDuration:0,bulletLastWound:null,
+      bulletSource:null,bulletTurned:false,legInjuryTime:0,legInjurySide:'N',
       lampGrabGap:52,lampGrabSide:0,lampBreakAt:Infinity,lampDiveAt:Infinity,lampHangStamp:0,lampPullTarget:null,lampPullDone:false,
       bloodStains:[],footBlood:{N:0,F:0},jointBlood:{kN:0,kF:0,eN:0,eF:0},bloodFootfall:null,footSplashCooldown:0,
       headDestroyed:false,laserSlice:null,gorePieces:null,
@@ -3001,7 +3142,7 @@ class Fighter{
   resolveBloodFootfall(dt=0){
     const contact=this.bloodFootfall;
     if(!contact)return;
-    if(this.gy!==Game.gy||!this.fx||!this.rig||this.hp<=0||this.y>2||(!contact.landed&&this.hoverY>5)||this.state==='ragdoll'){
+    if(!this.fx||!this.rig||this.hp<=0||this.y>2||(!contact.landed&&this.hoverY>5)||this.state==='ragdoll'){
       this.bloodFootfall=null;return;
     }
     const hits=[],waiting=[];
@@ -3024,13 +3165,15 @@ class Fighter{
     if(waiting.length&&contact.remaining>0)contact.feet=waiting;
     else this.bloodFootfall=null;
     if(hits.length&&this.footSplashCooldown<=0){
-      this.fx.splash(hits.reduce((a,b)=>a+b,0)/hits.length,this.gy+3,this.dir,contact.power);
+      const group=this.fx.bloodField.contactAtFoot(hits[0],this.gy)?.group;
+      this.fx.splash(hits.reduce((a,b)=>a+b,0)/hits.length,this.gy+3,this.dir,contact.power,this.gy,
+        !!group&&(group.venousMass||0)>group.mass*.5);
       this.footSplashCooldown=.22;
     }
   }
   resolveBloodJointContacts(dt){
     const field=this.fx?.bloodField,R=this.rig;
-    if(this.gy!==Game.gy||!field||!field.groups.size||!R||!this.visible||(this.state==='spawn'&&this.sp<2))return;
+    if(!field||!field.groups.size||!R||!this.visible||(this.state==='spawn'&&this.sp<2))return;
     for(const joint of ['kN','kF','eN','eF']){
       if(this.jointBlood[joint]>=3)continue;
       // Once severed, only a real detached joint can touch the pool; the old
@@ -3107,42 +3250,54 @@ class Fighter{
     this.breakChoke();this.breakAssist();this.boxing=false;
     this.lampPullTarget=null;this.shoveTarget=null;this.duckTarget=null;this.rollTarget=null;
     this.bodyJump=false;this.dive=false;this.lz=null;
-    const chance=()=>this.ambientRandom?.()??Math.random();
+    const chance=()=>this.ambientRandom?.()??Math.random(),dir=point?.dir||att.dir||1;
+    const wounds=addBulletWounds(this,zone,side,point,dir);this.bulletLastWound=wounds.entry;
+    if(this.fx){
+      const a=surfacePoint(this.rig,wounds.entry),b=surfacePoint(this.rig,wounds.exit);
+      if(a)this.fx.blood(a.x,a.y,dir,5,.35,this.gy,wounds.entry.venous);
+      if(b)this.fx.blood(b.x,b.y,dir,7,.48,this.gy,wounds.exit.venous);
+    }
     let damage;
     if(zone==='head'){
-      // Head shots are usually fatal, but a small, explicit survival chance
-      // leaves the person badly hurt without manufacturing a visible wound.
+      // Most head hits are fatal; survival still leaves a real head wound.
       damage=chance()<.92?this.hp:Math.max(0,this.hp-Math.max(1,Math.ceil(this.hp*.12)));
     }else if(zone==='leg'){
       damage=18+Math.floor(chance()*7);
       this.legInjuryTime=Math.max(this.legInjuryTime||0,14);this.legInjurySide=side||'N';
     }else damage=28+Math.floor(chance()*9);
-    this.hp=Math.max(0,this.hp-damage);this.bulletNoBleed=true;
-    const dir=point?.dir||att.dir||1;
-    if(point)Game.shakeAt(1.4,point.x,point.y);
+    this.hp=Math.max(0,this.hp-damage);
+    if(point)Game.shakeAt(2.2,point.x,point.y);
     Snd.thud();
+    const roll=chance();
     if(this.hp<=0){
-      Game.ko(this,{dir},{pw:.5,noStagger:true,noBlood:true,preserveRagdoll:!!wasRagdoll,lvx:210,lvy:180});
+      markBulletDeath(this);
+      // Some mortally wounded people manage a few unsteady forward steps
+      // before collapsing. Head hits and airborne bodies still fall at once.
+      if(zone!=='head'&&!wasRagdoll&&!wasAirborne&&roll>=.58&&roll<.88){
+        this.state='bullet_react';this.st=0;this.bulletReaction='fatal_stumble';
+        this.bulletReactionDuration=.85+roll*.55;this.staggerDir=dir;this.bulletSource={dir};
+        this.vx=this.dir*85;this.vy=0;this.y=0;return true;
+      }
+      Game.ko(this,{dir},{pw:.5,noStagger:true,noBlood:true,preserveRagdoll:!!wasRagdoll,lvx:90,lvy:60});
       return true;
     }
     if(wasRagdoll){
-      this.rag.wake();for(const k of RK)this.rag.p[k].px-=dir*.5;
+      this.rag.wake();for(const k of RK)this.rag.p[k].px-=dir*.25;
       return true;
     }
-    // An airborne hit begins at the real articulated pose instead of snapping
-    // the victim to a standing stagger on the floor.
-    if(wasAirborne){this.toRagdoll(dir*160,Math.min(this.vy,120));return true;}
-    this.clearLamp();this.invT=0;this.vy=0;
-    // An upper-body hit drives the victim backward into a fall. A leg hit
-    // sometimes stumbles into a fall; otherwise it leaves a lasting limp.
-    const fall=zone!=='leg'||chance()<.42;
-    if(fall){
-      this.state='push_stagger';this.st=0;this.staggerDir=dir;this.dir=-dir;
-      this.staggerDur=zone==='head'?.35:.52;this.shoveWillFall=true;this.rearPush=false;
-      this.vx=dir*(zone==='leg'?95:150);this.y=0;
-    }else{
-      this.state='hit';this.st=0;this.stunT=.38;this.hitZone='body';this.vx=dir*75;this.y=0;
-    }
+    // An airborne hit begins at the actual pose, never on the standing floor.
+    if(wasAirborne){this.toRagdoll(dir*80,Math.min(this.vy,80));return true;}
+    this.clearLamp();this.invT=0;this.vy=0;this.y=0;
+    let mode;
+    if(zone==='head')mode='fall';
+    else if(zone==='leg')mode=roll<.22?'fall':roll<.45?'clutch':roll<.74?'stumble':roll<.88?'stop':'turn';
+    else mode=roll<.19?'fall':roll<.42?'clutch':roll<.63?'fold':roll<.83?'stumble':'turn';
+    this.state='bullet_react';this.st=0;this.staggerDir=dir;this.bulletReaction=mode;
+    this.bulletReactionDuration=mode==='fall'?.55:mode==='stumble'?1.05:mode==='turn'?.72:.85;
+    this.bulletSource={dir};this.bulletTurned=false;
+    // A shot from behind does not magically reverse facing or send the person
+    // back toward the gun. Only the deliberate look-back reaction turns them.
+    this.vx=mode==='stumble'?this.dir*75:dir*(mode==='fall'?65:28);
     return true;
   }
   takeHit(att,a,point){
@@ -3265,7 +3420,7 @@ class Fighter{
     if(this.fx&&this.rig.pel.y>this.gy-100)this.fx.landing(this.x,this.gy,.6);
   }
   ragInjury(spd){
-    if(spd<3.0||this.bulletNoBleed)return;
+    if(spd<3.0)return;
     const parts=['uN','fN','tN','sN','fF','sF','torso'],p=parts[(Math.random()*parts.length)|0];
     if(p==='torso')addW(this,'torso',{k:'abr',x:rnd(-6,8),y:rnd(8,40),r:rnd(3,5.2),v:.75});
     else addW(this,p,{k:Math.random()<.5?'abr':'scratch',t:rnd(.2,.9),s:rnd(-.6,.6),r:rnd(3,5.2),v:.75});
@@ -3277,11 +3432,10 @@ class Fighter{
   applyFallDamage(point){
     const hit=this.fallDamage;if(!hit||this.hp<=0)return;
     this.fallDamage=null;this.fallPeak=0;this.hp=Math.max(0,this.hp-hit.amount);
-    // A fall caused by a bullet keeps the hit's no-wound/no-blood treatment;
-    // later independent injuries still use the ordinary damage path.
-    if(!this.bulletNoBleed)injure(this,'torso',.7);
+    // The fall is a separate impact, in addition to the original wound.
+    injure(this,'torso',.7);
     if(this.fx)this.fx.impact(this.rag.p.pel.x,this.gy-12,hit.source.dir,.5);
-    if(this.hp<=0)Game.ko(this,hit.source,{pw:.8,preserveRagdoll:true,noBlood:!!this.bulletNoBleed});
+    if(this.hp<=0)Game.ko(this,hit.source,{pw:.8,preserveRagdoll:true});
   }
   startGetup(){
     const R=this.rag.toRig(this);this.blendFrom=R;
@@ -3290,7 +3444,7 @@ class Fighter{
     this.x=clamp(this.rag.p.pel.x,this.minX,this.maxX);this.rag=null;
     this.state=this.skin==='hector'&&this.chair&&!this.chair.attached?'hector_crawl':'getup';
     this.crawlHands=null;this.st=0;this.blend=.3;this.cur=null;
-    this.hoverY=0;this.hlLiftFx=false;this.fallPeak=0;this.bulletNoBleed=false;
+    this.hoverY=0;this.hlLiftFx=false;this.fallPeak=0;
   }
   /* ---------------- Homelander's eye laser ---------------- */
   laserEye(){const h=this.rig.head;return {x:h.x+this.dir*9,y:h.y-5};}
@@ -3948,14 +4102,27 @@ class Fighter{
       this.walkPh+=Math.abs(this.vx)*dt*.07;
       if(this.st>=this.stunT&&Math.abs(this.vx)<30){this.state='idle';this.st=0;this.vx=0;this.runStopFrom=null;}
       break;}
+     case 'bullet_react':{
+      const mode=this.bulletReaction;
+      if(mode==='turn'&&!this.bulletTurned&&this.st>=.24){this.dir=-this.staggerDir;this.bulletTurned=true;}
+      if(mode==='stumble'||mode==='fatal_stumble'){
+        this.vx=this.dir*(mode==='fatal_stumble'?70:55)*(1-.3*clamp(this.st/this.bulletReactionDuration,0,1));
+        this.walkPh+=dt*9;
+      }else this.vx*=Math.exp(-dt*6);
+      if(this.st>=this.bulletReactionDuration){
+        if(mode==='fatal_stumble')Game.ko(this,{dir:this.dir},{pw:.5,noStagger:true,noBlood:true,lvx:70,lvy:45});
+        else if(mode==='fall')this.toRagdoll(this.staggerDir*75,65);
+        else{this.state='idle';this.st=0;this.vx*=.25;this.bulletReaction=null;}
+      }
+      break;}
      case 'hit':{
       this.vx*=Math.exp(-dt*8);
-      if(this.st>=this.stunT){this.state='idle';this.st=0;this.bulletNoBleed=false;}
+      if(this.st>=this.stunT){this.state='idle';this.st=0;}
       break;}
      case 'ragdoll':{
       const r=this.rag;r.update(dt);
       this.x=clamp(r.p.pel.x,this.minX,this.maxX);
-      if(this.gy===Game.gy&&this.hp<80&&!this.bulletNoBleed&&r.settle>.08&&r.t<4&&!r.frozen){
+      if(this.gy===Game.gy&&this.hp<80&&!this.bulletWounds.length&&r.settle>.08&&r.t<4&&!r.frozen){
         this.poolT-=dt;
         if(this.poolT<=0&&this.fx){
           this.poolT=this.hp<=0?.14:.9;
@@ -4072,7 +4239,7 @@ class Fighter{
       this.gunShotPending=false;
       const p=this.carriedProp;
       if(this.state==='pistol_fire'&&p?.kind==='pistol'&&p.ammo>0&&spawnPistolShot(Game,this,p)){
-        p.ammo--;this.gunCD=.38;this.gunAimZone=null;Snd.pistol();
+        p.ammo--;this.gunCD=.38;this.gunAimZone=null;this.vx-=this.dir*34;Snd.pistol();
       }
     }
     if(this.laserSlice&&!this.gorePieces){
@@ -4088,6 +4255,7 @@ class Fighter{
       }
     }
     if(this.gorePieces){updateGorePieces(this.gorePieces,dt,Game.W);updateGoreBlood(this,dt);}
+    updateBulletBleeding(this);
     this.resolveBloodFootfall(dt);
     this.resolveBloodJointContacts(dt);
     if(!this.gorePieces){this.updateTie(dt);this.updateCape(dt);}
@@ -4179,6 +4347,15 @@ class Fighter{
       return p;}
      case 'lamp_pull':{
       const p=Object.assign({},LAMP_PULL);p.tl-=ease(clamp(this.st/LAMP_PULL_DUR,0,1))*14;return p;}
+     case 'bullet_react':{
+      const mode=this.bulletReaction,u=clamp(this.st/(this.bulletReactionDuration||1),0,1);
+      const wobble=Math.sin(this.st*14),moving=mode==='stumble'||mode==='fatal_stumble';
+      const folding=mode==='fold'||mode==='clutch'||mode==='fatal_stumble';
+      const fall=mode==='fall'?u:0,lean=folding?24+u*12:fall*35;
+      return P({H:83-lean*.32,tl:8+lean+wobble*(moving?8:2),hd:4+lean*.4,px:lean*.14,
+        a1:folding?72:45,e1:folding?94:50,c1:0,a2:folding?42:30,e2:75,c2:0,
+        f1x:22+(moving?wobble*17:0),f1h:moving?Math.max(0,wobble)*10:0,
+        f2x:-20-(moving?wobble*15:0),f2h:moving?Math.max(0,-wobble)*9:0,mo:.6,bg:0});}
      case 'stagger_fall':
      case 'push_stagger':{
       const u=clamp(this.st/this.staggerDur,0,1),step=Math.sin(this.st*19);
@@ -4310,7 +4487,7 @@ class Fighter{
      case 'pistol_fire':
      case 'pistol_reload':{
       const recoil=this.state==='pistol_fire'&&this.st>GUN_FIRE_AT?Math.sin(Math.PI*clamp((this.st-GUN_FIRE_AT)/(GUN_FIRE_DUR-GUN_FIRE_AT),0,1)):0;
-      return P({...KNIFE_READY,H:83,tl:4-recoil*5,hd:2-recoil*3,px:-recoil*2,f1x:24,f2x:-23});}
+      return P({...KNIFE_READY,H:83-recoil*2,tl:4-recoil*12,hd:2-recoil*5,px:-recoil*5,f1x:24,f2x:-23});}
      case 'attack':return sampleKF(this.atk.kf,this.st);
     }
     if(s==='idle'&&this.crouchActive){
@@ -4393,7 +4570,7 @@ class Fighter{
     let tp=this.targetPose();
     if(this.legInjuryTime>0&&['idle','run'].includes(this.state)&&Math.abs(this.vx)>8){
       // Asymmetric steps and a small weight shift make a shot leg visible in
-      // motion without painting a wound or changing the underlying skin.
+      // motion while the wound remains attached to the underlying skin.
       tp={...tp};const limp=clamp(this.legInjuryTime/2,0,1),phase=Math.sin(this.walkPh);
       if(this.legInjurySide==='F'){tp.f2h*=1-.75*limp;tp.f2x=lerp(tp.f2x,-17,.3*limp);}
       else {tp.f1h*=1-.75*limp;tp.f1x=lerp(tp.f1x,19,.3*limp);}
@@ -4437,45 +4614,47 @@ class Fighter{
       const amount=(this.state==='social_sit'?ease(clamp((this.st-1)/1.2,0,1)):
         (this.seatExitRelax??1)*(1-ease(clamp(this.st/.4,0,1))))*(1-clamp(this.listenBlend||0,0,1));
       if(amount>0)for(const side of ['N','F']){
-        const elbow={...R['e'+side]},hand={...R['w'+side]};
-        aimArmWorld(R,side,R.head.x-this.dir*(side==='N'?11:6),R.head.y-3,true);
-        for(const [key,old] of [['e'+side,elbow],['w'+side,hand]]){
-          R[key].x=lerp(old.x,R[key].x,amount);R[key].y=lerp(old.y,R[key].y,amount);
-        }
+        const hand=R['w'+side],target={x:R.head.x-this.dir*(side==='N'?11:6),y:R.head.y-3};
+        const p=raisedHandTarget(R,hand,target,amount,true);
+        // Solve the whole chain after moving the hand around the shoulder;
+        // blending elbow coordinates would shrink the arm or flip the joint.
+        aimArmWorld(R,side,p.x,p.y,true,1);
       }
       R.cN=R.cF=0;
     }
     if(this.carriedProp?.kind==='radio'&&!['radio_use','prop_pickup'].includes(this.state)){
-      // The supporting hand stays on the rear half of the box while walking
-      // and dancing. The portrait is composited in front of the hand and box.
-      aimArmWorld(R,'N',R.sh.x-this.dir*26,R.sh.y-18,true);R.cN=0;
+      // One real hand supports the inner face of the box on the shoulder;
+      // the box and this hand remain behind the portrait.
+      aimArmWorld(R,'N',R.sh.x-this.dir*20,R.sh.y-20,true,1);R.cN=0;
     }
     if(this.state==='prop_pickup'&&this.pickupProp){
       const p=this.pickupProp,amount=ease(clamp(this.st/.35,0,1));
-      const lift=p.kind==='radio'?ease(clamp((this.st-.4)/.9,0,1)):0;
-      const targetX=p.kind==='radio'?lerp(p.x-this.dir*p.w*.19,R.sh.x-this.dir*26,lift):p.x;
-      const targetY=p.kind==='radio'?lerp(p.y-p.h*.4,R.sh.y-18,lift):p.y;
-      const elbow={...R.eN},hand={...R.wN};aimArmWorld(R,'N',targetX,targetY,true);
-      R.eN.x=lerp(elbow.x,R.eN.x,amount);R.eN.y=lerp(elbow.y,R.eN.y,amount);
-      R.wN.x=lerp(hand.x,R.wN.x,amount);R.wN.y=lerp(hand.y,R.wN.y,amount);R.cN=0;
+      const lift=p.kind==='radio'?ease(clamp((this.st-RADIO_PICKUP_GRAB_AT)/RADIO_PICKUP_LIFT_DURATION,0,1)):0;
+      const targetX=p.kind==='radio'?p.x+this.dir*p.w*lerp(-.25,.34,lift):p.x;
+      const targetY=p.kind==='radio'?p.y+p.h*lerp(-.4,.13,lift):p.y;
+      const hand={...R.wN};
+      aimArmWorld(R,'N',lerp(hand.x,targetX,amount),lerp(hand.y,targetY,amount),true,1);R.cN=0;
       if(p.kind==='radio'){
-        const both=amount*(1-ease(clamp((this.st-1.02)/.28,0,1)));
-        const farElbow={...R.eF},farHand={...R.wF};
-        aimArmWorld(R,'F',p.x+this.dir*p.w*.18,p.y-p.h*.28,true);
-        R.eF.x=lerp(farElbow.x,R.eF.x,both);R.eF.y=lerp(farElbow.y,R.eF.y,both);
-        R.wF.x=lerp(farHand.x,R.wF.x,both);R.wF.y=lerp(farHand.y,R.wF.y,both);R.cF=0;
+        const fade=RADIO_PICKUP_GRAB_AT+RADIO_PICKUP_LIFT_DURATION-.5;
+        const both=amount*(1-ease(clamp((this.st-fade)/.5,0,1)));
+        const farHand={...R.wF},target={x:p.x+this.dir*p.w*.18,y:p.y-p.h*.28};
+        const grip=raisedHandTarget(R,farHand,target,both,this.st>=fade);
+        aimArmWorld(R,'F',grip.x,grip.y,true,1);R.cF=0;
       }
     }
     if(this.state==='radio_use'&&this.radioTarget){
       const amount=ease(clamp(this.st/.38,0,1))*(1-ease(clamp((this.st-.55)/.35,0,1)));
-      const elbow={...R.eN},hand={...R.wN},p=this.radioTarget;
-      aimArmWorld(R,'N',p.x-this.dir*p.w*.25,p.y-p.h*.23,true);
-      R.eN.x=lerp(elbow.x,R.eN.x,amount);R.eN.y=lerp(elbow.y,R.eN.y,amount);
-      R.wN.x=lerp(hand.x,R.wN.x,amount);R.wN.y=lerp(hand.y,R.wN.y,amount);R.cN=0;
+      const hand=R.wN,p=this.radioTarget;
+      aimArmWorld(R,'N',lerp(hand.x,p.x-this.dir*p.w*.25,amount),lerp(hand.y,p.y-p.h*.23,amount),true,1);R.cN=0;
     }
     if(this.state==='chair_throw'&&this.heldProp){
       const grip=chairGrip(this);
       if(grip){aimArmWorld(R,'N',grip.x,grip.y,true);aimArmWorld(R,'F',grip.x+this.dir*7,grip.y+2,true);R.cN=R.cF=0;}
+    }
+    if(this.state==='bullet_react'&&['clutch','fold','fatal_stumble'].includes(this.bulletReaction)&&this.bulletLastWound){
+      const wound=surfacePoint(R,this.bulletLastWound),hand=R.wN,amount=ease(clamp(this.st/.20,0,1));
+      if(wound)aimArmWorld(R,'N',lerp(hand.x,wound.x,amount),lerp(hand.y,wound.y,amount),false,1);
+      R.cN=0;
     }
     if(this.state==='choke')poseNeckHold(R,this.chokeTarget);
     if(this.state==='choked')poseStruggleArms(R,this.st);
@@ -4677,10 +4856,10 @@ class AutoCombat{
     this.pendingShoveT=Math.max(0,this.pendingShoveT-dt);
     if(f.hp<=0){this.mode='engage';this.openingTarget=null;this.lampTarget=null;return;}
     const st=f.state;
-    if(['ragdoll','getup','stagger_fall','push_stagger','spawn','hit','run_hit_stop'].includes(st)){
+    if(['ragdoll','getup','stagger_fall','push_stagger','spawn','hit','bullet_react','run_hit_stop'].includes(st)){
       this.mode='engage';this.reactT=-1;this.reactAttacker=null;this.openingTarget=null;this.lampTarget=null;
       this.pendingShove=null;this.vaultTarget=null;this.avoidBody=null;this.downTarget=null;this.downDecided=false;
-      if(!['ragdoll','stagger_fall','push_stagger'].includes(st))f.faceOpp(o);
+      if(!['ragdoll','stagger_fall','push_stagger','bullet_react'].includes(st))f.faceOpp(o);
       return;
     }
     if(st==='lamp_hang'){
@@ -5489,7 +5668,9 @@ const Game={
     // and the beam itself retain their deliberately pixelated layers.
     this.laserLayer=makeLayer(this.S);
     this.markLayer=makeLayer(bodyScale);
-    this.bloodLayer=makeLayer(bodyScale);this.puddleMaskLayer=makeLayer(bodyScale);
+    this.bloodLayer=makeLayer(bodyScale);this.bridgeBloodLayer=makeLayer(bodyScale);this.puddleMaskLayer=makeLayer(bodyScale);
+    this.bridgePuddleMaskLayer=makeLayer(bodyScale);this.bridgeReflectionLayer=makeLayer(bodyScale);
+    this.bridgeBloodVersion=-1;this.bridgeBloodOffset=null;
     this.reflectionLayer=makeLayer(bodyScale);this.bloodVersion=-1;
     this.dc.width=Math.ceil(this.W*bodyScale);this.dc.height=Math.ceil(540*bodyScale);
     this.dctx=this.dc.getContext('2d');this.dctx.imageSmoothingEnabled=false;
@@ -5639,8 +5820,11 @@ const Game={
   spawnFighter(x,dir,delay,skin,options={}){
     const dead=this.fighters.filter(f=>f.hp<=0);
     if(dead.length>6){
-      const idx=this.fighters.indexOf(dead[0]);
-      if(idx>=0)this.fighters.splice(idx,1);
+      const corpse=dead[0],idx=this.fighters.indexOf(corpse);
+      if(idx>=0){
+        endSocial(corpse);if(corpse.heldProp)releaseChair(corpse,false);dropAllCarried(corpse);
+        corpse.clearLamp();corpse.breakChoke();corpse.breakAssist();this.fighters.splice(idx,1);
+      }
       if(this.droppedBats.length>6)this.droppedBats.shift();
     }
     const chosenSkin=skin&&SKIN_META[skin]?skin:pickSkin();
@@ -5738,7 +5922,9 @@ const Game={
   },
   clearBodies(){
     if(this.special?.owner?.hp<=0)this.cancelHectorSpecial();
-    for(const f of this.fighters)if(f.hp<=0){endSocial(f);if(f.heldProp)releaseChair(f,false);f.clearLamp();f.breakChoke();f.breakAssist();}
+    for(const f of this.fighters)if(f.hp<=0){
+      endSocial(f);if(f.heldProp)releaseChair(f,false);dropAllCarried(f);f.clearLamp();f.breakChoke();f.breakAssist();
+    }
     this.fighters=this.fighters.filter(f=>f.hp>0);
     this.fx.gibs=[];this.droppedBats=[];this.goreKey=null;
   },
@@ -5769,6 +5955,7 @@ const Game={
     this.fx.clearBlood();
     for(const f of this.fighters){
       if(f.hp>0)f.wounds=newWounds();
+      f.bulletWounds=[];f.bulletDeathAt=null;f.bulletLastWound=null;
       f.bloodStains=[];f.footBlood={N:0,F:0};f.jointBlood={kN:0,kF:0,eN:0,eF:0};f.bloodFootfall=null;f.axeBlood=0;
     }
     for(const b of this.droppedBats)b.blood=0;
@@ -5825,7 +6012,7 @@ const Game={
     a=a||{};
     const delayed=!a.noStagger&&!a.preserveRagdoll&&!a.keepRag&&
       (a.launch||a.pw>=.4)&&v.canStagger(att)&&Math.random()<STAGGER_KO_CHANCE;
-    v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;
+    v.breakChoke();v.breakAssist();v.boxing=false;v.shoveTarget=null;v.duckTarget=null;v.hp=0;markBulletDeath(v);
     if(isWeaponSkin(v.skin)&&!v.batLost){
       const R=v.rig;
       const bx=R&&R.bd?R.wN.x+R.bd.x*24:v.x+v.dir*26;
@@ -6043,8 +6230,23 @@ const Game={
       this.bloodVersion=blood.version;
     }
     ctx.drawImage(this.bloodLayer.canvas,0,0,W,H);
+    if(viewY<0){
+      if(this.bridgeBloodVersion!==blood.version||this.bridgeBloodOffset!==viewY){
+        this.bridgeBloodLayer.offsetY=viewY;clearPixelLayer(this.bridgeBloodLayer);blood.drawBase(this.bridgeBloodLayer.ctx);
+        clearPixelLayer(this.bridgePuddleMaskLayer);
+        blood.drawReflectionMask(this.bridgePuddleMaskLayer.ctx,this.bridgePuddleMaskLayer.scale,viewY);
+        this.bridgeBloodVersion=blood.version;this.bridgeBloodOffset=viewY;
+      }
+      ctx.drawImage(this.bridgeBloodLayer.canvas,0,viewY,W,H);
+      const bridgeVisible=viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-3;
+      if(bridgeVisible&&blood.hasPuddles(BRIDGE_Y)){
+        this.bridgeReflectionLayer.offsetY=viewY;clearPixelLayer(this.bridgeReflectionLayer);
+        blood.drawReflections(this.bridgeReflectionLayer.ctx,this.fighters,this.time,this.bridgePuddleMaskLayer.canvas,drawReflectedFighter,BRIDGE_Y);
+        ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.bridgeReflectionLayer.canvas,0,viewY,W,H);ctx.restore();
+      }
+    }
     const floorVisible=!camera||camera.y+H/(2*camera.zoom)>=blood.ground-3;
-    if(floorVisible&&blood.hasPuddles()){
+    if(floorVisible&&blood.hasPuddles(blood.ground)){
       clearPixelLayer(this.reflectionLayer);
       blood.drawReflections(this.reflectionLayer.ctx,this.fighters,this.time,this.puddleMaskLayer.canvas,drawReflectedFighter);
       ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.reflectionLayer.canvas,0,0,W,H);ctx.restore();
@@ -6175,12 +6377,13 @@ const Game={
       if(isWeaponSkin(f.skin)&&!f.batLost&&f.hp>0&&stowsBat(f))paintLayer(this.batLayer,q=>drawStowedBat(q,f));
       for(const p of new Set([f.carriedProp,...carriedWeapons(f)]))
         if(p&&stowsCarriedWeapon(f,p))paintLayer(this.batLayer,q=>drawProp(q,p),false);
+      if(radioBehindBody(f))paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       paintLayer(this.bodyLayer,q=>{drawFighterBody(q,f);if(f.laserSlice)drawSliceProgress(q,f);});
       // During the relaxed chair pose the hands really are behind the head,
       // not painted over the face like a combat guard.
       const armBehindHead=f.seatRelaxed&&(f.listenBlend||0)<.5&&((f.state==='social_sit'&&f.st>1)||(f.state==='sit_exit'&&f.st<.4&&(f.seatExitRelax??1)>0));
       if(armBehindHead)paintLayer(this.frontLayer,q=>drawFighterFrontArm(q,f));
-      if(f.carriedProp?.kind==='radio')paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
+      if(f.carriedProp?.kind==='radio'&&!radioBehindBody(f))paintLayer(this.batLayer,q=>drawProp(q,f.carriedProp),false);
       paintLayer(this.headLayer,q=>drawFighterHead(q,f));
       if(f.chair?.attached)paintLayer(this.frontLayer,q=>drawWheelchairFront(q,f.chair),false);
       if(this.special?.owner===f&&this.special.phoneVisible&&f.rig.wN)

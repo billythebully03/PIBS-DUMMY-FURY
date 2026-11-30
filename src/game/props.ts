@@ -23,6 +23,7 @@ export const MICROPHONE_RADIUS = 420;
 const IMAGE_KINDS = ['table','chair','radio','microphone'];
 export const CHAIR_RELEASE = 1.12;
 export const CHAIR_THROW_DURATION = 1.46;
+export const RADIO_PICKUP_GRAB_AT = .4, RADIO_PICKUP_LIFT_DURATION = 1.2;
 const { Engine, Bodies, Body, Composite, Events, Sleeping } = Matter;
 const STEP = 1 / 120, BRIDGE = -610, TOP = -1080;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -60,7 +61,7 @@ function makeParts(kind,w,h) {
 }
 function makeProp(kind,x,y,floor,random=Math.random) {
   const sizes={radio:[96,60],microphone:[68,175],vase:[48,72],lamp:[55,94],pan:[100,35],bat:[118,24],
-    guitar:[132,48],knife:[50,20],pistol:[48,32],plant:[82,112],bath:[230,100]};
+    guitar:[132,48],knife:[50,20],pistol:[56,36],plant:[82,112],bath:[230,100]};
   let w,h;
   if(kind==='table'){w=168+random()*12;h=82+random()*5;}
   else if(kind==='chair'){w=72+random()*5;h=96+random()*5;}
@@ -453,7 +454,9 @@ function positionItem(f,p){
   const stowed=stowsCarriedWeapon(f,p);p.carriedStowed=stowed;
   let x,y,angle,facing=1,flip=1;
   if(p.kind==='radio'){
-    x=R.sh.x-f.dir*30;y=R.sh.y-p.h*.32;angle=0;facing=f.dir;
+    // Its near bottom corner rests on the shoulder; the rest sits behind
+    // the portrait rather than spanning the face or penetrating the chest.
+    x=R.sh.x-f.dir*(p.w*.5+4);y=R.sh.y-p.h*.5+2;angle=0;facing=f.dir;
   }else if(stowed&&weaponSlot(p.kind)==='holster'){
     // Barrel/blade down beside the rear hip, never over the face or hands.
     x=R.pel.x-f.dir*22;y=R.pel.y+6;angle=Math.PI/2;flip=f.dir;
@@ -466,7 +469,8 @@ function positionItem(f,p){
     const v=R.gunDir||{x:f.dir,y:0},a=Math.atan2(v.y,v.x),hand=R.wN;
     // The grip point is eight pixels behind the sprite centre. The weapon is
     // painted before the near arm, so that hand covers the grip, not vice versa.
-    const hx=hand.x+v.x*8,hy=hand.y+v.y*8;
+    const grip=8*p.w/48;
+    const hx=hand.x+v.x*grip,hy=hand.y+v.y*grip;
     const u=ease(clamp(((f.gunDraw||0)-.2)/.8,0,1));
     x=lerp(R.pel.x-f.dir*22,hx,u);y=lerp(R.pel.y+6,hy,u);
     const from=Math.PI/2,da=Math.atan2(Math.sin(a-from),Math.cos(a-from));
@@ -484,12 +488,18 @@ function positionItem(f,p){
     angle=p.kind==='lamp'?0:f.dir*.22;facing=f.dir;
   }
   if(p.pickupFrom&&f.state==='prop_pickup'){
-    const start=p.pickupFrom,duration=p.kind==='radio'?.9:.4;
-    const u=ease((f.st-.4)/duration);
+    const start=p.pickupFrom,duration=p.kind==='radio'?RADIO_PICKUP_LIFT_DURATION:.4;
+    const progress=(f.st-RADIO_PICKUP_GRAB_AT)/duration;
+    const u=p.kind==='radio'?clamp(progress,0,1):ease(progress);
     if(p.kind==='radio'){
-      const middle={x:R.sh.x-f.dir*p.w*.5,y:R.sh.y+p.h*.48};
+      // First bring the box up in front of the chest, then guide its inner
+      // corner onto the shoulder. Both endpoints follow the moving rig.
+      const middle={x:R.sh.x+f.dir*p.w*.18,y:R.sh.y+p.h*.43};
       if(u<.55){const t=ease(u/.55);x=lerp(start.x,middle.x,t);y=lerp(start.y,middle.y,t);}
-      else {const t=ease((u-.55)/.45);x=lerp(middle.x,x,t);y=lerp(middle.y,y,t);}
+      else {
+        const t=ease((u-.55)/.45);
+        x=lerp(middle.x,x,t);y=lerp(middle.y,y,t)-Math.sin(Math.PI*t)*34;
+      }
     }else{x=lerp(start.x,x,u);y=lerp(start.y,y,u);}
     const da=Math.atan2(Math.sin(angle-start.angle),Math.cos(angle-start.angle));angle=start.angle+da*u;
   }else p.pickupFrom=null;

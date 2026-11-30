@@ -88,12 +88,16 @@ function drawKnife(g,p){
 function drawPistol(g,p){
   const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
   g.save();g.scale(p.w/24,p.h/16);g.translate(-12,-8);
-  // Rear and front sights, dark slide, bevel, ejection port and muzzle.
+  // The barrel and frame stay with the hand. The separate slide cycles
+  // backwards after firing, then returns under its own spring.
+  px(19,4,5,2,'#22282a');
+  g.save();g.translate(-2.5*clamp(p.slide||0,0,1),0);
   px(5,1,3,2,'#121519');px(20,1,2,2,'#121519');
   px(3,2,20,6,'#14171b');px(4,2,19,1,'#5d6365');
   px(4,3,18,3,'#43494c');px(4,6,18,1,'#2a3034');px(22,3,1,4,'#202428');
   px(11,3,5,2,'#272d30');px(12,3,4,1,'#6a6d6a');
   for(const x of [5,6,7,8])px(x,3,1,3,x%2?'#282d30':'#697071');
+  g.restore();
   // Frame and squared trigger guard; the opening remains transparent-dark.
   px(3,7,13,2,'#181c20');px(4,7,10,1,'#51585a');
   px(10,8,5,1,'#282e31');px(14,9,1,3,'#1a1e21');
