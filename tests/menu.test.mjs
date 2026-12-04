@@ -134,7 +134,7 @@ test('the simple borderless drawer, responsive controls and real game busts use 
   // tools/icons/pixel-icons.mjs; the committed SVG files must match that source.
   const { ICONS } = await import('../tools/icons/pixel-icons.mjs');
   const { toSvg } = await import('../tools/icons/build.mjs');
-  assert.deepEqual(Object.keys(ICONS).sort(), ['bug', 'chanel', 'chars', 'close', 'coffee', 'entities', 'menu', 'pause', 'play', 'settings', 'sound']);
+  assert.deepEqual(Object.keys(ICONS).sort(), ['bug', 'chanel', 'chars', 'close', 'coffee', 'entities', 'instagram', 'menu', 'pause', 'play', 'settings', 'sound', 'telegram', 'tiktok']);
   for (const [name, icon] of Object.entries(ICONS)) {
     const svg = await readFile(new URL(`../public/icons/${name}.svg`, import.meta.url), 'utf8');
     assert.equal(svg, toSvg(icon, name), `${name}.svg is generated from its matrix (run npm run icons)`);
@@ -181,4 +181,63 @@ test('every character has a default behavior control and concise informal descri
     const icon=await readFile(new URL(`../public/icons/${b.key}.png`,import.meta.url));
     assert.equal(icon.subarray(1,4).toString(),'PNG','replaceable placeholder icons are bundled');
   }
+});
+
+test('the main menu is a real arena scene with a staged NPC, locked items and a physical logo', async () => {
+  const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+  const menu = await readFile(new URL('../src/GUI/MainMenu.tsx', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+
+  // The menu appears once on entry and hides the sandbox chrome behind it.
+  assert.match(app, /const \[inMenu, setInMenu\] = useState\(true\)/);
+  assert.match(app, /\{inMenu && <MainMenu/);
+  assert.match(app, /\{!inMenu && <SpawnMenu/);
+
+  // Three Russian entries; only the sandbox is live, the rest open a dialog.
+  for (const label of ['САНДБОКС', 'КАМПАНИЯ', 'НАСТРОЙКИ']) assert.ok(menu.includes(label));
+  assert.match(menu, /В РАЗРАБОТКЕ!!!/);
+  assert.match(menu, /Йоу, мы еще разрабатываем эту фиговину\. Так что подожди! За обновлениями можешь следить в нашем Телеграм-канале/);
+  assert.match(menu, />Окей</);
+
+  // Social buttons: Telegram at the bottom, TikTok swapping with Instagram.
+  assert.match(menu, /\/icons\/\$\{social\}\.svg/);
+  assert.match(menu, /\/icons\/telegram\.svg/);
+  assert.match(menu, /5000\)/);
+  assert.ok(menu.indexOf('aria-label="Телеграм"') > menu.indexOf('aria-label={social === "tiktok" ? "TikTok" : "Instagram"}'),
+    'Telegram is the bottom button');
+
+  // Styling follows the reference: no per-item frame, a dark grey hover row,
+  // a blurred backdrop only under the dialog, and a real fade to the loader.
+  assert.match(css, /\.menuItem\s*\{[^}]*border:\s*0/s);
+  assert.match(css, /\.menuItemHot\s*\{[^}]*background:\s*rgba\(58,\s*55,\s*63/s);
+  assert.match(css, /\.menuShadeBlur\s*\{[^}]*backdrop-filter:\s*blur\(/s);
+  assert.match(css, /\.menuLoader\s*\{[^}]*background:\s*#050408/s);
+  assert.match(css, /@keyframes menuDialogGrow/);
+  // The loading dots live in a fixed slot, so the line cannot shift.
+  assert.match(css, /\.menuDots\s*\{[^}]*min-width:\s*3ch/s);
+  assert.match(menu, /"\.repeat\(dots\)\.padEnd\(3/);
+
+  // The logo is code: a random character head replaces the U, and blood is a
+  // small simulation over the letters.
+  const art = await readFile(new URL('../src/GUI/logoArt.ts', import.meta.url), 'utf8');
+  const blood = await readFile(new URL('../src/GUI/logoBlood.ts', import.meta.url), 'utf8');
+  assert.match(art, /LOGO_TOP = "DUMMY"/);
+  assert.match(art, /LOGO_BOTTOM = "FURY"/);
+  assert.match(art, /head: i === 1/);
+  assert.match(blood, /letters\.find\(l => d\.x >= l\.x/);
+  assert.match(blood, /d\.vy \+= 620 \* dt/);
+  assert.doesNotMatch(blood, /Math\.random/);
+  assert.match(menu, /createLogoBlood\(0xb100d\)/);
+
+  // The backdrop is the sandbox itself, staged by the engine rather than
+  // rendered from an image.
+  const scene = await readFile(new URL('../src/game/menuScene.ts', import.meta.url), 'utf8');
+  assert.match(scene, /spawnProp\(Game, 'table'/);
+  assert.match(scene, /spawnProp\(Game, 'radio'/);
+  assert.match(scene, /setRadio\(Game, radio, true\)/);
+  assert.match(scene, /spawnFighter/);
+  assert.match(scene, /toggleDance/);
+  const engine = await readFile(new URL('../src/game/engine.ts', import.meta.url), 'utf8');
+  assert.match(engine, /createScene\(options\)/);
+  assert.match(engine, /if\(menuScene\)\{\s*\n\s*if\(dt>0\)menuScene\.update\(dt\);/);
 });

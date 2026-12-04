@@ -225,3 +225,134 @@ button { font: inherit; }
 @media (max-height: 320px) {
   .commandMenu button { min-height: 36px; padding-block: 5px; }
 }
+
+/* ============================ MAIN MENU ============================ */
+/* The menu sits over the live arena. No per-button boxes: a row only lights
+   up its own background on hover, and the backdrop blurs only while a dialog
+   is open, exactly like the reference layout. */
+.mainMenu {
+  position: absolute; inset: 0; z-index: 30; display: flex; align-items: stretch;
+  font-family: "Press Start 2P", monospace; color: #f2eef2;
+  background: transparent;
+}
+.menuShade {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 100% at 18% 50%, rgba(5, 4, 8, .90) 0%, rgba(5, 4, 8, .74) 38%, rgba(5, 4, 8, .18) 72%, rgba(5, 4, 8, .05) 100%),
+    linear-gradient(90deg, rgba(4, 3, 6, .86) 0%, rgba(4, 3, 6, .40) 46%, rgba(4, 3, 6, 0) 78%);
+  backdrop-filter: blur(1.5px) saturate(.9);
+  -webkit-backdrop-filter: blur(1.5px) saturate(.9);
+  transition: backdrop-filter .22s ease, background .22s ease;
+}
+.menuShadeBlur {
+  background: rgba(4, 3, 6, .74);
+  backdrop-filter: blur(7px) saturate(.8);
+  -webkit-backdrop-filter: blur(7px) saturate(.8);
+}
+
+/* Left column: logo over the list, vertically centred, never wider than the
+   screen it sits on. */
+.menuLeft {
+  position: relative; z-index: 2; display: flex; flex-direction: column;
+  justify-content: center; gap: clamp(14px, 3.2vh, 40px);
+  width: min(62%, 760px); padding: clamp(16px, 4vw, 72px);
+  padding-left: max(clamp(16px, 4vw, 72px), env(safe-area-inset-left));
+}
+.menuLogo {
+  display: block; width: 100%; max-width: min(560px, 62vw); height: auto;
+  aspect-ratio: 640 / 230;
+  /* The logo is its own pixel canvas; keep the browser from softening it. */
+  image-rendering: pixelated; -webkit-user-drag: none;
+  opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease;
+}
+.menuShown .menuLogo { opacity: 1; transform: none; }
+
+.menuList { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(4px, .9vh, 10px); }
+.menuItem {
+  position: relative; display: block; padding: clamp(6px, 1.1vh, 11px) clamp(10px, 1.4vw, 18px);
+  border: 0; background: transparent; color: rgba(240, 236, 240, .82);
+  font: inherit; font-size: clamp(12px, calc(6px + 1.05vw), 26px);
+  letter-spacing: .06em; text-align: left; cursor: pointer;
+  transition: color .14s ease, background .14s ease, padding-left .14s ease;
+  touch-action: manipulation;
+}
+/* Hover lights the row: a dark grey band, never pink. */
+.menuItemHot { color: #fff; background: rgba(58, 55, 63, .78); padding-left: clamp(16px, 2vw, 26px); }
+.menuItem:focus-visible { outline: 2px solid rgba(255, 255, 255, .85); outline-offset: 2px; }
+.menuItem:active { background: rgba(74, 70, 80, .9); }
+
+/* Social list, stacked in the bottom-right corner. */
+.menuSocial {
+  position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 3; display: flex; flex-direction: column; gap: 8px;
+}
+.socialBtn {
+  display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
+  border: 0; background: rgba(18, 16, 22, .55); color: rgba(242, 238, 242, .82);
+  cursor: pointer; transition: background .14s ease, color .14s ease;
+}
+.socialBtn:hover { background: rgba(58, 55, 63, .85); color: #fff; }
+.socialBtn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.socialBtn svg { image-rendering: pixelated; }
+
+/* Dialog grows from its own centre; the arena behind it is blurred. */
+.menuDialogLayer { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; }
+.menuDialog {
+  width: min(460px, calc(100vw - 32px)); padding: clamp(16px, 2.6vw, 28px);
+  background: rgba(20, 18, 24, .94); color: #ece7ec; text-align: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 24px 70px rgba(0, 0, 0, .65);
+  animation: menuDialogGrow .18s ease-out both;
+}
+.menuDialog h2 { margin: 0 0 clamp(12px, 2vh, 20px); font-size: clamp(11px, 1.5vw, 18px); line-height: 1.5; color: #fff; }
+.menuDialog p { margin: 0 auto clamp(16px, 2.6vh, 26px); max-width: 40ch; font-family: "Russo One", sans-serif; font-size: clamp(12px, 1.3vw, 15px); line-height: 1.55; color: #d5d0d6; }
+.menuDialogOk {
+  min-width: 128px; min-height: 44px; padding: 10px 20px; border: 0;
+  background: #3a3740; color: #fff; font: inherit; font-size: clamp(9px, 1.1vw, 12px); cursor: pointer;
+  transition: background .14s ease;
+}
+.menuDialogOk:hover { background: #4a4650; }
+.menuDialogOk:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes menuDialogGrow {
+  from { opacity: 0; transform: scale(.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Leaving for the sandbox: fade to dark, spinner, quick fade back in. */
+.menuLeaving { animation: menuFadeOut .62s ease-in both; pointer-events: none; }
+@keyframes menuFadeOut { to { opacity: 0; background: #050408; } }
+.menuLoader {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; background: #050408;
+}
+.menuSpinner { position: relative; width: 46px; height: 46px; animation: menuSpin 1.15s steps(8) infinite; }
+.menuSpinner span {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+  margin: -4px 0 0 -4px; background: #f2eef2;
+  transform: rotate(calc(var(--i) * 45deg)) translateY(-17px);
+  opacity: calc(.16 + var(--i) * .105);
+}
+@keyframes menuSpin { to { transform: rotate(360deg); } }
+/* A fixed-width dot slot keeps the loading line perfectly still. */
+.menuLoadingText { margin: 0; display: inline-flex; align-items: baseline; font-size: clamp(10px, 1.3vw, 14px); letter-spacing: .06em; }
+.menuDots { display: inline-block; min-width: 3ch; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .menuSpinner { animation-duration: 2.4s; }
+  .menuDialog, .menuLogo, .menuShade { animation: none; transition: none; }
+}
+@media (max-width: 720px) {
+  .mainMenu { align-items: center; }
+  .menuLeft { width: 100%; justify-content: flex-end; padding-bottom: 92px; }
+  .menuLogo { max-width: min(420px, 78vw); }
+  .menuShade { background: linear-gradient(180deg, rgba(4, 3, 6, .45) 0%, rgba(4, 3, 6, .82) 55%, rgba(4, 3, 6, .95) 100%); }
+  .menuSocial { flex-direction: row; }
+}
+/* A quiet control that toggles the menu's staged variation (standing/dancing).
+   It is deliberately small: the scene, not the control, is the point. */
+.menuSceneHint {
+  position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top));
+  z-index: 3; padding: 8px 10px; border: 0; background: rgba(18, 16, 22, .45);
+  color: rgba(242, 238, 242, .55); font: inherit; font-size: 9px; letter-spacing: .04em;
+  cursor: pointer; transition: color .14s ease, background .14s ease;
+}
+.menuSceneHint:hover { color: #fff; background: rgba(58, 55, 63, .8); }
+.menuSceneHint:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }

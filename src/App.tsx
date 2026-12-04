@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawMenuBust, startGame } from "./game/engine";
 import SpawnMenu from "./GUI/SpawnMenu";
+import MainMenu from "./GUI/MainMenu";
 
 type CommandAction = { key: string; label: string };
 type CommandMenu = { kind: "radio" | "fighter" | "prop" | "context"; radioOn?: boolean; x: number; y: number; actions: CommandAction[] };
@@ -10,9 +11,18 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [command, setCommand] = useState<CommandMenu | null>(null);
+  // The main menu is shown once on entry; it also freezes the sandbox HUD so
+  // nobody can spawn fighters from the drawer while the menu is up.
+  const [inMenu, setInMenu] = useState(true);
   const commandPointer = useRef(false);
 
   useEffect(() => { commandPointer.current = false; }, [command]);
+  // Pause the sandbox while the main menu is in front of it: the menu's own
+  // staged scene borrows the very same canvas.
+  useEffect(() => {
+    api.current?.setPaused(inMenu);
+    if (inMenu) api.current?.setMenuOpen(false);
+  }, [inMenu]);
   useEffect(() => {
     api.current = startGame((menu: CommandMenu | null) => setCommand(menu));
     api.current.setSoundEnabled(soundEnabled);
@@ -49,13 +59,13 @@ export default function App() {
   return (
     <section id="game" aria-label="Песочница Dummy Fury">
       <canvas id="gameCv" aria-label="Игровая арена" />
-      <SpawnMenu
+      {!inMenu && <SpawnMenu
         renderBust={drawMenuBust}
         onPick={(skin, behavior) => api.current?.selectSkin(skin, behavior)}
         onPickProp={(kind) => api.current?.selectProp(kind)}
         onOpenChange={(open) => api.current?.setMenuOpen(open)}
         onAction={(action) => api.current?.[action]()}
-      />
+      />}
       {command && <div className="commandLayer" onPointerDown={() => api.current?.dismissSocialCommand()}>
         <div className="commandMenu" role="dialog" aria-label="Выбор действия"
           style={commandPosition(command)}
@@ -67,7 +77,7 @@ export default function App() {
           }}>{action.label}</button>)}
         </div>
       </div>}
-      <button
+      {!inMenu && <button
         className="pauseToggle"
         type="button"
         aria-label={paused ? "Продолжить" : "Пауза"} data-fallback={paused ? "▶" : "Ⅱ"}
@@ -77,13 +87,15 @@ export default function App() {
         <img src={paused ? "/icons/play.svg" : "/icons/pause.svg"} alt=""
           onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
           onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
-      </button>
-      <button className="soundToggle" type="button" aria-label={soundEnabled ? "Выключить звук" : "Включить звук"}
+      </button>}
+      {!inMenu && <button className="soundToggle" type="button" aria-label={soundEnabled ? "Выключить звук" : "Включить звук"}
         aria-pressed={soundEnabled} data-fallback="♫" onClick={toggleSound}>
         <img src="/icons/sound.svg" alt=""
           onError={event => { event.currentTarget.style.visibility = "hidden"; event.currentTarget.parentElement?.classList.add("no-icon"); }}
           onLoad={event => { event.currentTarget.style.visibility = ""; event.currentTarget.parentElement?.classList.remove("no-icon"); }} />
-      </button>
+      </button>}
+      {inMenu && <MainMenu engine={api.current} onOpenChange={open => { if (!open) setInMenu(false); }}
+        onStart={() => setInMenu(false)} />}
     </section>
   );
 }

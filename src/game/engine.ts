@@ -14,6 +14,7 @@ import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes,
 import { LedSign, SIGN_WIDTH, SIGN_TOP, SIGN_HEIGHT } from './sign';
 import { drawLantern } from './propArt';
 import { paintWall, paintWallDetails, paintFloor, paintAtmosphere, paintRail, paintColumns } from './arenaArt';
+import { createMenuScene } from './menuScene';
 import { createBrain, updateBrain, roomFor, maybeBit, playBit, drawBits } from './brains';
 // Test-only surface: the brain layer is exercised directly instead of being
 // inferred from the renderer.
@@ -6590,6 +6591,9 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   Game.init({sandbox:true,social:true});
   const cv=Game.cv;
   let gesture=null,selectedSkin=null,selectedBehavior='passive',selectedProp=null,menuOpen=false;
+  // The main menu borrows the real arena: a staged scene is updated and drawn
+  // instead of the simulation until the player enters the sandbox.
+  let menuScene=null;
   const touches=new Set(),LINK_HOLD_MS=140,LINK_INTENT_MS=90,DRAG_PX=10;
   const redrawPaused=()=>{if(Game.paused)Game.render();};
   const panCamera=delta=>{
@@ -6856,7 +6860,13 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   const frame=ts=>{
     if(!running)return;
     raf=requestAnimationFrame(frame);
-    const dt=Math.min(.033,(ts-last)/1000);last=ts;if(!(dt>0)||Game.paused)return;
+    const dt=Math.min(.033,(ts-last)/1000);last=ts;
+    if(menuScene){
+      if(dt>0)menuScene.update(dt);
+      Game.render();
+      return;
+    }
+    if(!(dt>0)||Game.paused)return;
     Game.update(dt);
     const link=Game.socialLink;
     if(link?.menuOpen&&(!Game.fighters.includes(link.actor)||link.actor.hp<=0||
@@ -6888,6 +6898,14 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     selectSkin(skin,behavior='passive'){selectedSkin=SKIN_META[skin]?skin:null;selectedBehavior=isBehavior(behavior)?behavior:'passive';selectedProp=null;cancelGesture();},
     selectProp(kind){selectedProp=PROP_KINDS.includes(kind)?kind:null;selectedSkin=null;cancelGesture();},
     setMenuOpen(open){menuOpen=!!open;cancelGesture();if(open)closeLink();},
+    // Main-menu scene: the caller owns the returned object and may toggle the
+    // variation (standing vs dancing) at any time.
+    createScene(options){
+      menuScene=createMenuScene(Game,options||{});
+      Game.paused=true;touches.clear();cancelGesture();closeLink();
+      return menuScene;
+    },
+    setMenuScene(scene){menuScene=scene||null;if(!menuScene&&Game.paused)redrawPaused();},
     socialCommand(action){
       const link=Game.socialLink,p=Game.objectMenu;
       let result=false;
