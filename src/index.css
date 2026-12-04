@@ -1,0 +1,358 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Russo One";
+  src: url("/fonts/RussoOne-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { background: #05050a; color: #fff; overscroll-behavior: none; user-select: none; }
+button { font: inherit; }
+#game { position: fixed; inset: 0; overflow: hidden; background: #000; }
+#gameCv {
+  display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  height: 100%; cursor: crosshair; image-rendering: pixelated; touch-action: none;
+}
+#gameCv.panning { cursor: grabbing; }
+
+/* The panel starts at the left edge; its close handle rides immediately to
+   its right as part of the very same sliding drawer. */
+.characterPicker {
+  --handle-width: 50px;
+  --drawer-width: min(calc(300px + var(--handle-width)), calc(100vw - 68px - env(safe-area-inset-right)));
+  --edge-top: max(12px, env(safe-area-inset-top));
+  position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; width: 0;
+  pointer-events: none; font-family: "Press Start 2P", monospace;
+}
+.pickerToggle, .pauseToggle, .soundToggle {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); width: 44px; height: 44px;
+  display: grid; place-items: center; padding: 7px; border: 0; border-radius: 0;
+  background: transparent; cursor: pointer; pointer-events: auto;
+}
+.pickerToggle { z-index: 2; left: max(6px, env(safe-area-inset-left)); }
+.pickerOpen {
+  left: max(12px, env(safe-area-inset-left)); opacity: 1; visibility: visible;
+  transition: opacity 80ms linear 260ms, visibility 0s linear 260ms;
+}
+.characterPicker.is-open .pickerOpen {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0s, visibility 0s;
+}
+.pauseToggle, .soundToggle { z-index: 11; right: max(12px, env(safe-area-inset-right)); }
+.soundToggle { top: calc(max(12px, env(safe-area-inset-top)) + 48px); }
+.soundToggle[aria-pressed="false"] { opacity: .38; }
+.pickerToggle img, .pauseToggle img, .soundToggle img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.pickerToggle:focus-visible, .pauseToggle:focus-visible, .soundToggle:focus-visible, .menuTab:focus-visible,
+.characterCard:focus-visible, .sectionToggle:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.menuDrawer {
+  position: absolute; top: 0; bottom: 0; left: 0; width: var(--drawer-width);
+  transform: translateX(-100%); visibility: hidden; pointer-events: none;
+  transition: transform 260ms ease, visibility 0s linear 260ms;
+}
+.characterPicker.is-open .menuDrawer {
+  transform: translateX(0); visibility: visible; pointer-events: auto;
+  transition: transform 260ms ease, visibility 0s;
+}
+.pickerClose { left: calc(100% - var(--handle-width) + 6px); }
+.characterMenu {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  width: calc(100% - var(--handle-width)); height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
+}
+.menuTabs {
+  flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px; padding: var(--edge-top) 12px 0;
+}
+.menuTab {
+  position: relative; min-width: 0; height: 44px; display: grid; place-items: center;
+  padding: 7px; border: 0; border-radius: 0; background: transparent; cursor: pointer;
+}
+.menuTab img { display: block; width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; opacity: .6; }
+.menuTab[aria-selected="true"] { background: rgba(255, 255, 255, .09); }
+.menuTab[aria-selected="true"] img, .menuTab:hover img { opacity: 1; }
+.menuBody { flex: 1 1 auto; min-height: 0; padding: 16px 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-color: #56515a transparent; }
+.menuBody [hidden] { display: none; }
+.menuHint { margin: 0 0 18px; color: #aaa5ab; font: 11px/1.45 "Russo One", sans-serif; }
+.characterSection + .characterSection { margin-top: 24px; }
+.no-icon::after {
+  content: attr(data-fallback); position: absolute; inset: 0; display: grid; place-items: center;
+  color: #eee8e4; font: 18px/1 "Russo One", sans-serif; pointer-events: none;
+}
+.behaviorButton.no-icon::after { font-size: 11px; }
+.characterSectionTitle {
+  margin: 0 0 12px; color: #ccc8ce; font-family: "Russo One", sans-serif;
+  font-size: 12px; line-height: 1.25; font-weight: 400; text-align: left;
+}
+.sectionToggle {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 0; border: 0; background: transparent; color: inherit; text-align: left;
+  cursor: pointer; transition: opacity 220ms ease;
+}
+.sectionToggle[aria-expanded="false"] { opacity: .42; }
+.sectionArrow {
+  width: 7px; height: 7px; margin-right: 3px; border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor; transform: rotate(45deg) translateY(-2px);
+  transition: transform 240ms ease;
+}
+.sectionToggle[aria-expanded="false"] .sectionArrow { transform: rotate(-45deg); }
+/* Grid tracks can animate to their intrinsic height. The inner overflow is
+   clipped upward and its controls become inert as soon as the section closes. */
+.sectionContent { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 260ms ease, opacity 220ms ease; }
+.sectionContent.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
+.sectionContentInner { min-height: 0; overflow: hidden; }
+.characterGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; }
+.characterCard {
+  min-width: 0; padding: 0 1px 5px; border: 0; border-radius: 0;
+  background: transparent; color: #fff; cursor: pointer;
+}
+.characterPortrait { position: relative; display: block; width: min(100%, 82px); aspect-ratio: 6 / 5; margin-inline: auto; background: transparent; }
+.characterBust { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.characterName { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 6px; font-size: 7px; line-height: 1.4; text-align: center; white-space: nowrap; }
+.characterNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seasonChevron { flex: none; width: 11px; height: 11px; object-fit: contain; background: transparent; image-rendering: pixelated; }
+.characterCard:hover .characterName, .characterCard[aria-pressed="true"] .characterName { color: var(--accent); }
+.menuActions {
+  flex: none; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px; padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+}
+.socialIcons {
+  grid-column: 1 / -1; display: flex; justify-content: center; align-items: center;
+  gap: 8px; padding: 0 0 6px;
+}
+.socialIcon {
+  width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; cursor: pointer;
+}
+.socialIcon img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; opacity: .68; transition: opacity 160ms ease, filter 160ms ease; }
+.socialIcon:hover img, .socialIcon:focus-visible img { opacity: 1; filter: brightness(1.12); }
+.socialIcon:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.menuAction {
+  min-width: 0; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 0;
+  background: #303037; color: #f5f2f4; font-family: "Russo One", sans-serif; font-size: 12px; line-height: 1.25;
+  text-align: center; overflow-wrap: anywhere; cursor: pointer;
+}
+.menuAction:hover { background: #3c3a42; }
+@media (max-width: 350px) {
+  .menuAction { font-size: 10px; padding-inline: 4px; }
+}
+@media (max-width: 340px) {
+  .characterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Keep the long Russian action labels whole as the available panel narrows. */
+@media (max-width: 313px) {
+  .menuActions { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 300px) {
+  .characterGrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 235px) {
+  .menuTabs { gap: 0; padding-inline: 4px; }
+  .menuTab { padding: 2px; }
+  .menuTab img { width: min(20px, 100%); }
+  .menuBody, .menuActions { padding-inline: 4px; }
+  .menuActions, .characterGrid { grid-template-columns: minmax(0, 1fr); }
+  .menuActions { grid-auto-rows: max-content; }
+  .socialIcons { gap: min(8px, 5%); }
+  .socialIcons img { width: min(20px, 100%); height: auto; aspect-ratio: 1; }
+  .characterNameText { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-height: 420px) {
+  .menuTab { height: 38px; padding: 5px; }
+  .menuTab img { width: 20px; height: 20px; }
+  .menuBody { padding-top: 8px; padding-bottom: 8px; }
+  .menuActions { padding-top: 5px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .menuAction { min-height: 34px; padding-block: 4px; }
+}
+/* On exceptionally tiny windows the actions can scroll, rather than being
+   clipped. Normal phone layouts keep all four visible. */
+@media (max-width: 270px) and (max-height: 400px) {
+  .menuBody { flex-basis: 0; padding-block: 0; }
+  .menuActions { flex: 0 1 auto; max-height: 45dvh; }
+}
+@media (max-height: 220px) {
+  .menuBody { flex-basis: 0; padding-block: 0; }
+  .menuActions { flex: 0 1 auto; max-height: 40dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menuDrawer, .pickerOpen, .sectionContent, .sectionToggle, .sectionArrow { transition-duration: 0s; transition-delay: 0s; }
+}
+
+/* Behavior controls live over each bust without changing the card's hit area. */
+.characterCardWrap { position: relative; min-width: 0; }
+.characterCardWrap > .characterCard { width: 100%; }
+.behaviorButton {
+  position: absolute; top: 0; right: 0; z-index: 1; width: 25px; height: 25px;
+  padding: 4px; border: 0; background: transparent; cursor: pointer; touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.behaviorButton img { display: block; width: 17px; height: 17px; object-fit: contain; image-rendering: pixelated; -webkit-user-drag: none; }
+.behaviorButton:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.behaviorTooltip {
+  position: fixed; z-index: 40; width: min(220px, calc(100vw - 16px)); padding: 11px 13px;
+  color: #e8e3e5; background: rgba(28, 27, 33, .98); font-family: "Russo One", sans-serif;
+  font-size: 12px; line-height: 1.42; font-weight: 400; pointer-events: none;
+}
+.behaviorTooltip strong { display: block; color: #fff; margin-bottom: 3px; }
+.behaviorTooltip span { display: block; }
+.commandLayer { position: fixed; inset: 0; z-index: 9; }
+.commandMenu {
+  position: fixed; width: 180px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 6px; padding: 8px;
+  border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
+  font-family: "Russo One", sans-serif;
+}
+.commandMenu button {
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0;
+  background: #303037; color: #f5f2f4; font-size: 12px; cursor: pointer;
+}
+.commandMenu button:hover { background: #3c3a42; }
+.commandMenu button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+/* Context and command popovers use less of a phone's play area while keeping
+   readable labels and generous, separate touch targets. */
+@media (max-width: 600px), (max-height: 480px) {
+  .commandMenu { width: min(156px, calc(100vw - 16px)); gap: 4px; padding: 6px; }
+  .commandMenu button { min-height: 40px; padding: 7px 8px; font-size: 12px; line-height: 1.25; }
+}
+@media (max-height: 320px) {
+  .commandMenu button { min-height: 36px; padding-block: 5px; }
+}
+
+/* ============================ MAIN MENU ============================ */
+/* The menu sits over the live arena. No per-button boxes: a row only lights
+   up its own background on hover, and the backdrop blurs only while a dialog
+   is open, exactly like the reference layout. */
+.mainMenu {
+  position: absolute; inset: 0; z-index: 30; display: flex; align-items: stretch;
+  font-family: "Press Start 2P", monospace; color: #f2eef2;
+  background: transparent;
+}
+.menuShade {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 100% at 18% 50%, rgba(5, 4, 8, .90) 0%, rgba(5, 4, 8, .74) 38%, rgba(5, 4, 8, .18) 72%, rgba(5, 4, 8, .05) 100%),
+    linear-gradient(90deg, rgba(4, 3, 6, .86) 0%, rgba(4, 3, 6, .40) 46%, rgba(4, 3, 6, 0) 78%);
+  backdrop-filter: blur(1.5px) saturate(.9);
+  -webkit-backdrop-filter: blur(1.5px) saturate(.9);
+  transition: backdrop-filter .22s ease, background .22s ease;
+}
+.menuShadeBlur {
+  background: rgba(4, 3, 6, .74);
+  backdrop-filter: blur(7px) saturate(.8);
+  -webkit-backdrop-filter: blur(7px) saturate(.8);
+}
+
+/* Left column: logo over the list, vertically centred, never wider than the
+   screen it sits on. */
+.menuLeft {
+  position: relative; z-index: 2; display: flex; flex-direction: column;
+  justify-content: center; gap: clamp(14px, 3.2vh, 40px);
+  width: min(62%, 760px); padding: clamp(16px, 4vw, 72px);
+  padding-left: max(clamp(16px, 4vw, 72px), env(safe-area-inset-left));
+}
+.menuLogo {
+  display: block; width: 100%; max-width: min(560px, 62vw); height: auto;
+  aspect-ratio: 640 / 230;
+  /* The logo is its own pixel canvas; keep the browser from softening it. */
+  image-rendering: pixelated; -webkit-user-drag: none;
+  opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease;
+}
+.menuShown .menuLogo { opacity: 1; transform: none; }
+
+.menuList { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(4px, .9vh, 10px); }
+.menuItem {
+  position: relative; display: block; padding: clamp(6px, 1.1vh, 11px) clamp(10px, 1.4vw, 18px);
+  border: 0; background: transparent; color: rgba(240, 236, 240, .82);
+  font: inherit; font-size: clamp(12px, calc(6px + 1.05vw), 26px);
+  letter-spacing: .06em; text-align: left; cursor: pointer;
+  transition: color .14s ease, background .14s ease, padding-left .14s ease;
+  touch-action: manipulation;
+}
+/* Hover lights the row: a dark grey band, never pink. */
+.menuItemHot { color: #fff; background: rgba(58, 55, 63, .78); padding-left: clamp(16px, 2vw, 26px); }
+.menuItem:focus-visible { outline: 2px solid rgba(255, 255, 255, .85); outline-offset: 2px; }
+.menuItem:active { background: rgba(74, 70, 80, .9); }
+
+/* Social list, stacked in the bottom-right corner. */
+.menuSocial {
+  position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 3; display: flex; flex-direction: column; gap: 8px;
+}
+.socialBtn {
+  display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
+  border: 0; background: rgba(18, 16, 22, .55); color: rgba(242, 238, 242, .82);
+  cursor: pointer; transition: background .14s ease, color .14s ease;
+}
+.socialBtn:hover { background: rgba(58, 55, 63, .85); color: #fff; }
+.socialBtn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.socialBtn svg { image-rendering: pixelated; }
+
+/* Dialog grows from its own centre; the arena behind it is blurred. */
+.menuDialogLayer { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; }
+.menuDialog {
+  width: min(460px, calc(100vw - 32px)); padding: clamp(16px, 2.6vw, 28px);
+  background: rgba(20, 18, 24, .94); color: #ece7ec; text-align: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 24px 70px rgba(0, 0, 0, .65);
+  animation: menuDialogGrow .18s ease-out both;
+}
+.menuDialog h2 { margin: 0 0 clamp(12px, 2vh, 20px); font-size: clamp(11px, 1.5vw, 18px); line-height: 1.5; color: #fff; }
+.menuDialog p { margin: 0 auto clamp(16px, 2.6vh, 26px); max-width: 40ch; font-family: "Russo One", sans-serif; font-size: clamp(12px, 1.3vw, 15px); line-height: 1.55; color: #d5d0d6; }
+.menuDialogOk {
+  min-width: 128px; min-height: 44px; padding: 10px 20px; border: 0;
+  background: #3a3740; color: #fff; font: inherit; font-size: clamp(9px, 1.1vw, 12px); cursor: pointer;
+  transition: background .14s ease;
+}
+.menuDialogOk:hover { background: #4a4650; }
+.menuDialogOk:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes menuDialogGrow {
+  from { opacity: 0; transform: scale(.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Leaving for the sandbox: fade to dark, spinner, quick fade back in. */
+.menuLeaving { animation: menuFadeOut .62s ease-in both; pointer-events: none; }
+@keyframes menuFadeOut { to { opacity: 0; background: #050408; } }
+.menuLoader {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; background: #050408;
+}
+.menuSpinner { position: relative; width: 46px; height: 46px; animation: menuSpin 1.15s steps(8) infinite; }
+.menuSpinner span {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+  margin: -4px 0 0 -4px; background: #f2eef2;
+  transform: rotate(calc(var(--i) * 45deg)) translateY(-17px);
+  opacity: calc(.16 + var(--i) * .105);
+}
+@keyframes menuSpin { to { transform: rotate(360deg); } }
+/* A fixed-width dot slot keeps the loading line perfectly still. */
+.menuLoadingText { margin: 0; display: inline-flex; align-items: baseline; font-size: clamp(10px, 1.3vw, 14px); letter-spacing: .06em; }
+.menuDots { display: inline-block; min-width: 3ch; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .menuSpinner { animation-duration: 2.4s; }
+  .menuDialog, .menuLogo, .menuShade { animation: none; transition: none; }
+}
+@media (max-width: 720px) {
+  .mainMenu { align-items: center; }
+  .menuLeft { width: 100%; justify-content: flex-end; padding-bottom: 92px; }
+  .menuLogo { max-width: min(420px, 78vw); }
+  .menuShade { background: linear-gradient(180deg, rgba(4, 3, 6, .45) 0%, rgba(4, 3, 6, .82) 55%, rgba(4, 3, 6, .95) 100%); }
+  .menuSocial { flex-direction: row; }
+}
+/* A quiet control that toggles the menu's staged variation (standing/dancing).
+   It is deliberately small: the scene, not the control, is the point. */
+.menuSceneHint {
+  position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top));
+  z-index: 3; padding: 8px 10px; border: 0; background: rgba(18, 16, 22, .45);
+  color: rgba(242, 238, 242, .55); font: inherit; font-size: 9px; letter-spacing: .04em;
+  cursor: pointer; transition: color .14s ease, background .14s ease;
+}
+.menuSceneHint:hover { color: #fff; background: rgba(58, 55, 63, .8); }
+.menuSceneHint:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
