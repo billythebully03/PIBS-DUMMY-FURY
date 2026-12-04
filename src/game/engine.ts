@@ -13,6 +13,7 @@ import { BAT_LENGTH, BAT_HEIGHT, getBatSprite, drawGuitarShape } from './weaponA
 import { drawPhone, drawHeldAxe, drawDroppedAxe, drawFamilyDesert, drawMercedes, CAR_HALF } from './salamanca';
 import { LedSign, SIGN_WIDTH, SIGN_TOP, SIGN_HEIGHT } from './sign';
 import { drawLantern } from './propArt';
+import { paintWall, paintWallDetails, paintFloor, paintAtmosphere, paintRail, paintColumns } from './arenaArt';
 import { createBrain, updateBrain, roomFor, maybeBit, playBit, drawBits } from './brains';
 // Test-only surface: the brain layer is exercised directly instead of being
 // inferred from the renderer.
@@ -5416,17 +5417,15 @@ function makeBG(W,H,gy,S){
   const c=document.createElement('canvas'),px=S/BODY_PIXEL,worldH=H-WORLD_TOP;
   c.width=Math.ceil(W*px);c.height=Math.ceil(worldH*px);
   let x=c.getContext('2d');x.imageSmoothingEnabled=false;x.scale(px,px);x.translate(0,-WORLD_TOP);
-  // One wall canvas spans both floors. Its gradient, brick courses, grime and
-  // sign glow therefore have no seam at the former top edge of the arena.
-  let g=x.createLinearGradient(0,WORLD_TOP,0,H);
-  g.addColorStop(0,'#050609');g.addColorStop(.35,'#0b0b11');g.addColorStop(2/3,'#0b0910');
-  g.addColorStop(.87,'#221620');g.addColorStop(1,'#150f14');x.fillStyle=g;x.fillRect(0,WORLD_TOP,W,worldH);
-  x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1;
-  for(let row=Math.floor(WORLD_TOP/22);row*22<gy-60;row++){
-    const y=row*22,off=((row%2+2)%2)*30;
-    for(let xx=-off;xx<W;xx+=60)x.strokeRect(xx,y,60,22);
-  }
-  for(let i=0;i<300;i++){x.fillStyle=`rgba(${rnd(60,130)|0},${rnd(25,50)|0},${rnd(25,45)|0},${rnd(.03,.1)})`;x.fillRect(rnd(W),rnd(WORLD_TOP,gy-60),rnd(10,60),rnd(6,22));}
+  // One wall canvas spans both floors, so its stone courses, mortar, damp and
+  // cracks have no seam at the former top edge of the arena. Paint order:
+  // material first, then the low-frequency shading, then the arena's lights.
+  const wallBase=x.createLinearGradient(0,WORLD_TOP,0,H);
+  wallBase.addColorStop(0,'#05060a');wallBase.addColorStop(.55,'#0a0910');wallBase.addColorStop(1,'#120d12');
+  x.fillStyle=wallBase;x.fillRect(0,WORLD_TOP,W,worldH);
+  paintWall(x,W,WORLD_TOP,H-8,1337);
+  paintWallDetails(x,W,WORLD_TOP,gy-70,4242);
+  paintAtmosphere(x,W,WORLD_TOP,gy-40,909);
   // A faint warm halo behind the LED title board; the yellow letters are live
   // (sign.ts) and painted onto the sign layer in front of this panel.
   const signCY=SIGN_TOP+SIGN_HEIGHT*.5,halo=x.createRadialGradient(W/2,signCY,10,W/2,signCY,300);
@@ -5437,16 +5436,16 @@ function makeBG(W,H,gy,S){
   const front=document.createElement('canvas');front.width=c.width;front.height=Math.ceil(H*px);
   x=front.getContext('2d');x.imageSmoothingEnabled=false;x.scale(px,px);
   drawFence(x,W,0,H);
-  x.fillStyle='#17151b';x.fillRect(0,gy-62,W,8);x.fillStyle='rgba(255,255,255,.12)';x.fillRect(0,gy-62,W,1.5);
-  x.fillStyle='#0f0d12';for(let xx=20;xx<W;xx+=70)x.fillRect(xx,gy-54,5,30);
-  x.fillStyle='#101116';x.fillRect(22,0,10,gy-24);x.fillRect(W-32,0,10,gy-24);
-  const ft=gy-24;g=x.createLinearGradient(0,ft,0,H);g.addColorStop(0,'#2d2b33');g.addColorStop(1,'#16151a');x.fillStyle=g;x.fillRect(0,ft,W,H-ft);
+  paintColumns(x,W,gy-24);
+  // Steel barrier: the light band that separates the crowd from the ring.
+  paintRail(x,W,gy-58);
+  const ft=gy-24;const fg=x.createLinearGradient(0,ft,0,H);fg.addColorStop(0,'#2d2b33');fg.addColorStop(1,'#16151a');x.fillStyle=fg;x.fillRect(0,ft,W,H-ft);
+  // Real floor material over the base wash: tiles, seams, wear, grit, sheen.
+  paintFloor(x,W,ft,H,2718);
   x.fillStyle='rgba(0,0,0,.5)';x.fillRect(0,ft,W,3);
-  x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1.2;
-  for(let k=-14;k<=14;k++){x.beginPath();x.moveTo(W/2+k*34,ft);x.lineTo(W/2+k*120,H);x.stroke();}
-  for(let i=1;i<6;i++){const y=ft+(H-ft)*Math.pow(i/6,1.6);x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
-  x.strokeStyle='rgba(255,200,60,.22)';x.lineWidth=3;x.beginPath();x.ellipse(W/2,gy+24,Math.min(W*.4,360),52,0,0,TAU);x.stroke();
-  for(let i=0;i<500;i++){x.fillStyle=`rgba(255,255,255,${rnd(.01,.04)})`;x.fillRect(rnd(W),rnd(ft,H),rnd(1,3),1);}
+  // The arena ring stays as a worn painted circle, not a glowing decal.
+  x.strokeStyle='rgba(214,168,62,.30)';x.lineWidth=3;x.beginPath();x.ellipse(W/2,gy+24,Math.min(W*.4,360),52,0,0,TAU);x.stroke();
+  x.strokeStyle='rgba(255,214,120,.10)';x.lineWidth=1;x.beginPath();x.ellipse(W/2,gy+24,Math.min(W*.4,360)-3,49,0,0,TAU);x.stroke();
   return {back:c,front};
 }
 export function makeUpperBG(W,S){
