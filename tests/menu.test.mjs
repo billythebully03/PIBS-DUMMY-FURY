@@ -183,7 +183,7 @@ test('every character has a default behavior control and concise informal descri
   }
 });
 
-test('the main menu is a real arena scene with a staged NPC, locked items and a physical logo', async () => {
+test('the main menu follows the v18 prototype with live arena thumbnails and a random full NPC', async () => {
   const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
   const menu = await readFile(new URL('../src/GUI/MainMenu.tsx', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
@@ -193,51 +193,75 @@ test('the main menu is a real arena scene with a staged NPC, locked items and a 
   assert.match(app, /\{inMenu && <MainMenu/);
   assert.match(app, /\{!inMenu && <SpawnMenu/);
 
-  // Three Russian entries; only the sandbox is live, the rest open a dialog.
-  for (const label of ['САНДБОКС', 'КАМПАНИЯ', 'НАСТРОЙКИ']) assert.ok(menu.includes(label));
-  assert.match(menu, /В РАЗРАБОТКЕ!!!/);
-  assert.match(menu, /Йоу, мы еще разрабатываем эту фиговину\. Так что подожди! За обновлениями можешь следить в нашем Телеграм-канале/);
-  assert.match(menu, />Окей</);
+  // Prototype structure: brand, three entries, map list, play panel, back, modal.
+  assert.match(menu, /Dummy Fury/);
+  assert.match(menu, /Билд 0\.0\.1\.2_7804/);
+  for (const label of ['Играть', 'Опции', 'Кампания']) assert.ok(menu.includes(`>${label}</button>`), label);
+  assert.match(menu, /Арена/);
+  assert.match(menu, /Скоро\.\.\./);
+  assert.match(menu, /В Разработке!!!/);
+  assert.match(menu, /Играть на карте/);
+  assert.match(menu, /от PIBS/);
+  assert.match(menu, /Назад/);
+  assert.match(menu, /Понял/);
+  assert.match(menu, /Мы пока работаем над этой штукой, так что следи за анонсами в нашем канале или приходи позже/);
+  assert.match(menu, /ID: \{sessionId\}/);
+  assert.match(menu, /Узнать больше об акции/);
+  assert.match(menu, /TikTok: узнать больше об акции/);
+  assert.match(menu, /Telegram: узнать больше об акции/);
+  assert.match(menu, /className=\{stageClass\}/);
+  assert.match(menu, /menu-stage/);
+  assert.match(menu, /map-list/);
+  assert.match(menu, /play-panel/);
+  assert.match(menu, /back-button/);
+  assert.match(menu, /modal-layer/);
+  assert.match(menu, /social-dock/);
+  // Old menu logic is gone except the intermediate loading.
+  assert.doesNotMatch(menu, /createLogoBlood/);
+  assert.doesNotMatch(menu, /menuSceneHint/);
+  assert.doesNotMatch(menu, /САНДБОКС/);
+  assert.doesNotMatch(menu, /Йоу, мы еще разрабатываем/);
 
-  // Social buttons: Telegram at the bottom, TikTok swapping with Instagram.
-  assert.match(menu, /\/icons\/\$\{social\}\.svg/);
-  assert.match(menu, /\/icons\/telegram\.svg/);
-  assert.match(menu, /5000\)/);
-  assert.ok(menu.indexOf('aria-label="Телеграм"') > menu.indexOf('aria-label={social === "tiktok" ? "TikTok" : "Instagram"}'),
-    'Telegram is the bottom button');
+  // Thumbnails are live captures of the arena lower level, not pictures.
+  assert.match(menu, /map-thumb-canvas/);
+  assert.match(menu, /map-preview-canvas/);
+  assert.match(menu, /getElementById\("gameCv"\)/);
+  assert.match(menu, /drawLower/);
+  assert.match(menu, /src\.height \* 0\.52/);
+  assert.match(css, /\.map-thumb-canvas, \.map-preview-canvas\s*\{[^}]*image-rendering:\s*pixelated/s);
+  assert.match(css, /\.menu-stage\.playing \.map-list\s*\{[^}]*opacity:\s*1/s);
+  assert.match(css, /\.menu-stage\.playing ~ \.back-button\s*\{[^}]*opacity:\s*1/s);
+  assert.match(css, /#game\.menu-playing #gameCv\s*\{[^}]*opacity:\s*0/s);
+  assert.match(css, /@keyframes map-card-appear/);
+  assert.match(css, /@keyframes modal-grow/);
+  assert.match(css, /@keyframes social-icon-sway/);
 
-  // Styling follows the reference: no per-item frame, a dark grey hover row,
-  // a blurred backdrop only under the dialog, and a real fade to the loader.
-  assert.match(css, /\.menuItem\s*\{[^}]*border:\s*0/s);
-  assert.match(css, /\.menuItemHot\s*\{[^}]*background:\s*rgba\(58,\s*55,\s*63/s);
-  assert.match(css, /\.menuShadeBlur\s*\{[^}]*backdrop-filter:\s*blur\(/s);
-  assert.match(css, /\.menuLoader\s*\{[^}]*background:\s*#050408/s);
-  assert.match(css, /@keyframes menuDialogGrow/);
-  // The loading dots live in a fixed slot, so the line cannot shift.
+  // Intermediate loading: quick fade to black, spinner, fade back into the game.
+  assert.match(menu, /menu-loading-overlay/);
+  assert.match(menu, /Загрузка/);
+  assert.match(menu, /startLaunch/);
+  assert.match(css, /\.menu-loading-overlay\s*\{[^}]*background:\s*#050408/s);
+  assert.match(css, /\.menu-loading-overlay\.is-in\s*\{[^}]*opacity:\s*1/s);
   assert.match(css, /\.menuDots\s*\{[^}]*min-width:\s*3ch/s);
   assert.match(menu, /"\.repeat\(dots\)\.padEnd\(3/);
 
-  // The logo is code: a random character head replaces the U, and blood is a
-  // small simulation over the letters.
-  const art = await readFile(new URL('../src/GUI/logoArt.ts', import.meta.url), 'utf8');
-  const blood = await readFile(new URL('../src/GUI/logoBlood.ts', import.meta.url), 'utf8');
-  assert.match(art, /LOGO_TOP = "DUMMY"/);
-  assert.match(art, /LOGO_BOTTOM = "FURY"/);
-  assert.match(art, /head: i === 1/);
-  assert.match(blood, /letters\.find\(l => d\.x >= l\.x/);
-  assert.match(blood, /d\.vy \+= 620 \* dt/);
-  assert.doesNotMatch(blood, /Math\.random/);
-  assert.match(menu, /createLogoBlood\(0xb100d\)/);
-
-  // The backdrop is the sandbox itself, staged by the engine rather than
-  // rendered from an image.
+  // Random NPC from all characters, Homelander with full cape physics.
+  assert.match(menu, /import \{ SKINS \} from "\.\.\/Gameplay\/HEROES\/CHARACTERS\/characters"/);
+  assert.match(menu, /SKINS\[Math\.floor\(Math\.random\(\) \* SKINS\.length\)\]/);
   const scene = await readFile(new URL('../src/game/menuScene.ts', import.meta.url), 'utf8');
   assert.match(scene, /spawnProp\(Game, 'table'/);
   assert.match(scene, /spawnProp\(Game, 'radio'/);
   assert.match(scene, /setRadio\(Game, radio, true\)/);
   assert.match(scene, /spawnFighter/);
-  assert.match(scene, /toggleDance/);
+  assert.match(scene, /npc\.updateCape\(dt\)/);
+  assert.match(scene, /npc\.updateTie\(dt\)/);
+  assert.match(scene, /npc\.t \+= dt/);
   const engine = await readFile(new URL('../src/game/engine.ts', import.meta.url), 'utf8');
   assert.match(engine, /createScene\(options\)/);
   assert.match(engine, /if\(menuScene\)\{\s*\n\s*if\(dt>0\)menuScene\.update\(dt\);/);
+  // Pixelify Sans is bundled locally, never from Google Fonts.
+  const main = await readFile(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  assert.match(main, /@fontsource\/pixelify-sans\/400\.css/);
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(pkg.dependencies['@fontsource/pixelify-sans'], 'Pixelify Sans is a local dependency');
 });
