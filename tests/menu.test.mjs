@@ -225,9 +225,10 @@ test('the main menu follows the v18 prototype with live arena thumbnails and a r
   // Thumbnails are live captures of the arena lower level, not pictures.
   assert.match(menu, /map-thumb-canvas/);
   assert.match(menu, /map-preview-canvas/);
-  assert.match(menu, /getElementById\("gameCv"\)/);
-  assert.match(menu, /drawLower/);
-  assert.match(menu, /src\.height \* 0\.52/);
+  assert.match(menu, /captureLowerArena/);
+  assert.match(menu, /captureLowerArena\(thumbCanvasRef\.current\)/);
+  assert.match(menu, /captureLowerArena\(previewCanvasRef\.current\)/);
+  assert.match(css, /\.menu-stage\.launching\s*\{[^}]*opacity:\s*0/s);
   assert.match(css, /\.map-thumb-canvas, \.map-preview-canvas\s*\{[^}]*image-rendering:\s*pixelated/s);
   assert.match(css, /\.menu-stage\.playing \.map-list\s*\{[^}]*opacity:\s*1/s);
   assert.match(css, /\.menu-stage\.playing ~ \.back-button\s*\{[^}]*opacity:\s*1/s);
