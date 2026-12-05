@@ -3,11 +3,13 @@ import { SKINS } from "../Gameplay/HEROES/CHARACTERS/characters";
 
 // Главное меню по прототипу dummy_fury_prototype_v18: левая панель с брендом,
 // список карт, правая панель выбранной карты, соцдок, модалка «В разработке».
-// Фон — настоящая живая сцена движка (menuScene): случайный NPC из всех
-// персонажей, у Хоумлендера — полная физика плаща. Миниатюры карт — живой
-// захват нижнего уровня арены с игрового канваса. Единственная логика,
-// перенесённая из старого меню, — промежуточная загрузка по кнопке
-// «Играть на карте»: быстрое затемнение, спиннер, затем осветление.
+// Фон — настоящая живая сцена движка (menuScene): тёмно-серый #202020 и
+// случайный NPC из всех персонажей (у Хоумлендера — полная физика плаща)
+// со столом и радио справа. Миниатюры карт — снимок нижнего уровня арены,
+// который компонует сам движок (captureLowerArena), без камеры и без
+// затемнения меню. Единственная логика, перенесённая из старого меню, —
+// промежуточная загрузка по кнопке «Играть на карте»: быстрое затемнение,
+// спиннер, затем осветление в игру.
 
 type Props = {
   onStart: () => void;
@@ -15,6 +17,7 @@ type Props = {
   engine: {
     createScene?: (options: { skin: string; seated: boolean }) => any;
     setMenuScene?: (scene: any) => void;
+    captureLowerArena?: (dst: HTMLCanvasElement) => void;
   } | null;
 };
 
@@ -43,9 +46,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   const [skin] = useState(() => SKINS[Math.floor(Math.random() * SKINS.length)]);
 
   const sceneRef = useRef<any>(null);
-  const mapListRef = useRef<HTMLElement | null>(null);
-  const playPanelRef = useRef<HTMLElement | null>(null);
-  const backButtonRef = useRef<HTMLButtonElement | null>(null);
   const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const socialDockRef = useRef<HTMLDivElement | null>(null);
@@ -56,11 +56,13 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   // Живая сцена в движке ставится сразу, ещё под затемнением.
   useEffect(() => {
     onOpenChange?.(true);
+    document.getElementById("game")?.classList.add("menu-open");
     if (!engine?.createScene) return;
     const scene = engine.createScene({ skin, seated: false });
     sceneRef.current = scene;
     engine.setMenuScene?.(scene);
     return () => {
+      document.getElementById("game")?.classList.remove("menu-open");
       engine.setMenuScene?.(null);
       sceneRef.current = null;
       onOpenChange?.(false);
@@ -92,55 +94,9 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     launchTimers.current.forEach(id => window.clearTimeout(id));
   }, []);
 
-  // Раскладка списка карт из прототипа: карточки центрируются в полосе между
-  // кнопкой «Назад» и правой панелью, с отступом 10% с каждой стороны.
-  // Миниатюра и текст делят точную высоту 16:9 при любом размере экрана.
-  useEffect(() => {
-    const mapList = mapListRef.current;
-    const playPanel = playPanelRef.current;
-    const backButton = backButtonRef.current;
-    if (!mapList || !playPanel || !backButton) return;
-    const syncMapCardGeometry = () => {
-      const sampleThumb = mapList.querySelector(".map-card:not(.locked) .map-card-thumb");
-      if (!sampleThumb) return;
-      const thumbWidth = (sampleThumb as HTMLElement).getBoundingClientRect().width;
-      if (thumbWidth < 1) return;
-      const thumbHeight = Math.round(thumbWidth * 9 / 16);
-      mapList.querySelectorAll(".map-card").forEach(card => {
-        const thumb = card.querySelector(".map-card-thumb") as HTMLElement | null;
-        if (thumb) thumb.style.height = `${thumbHeight}px`;
-        const copy = card.querySelector(".map-card-copy") as HTMLElement | null;
-        if (!copy) return;
-        copy.style.height = `${thumbHeight}px`;
-        const title = copy.querySelector(".map-card-title") as HTMLElement | null;
-        const description = copy.querySelector(".map-card-desc") as HTMLElement | null;
-        if (!title || !description) return;
-        const lineHeight = parseFloat(getComputedStyle(description).lineHeight) || 18;
-        const titleHeight = title.getBoundingClientRect().height;
-        const descriptionGap = parseFloat(getComputedStyle(description).marginTop) || 0;
-        const availableTextHeight = Math.max(lineHeight, thumbHeight - titleHeight - descriptionGap);
-        const visibleLines = Math.max(1, Math.min(4, Math.floor(availableTextHeight / lineHeight)));
-        (description as HTMLElement).style.webkitLineClamp = String(visibleLines);
-      });
-    };
-    const updateMapListLayout = () => {
-      const backEdge = backButton.getBoundingClientRect().right;
-      const panelLeft = window.innerWidth - playPanel.offsetWidth;
-      const freeWidth = Math.max(0, panelLeft - backEdge);
-      const gutter = freeWidth * 0.10;
-      mapList.style.left = `${backEdge + gutter}px`;
-      mapList.style.width = `${Math.max(0, freeWidth - gutter * 2)}px`;
-      requestAnimationFrame(syncMapCardGeometry);
-    };
-    updateMapListLayout();
-    window.addEventListener("resize", updateMapListLayout);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateMapListLayout);
-    return () => window.removeEventListener("resize", updateMapListLayout);
-  }, []);
-
-  // Миниатюры вместо картинок: живой захват нижнего уровня арены с игрового
-  // канваса. Нижняя половина кадра, прижатая к правому краю, где стоит сцена
-  // меню (стол, радио, NPC), — в окошки карточки и превью карты.
+  // Миниатюры карт: снимок нижнего уровня арены (зрители, рейлинг,
+  // пол) — его компонует движок из кэшированных слоёв, без камеры и без
+  // тёмного меню-подложки. Рисуем в оба окна: карточку и превью справа.
   useEffect(() => {
     const drawLower = (src: HTMLCanvasElement, dst: HTMLCanvasElement | null) => {
       if (!dst || !src.width || !src.height) return;
@@ -156,15 +112,24 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
       ctx.drawImage(src, sx, sy, srcW, srcH, 0, 0, dst.width, dst.height);
     };
     const capture = () => {
+      if (engine?.captureLowerArena) {
+        try {
+          if (thumbCanvasRef.current) engine.captureLowerArena(thumbCanvasRef.current);
+          if (previewCanvasRef.current) engine.captureLowerArena(previewCanvasRef.current);
+          return;
+        } catch {
+          // Падаем в живой захват, если снимок не сработал.
+        }
+      }
       const src = document.getElementById("gameCv") as HTMLCanvasElement | null;
       if (!src) return;
       drawLower(src, thumbCanvasRef.current);
       drawLower(src, previewCanvasRef.current);
     };
     capture();
-    const id = window.setInterval(capture, 120);
+    const id = window.setInterval(capture, 250);
     return () => window.clearInterval(id);
-  }, []);
+  }, [engine]);
 
   const closeMapSelection = () => {
     if (!playing) return;
@@ -212,14 +177,15 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   }, [modalOpen]);
 
   // Промежуточная загрузка из старого меню: экран плавно, но быстро
-  // затемняется, спиннер «Загрузка…», затем осветление в игру.
+  // затемняется, спиннер «Загрузка…», затем осветление в игру. Оверлей
+  // остаётся полностью тёмным до самого размонтирования меню — интерфейс
+  // выбора не промаргивает на осветлении.
   const startLaunch = () => {
     if (launching) return;
     setLaunching(true);
     launchTimers.current = [
       window.setTimeout(() => setLaunchVisible(true), 30),
-      window.setTimeout(() => setLaunchVisible(false), 700),
-      window.setTimeout(onStart, 980),
+      window.setTimeout(onStart, 1000),
     ];
   };
 
@@ -234,7 +200,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     if (!event.currentTarget.contains(event.relatedTarget as Node)) setSocialOpen(null);
   };
 
-  const stageClass = `menu-stage${playing ? " playing" : ""}${closing ? " closing" : ""}${menuReturned ? " menu-returned" : ""}`;
+  const stageClass = `menu-stage${playing ? " playing" : ""}${closing ? " closing" : ""}${menuReturned ? " menu-returned" : ""}${launching ? " launching" : ""}`;
 
   return (
     <>
@@ -253,7 +219,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
           </section>
         </aside>
 
-        <section className="map-list" ref={mapListRef} aria-label="Выбор карты">
+        <section className="map-list" aria-label="Выбор карты">
           <article className="map-card">
             <div className="map-card-thumb" aria-hidden="true">
               <canvas ref={thumbCanvasRef} className="map-thumb-canvas" width={320} height={180} />
@@ -283,9 +249,9 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
           </article>
         </section>
 
-        <aside className="play-panel" ref={playPanelRef} aria-label="Выбранная карта">
+        <aside className="play-panel" aria-label="Выбранная карта">
           <div className="map-preview" role="img" aria-label="Бесконечно прокручивающийся вид арены">
-            <canvas ref={previewCanvasRef} className="map-preview-canvas" width={480} height={258} />
+            <canvas ref={previewCanvasRef} className="map-preview-canvas" width={480} height={270} />
           </div>
           <h2 className="selected-map-title">Арена</h2>
           <a className="map-author" href="#" onClick={event => event.preventDefault()}>
@@ -335,7 +301,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
         </div>
       </main>
 
-      <button className="back-button" ref={backButtonRef} type="button" aria-label="Назад" onClick={closeMapSelection}>
+      <button className="back-button" type="button" aria-label="Назад" onClick={closeMapSelection}>
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M19 12H5M5 12L12 5M5 12L12 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter" />
         </svg>
