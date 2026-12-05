@@ -11,6 +11,8 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [command, setCommand] = useState<CommandMenu | null>(null);
+  // Bumped once the game engine is created so children get a non-null api.
+  const [, setEngineReady] = useState(0);
   // The main menu is shown once on entry; it also freezes the sandbox HUD so
   // nobody can spawn fighters from the drawer while the menu is up.
   const [inMenu, setInMenu] = useState(true);
@@ -26,6 +28,7 @@ export default function App() {
   useEffect(() => {
     api.current = startGame((menu: CommandMenu | null) => setCommand(menu));
     api.current.setSoundEnabled(soundEnabled);
+    setEngineReady(v => v + 1);
     return () => {
       api.current?.destroy();
       api.current = null;

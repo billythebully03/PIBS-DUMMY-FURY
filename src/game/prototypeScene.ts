@@ -282,7 +282,9 @@ export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane' 
   const cape=new MenuCape();
 
   function resize() {
-    width=window.innerWidth; height=window.innerHeight;
+    // Меню живёт в фиксированном 1710×1112 боксе (menu-box) и масштабируется
+    // transform'ом; сцена всегда рисуется под размер холста, не окна.
+    width=canvas.clientWidth||1710; height=canvas.clientHeight||1112;
     dpr=.25;
     canvas.width=Math.max(1,Math.round(width*dpr));
     canvas.height=Math.max(1,Math.round(height*dpr));

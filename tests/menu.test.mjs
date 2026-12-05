@@ -183,7 +183,7 @@ test('every character has a default behavior control and concise informal descri
   }
 });
 
-test('the main menu follows the v18 prototype with live arena thumbnails and a random full NPC', async () => {
+test('the main menu follows the v18 prototype with a one-shot arena snapshot and a random full NPC', async () => {
   const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
   const menu = await readFile(new URL('../src/GUI/MainMenu.tsx', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
@@ -222,17 +222,28 @@ test('the main menu follows the v18 prototype with live arena thumbnails and a r
   assert.doesNotMatch(menu, /САНДБОКС/);
   assert.doesNotMatch(menu, /Йоу, мы еще разрабатываем/);
 
-  // Thumbnails are live captures of the arena lower level, not pictures.
-  assert.match(menu, /map-thumb-canvas/);
-  assert.match(menu, /map-preview-canvas/);
+  // The arena image loads once and is dropped into both windows as a picture.
+  assert.match(menu, /arenaImage/);
   assert.match(menu, /captureLowerArena/);
-  assert.match(menu, /captureLowerArena\(thumbCanvasRef\.current\)/);
-  assert.match(menu, /captureLowerArena\(previewCanvasRef\.current\)/);
+  assert.doesNotMatch(menu, /thumbCanvasRef/);
+  assert.doesNotMatch(menu, /previewCanvasRef/);
+  assert.match(css, /\.map-card-thumb > img, \.map-preview > img\s*\{[^}]*image-rendering:\s*pixelated/s);
   assert.match(css, /\.menu-stage\.launching\s*\{[^}]*opacity:\s*0/s);
-  assert.match(css, /\.map-thumb-canvas, \.map-preview-canvas\s*\{[^}]*image-rendering:\s*pixelated/s);
   assert.match(css, /\.menu-stage\.playing \.map-list\s*\{[^}]*opacity:\s*1/s);
   assert.match(css, /\.menu-stage\.playing ~ \.back-button\s*\{[^}]*opacity:\s*1/s);
-  assert.match(css, /\.menu-stage\.playing \.scene-canvas\s*\{[^}]*opacity:\s*0/s);
+  // The selection screen keeps the dark-grey prototype world; the arena never shows through.
+  assert.doesNotMatch(css, /\.menu-stage\.playing \.scene-canvas/);
+
+  // Fixed 1710×1112 reference box scaled to the window (same look everywhere);
+  // the full-viewport root paints dark grey so no arena bleeds in from the sides.
+  assert.match(menu, /MENU_REF_WIDTH = 1710/);
+  assert.match(menu, /MENU_REF_HEIGHT = 1112/);
+  assert.match(menu, /className="menu-box"/);
+  assert.match(css, /\.menu-root\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/s);
+  assert.match(css, /\.menu-root\s*\{[^}]*background:\s*#202020/s);
+  assert.match(css, /\.menu-box\s*\{[^}]*width:\s*1710px/s);
+  assert.match(css, /\.menu-box\s*\{[^}]*height:\s*1112px/s);
+  assert.match(css, /\.menu-box\s*\{[^}]*scale\(var\(--menu-scale, 1\)\)/s);
   assert.match(css, /@keyframes map-card-appear/);
   assert.match(css, /@keyframes modal-grow/);
   assert.match(css, /@keyframes social-icon-sway/);

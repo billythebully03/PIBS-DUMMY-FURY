@@ -239,17 +239,29 @@ button { font: inherit; }
   --white: #eeeeee;
   --muted: rgba(238, 238, 238, .58);
   --panel: rgba(0, 0, 0, .7);
-  --panel-width: min(440px, 42vw);
+  --panel-width: 440px;
   --slide-duration: 680ms;
 }
-.menu-stage { position: fixed; inset: 0; overflow: hidden; isolation: isolate; }
+/* Всё меню целиком масштабируется от эталонного 15" MacBook Air
+   (1710×1112) к любому окну: одинаковый вид хоть на листе А4; целиком
+   вписывается и по ширине, и по высоте (transform: scale). */
+.menu-root {
+  position: fixed; inset: 0; z-index: 20;
+  background: #202020; color: var(--white);
+  overflow: hidden; isolation: isolate;
+}
+.menu-box {
+  position: absolute; left: 50%; top: 50%;
+  width: 1710px; height: 1112px;
+  transform: translate(-50%, -50%) scale(var(--menu-scale, 1));
+  overflow: hidden; isolation: isolate;
+}
+.menu-stage { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
 .scene-canvas {
   position: absolute; inset: 0; z-index: 0;
   display: block; width: 100%; height: 100%;
   image-rendering: pixelated; pointer-events: none;
-  opacity: 1; transition: opacity 190ms ease;
 }
-.menu-stage.playing .scene-canvas { opacity: 0; }
 .left-panel,
 .play-panel {
   position: absolute; top: 0; z-index: 2;
@@ -305,7 +317,7 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 .brand-block { display: flex; flex-direction: column; align-items: flex-start; margin: 0 0 58px; }
 .game-title {
   margin: 0; color: var(--white); font-family: "Pixelify Sans", "Courier New", monospace;
-  font-size: clamp(38px, 3.8vw, 52px); line-height: 1; font-weight: 400; letter-spacing: 0; white-space: nowrap;
+  font-size: 52px; line-height: 1; font-weight: 400; letter-spacing: 0; white-space: nowrap;
 }
 .build-label { margin-top: 9px; color: rgba(238, 238, 238, .62); font-size: 12px; line-height: 1; letter-spacing: .3px; }
 .menu-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
@@ -343,7 +355,7 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(88px, min(34%, clamp(88px, 16vw, 210px))) minmax(0, 1fr);
+  grid-template-columns: minmax(88px, min(34%, 210px)) minmax(0, 1fr);
   align-items: stretch;
   gap: 18px;
   padding: 16px;
@@ -433,7 +445,7 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 }
 .map-preview {
   width: 100%;
-  height: clamp(150px, 22vh, 220px);
+  height: 220px;
   margin: 0 0 22px;
   display: block;
   overflow: hidden;
@@ -550,27 +562,6 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 .modal h2 { margin: 0 0 20px; color: var(--white); font-size: 27px; line-height: 1.15; font-weight: 400; }
 .modal p { margin: 0 auto 30px; max-width: 360px; color: rgba(238, 238, 238, .82); font-size: 16px; line-height: 1.55; }
 .modal-confirm { min-width: 120px; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--white); font: inherit; font-size: 17px; cursor: pointer; }
-@media (max-width: 600px) {
-  :root { --panel-width: min(42vw, 260px); }
-  .left-panel { min-width: 0; padding: 42px 32px; }
-  .play-panel { min-width: 0; padding: 78px 22px 28px; }
-  .map-card {
-    grid-template-columns: minmax(64px, min(34%, clamp(58px, 18vw, 104px))) minmax(0,1fr);
-    min-height: 0;
-    gap: 10px;
-    padding: 10px;
-  }
-  .map-card-thumb { height: auto; aspect-ratio: 16 / 9; }
-  .map-card-copy { height: auto; min-height: 0; }
-  .map-card.locked .map-card-copy { display: flex; }
-  .map-card-title { font-size: 19px; }
-  .map-card-desc { margin-top: 6px; font-size: 11px; line-height: 1.3; -webkit-line-clamp: 2; }
-  .map-preview { height: 140px; }
-  .selected-map-title { font-size: 28px; }
-  .game-title { font-size: 46px; }
-  .session-id { top: 18px; right: 18px; }
-  .play-actions { left: 22px; right: 22px; bottom: 18px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .left-panel { animation-duration: 1ms; }
   .menu-stage.playing .left-panel, .menu-stage.playing .play-panel, .menu-stage.closing .left-panel, .menu-stage.closing .play-panel { transition-duration: 1ms; }
@@ -686,25 +677,16 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 .social-item.social-telegram .social-icon-button svg,
 .social-item.social-telegram .social-icon-button .social-pixel-icon { animation-delay: -1.05s; }
 .social-icon-button:focus-visible { outline: 1px solid #eeeeee; outline-offset: 3px; }
-@media (max-width: 600px) {
-  .social-dock { right: 14px; bottom: 14px; gap: 8px; }
-  .social-item { width: 40px; height: 42px; }
-  .social-item::before { height: 40px; }
-  .social-item.is-open { width: min(230px, calc(100vw - 28px)); }
-  .social-icon-button { width: 40px; height: 42px; }
-  .social-icon-button svg, .social-icon-button .social-pixel-icon { width: 30px; height: 30px; }
-  .social-label { height: 42px; font-size: 12px; right: 46px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .social-item, .social-item::before, .social-label { transition-duration: 1ms !important; transition-delay: 0ms !important; }
 }
 
 /* Плитки-картинки карт: живой кадр нижнего уровня арены (16:9) без вечного
    мигания заглушек, когда снимок доступен. */
-.map-thumb-canvas, .map-preview-canvas {
+.map-card-thumb > img, .map-preview > img {
   position: relative; z-index: 1;
   display: block; width: 100%; height: 100%;
-  image-rendering: pixelated;
+  object-fit: cover; image-rendering: pixelated;
 }
 /* Переход к игре: вся сцена выбора скрывается за тёмным оверлеем —
    никакого мелькания интерфейса при осветлении. */
