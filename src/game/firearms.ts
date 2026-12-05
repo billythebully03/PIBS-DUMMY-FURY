@@ -10,8 +10,8 @@ function segmentDistance(x,y,a,b){
   return Math.hypot(x-a.x-dx*t,y-a.y-dy*t);
 }
 export function bulletZone(f,x,y){
-  const r=f?.rig;if(!r||f.gorePieces)return null;
-  if(!f.headDestroyed&&Math.hypot(x-r.head.x,y-(r.head.y-6))<18)return {zone:'head',part:'head'};
+  const r=f?.rig;if(!r)return null;
+  if(Math.hypot(x-r.head.x,y-(r.head.y-6))<18)return {zone:'head',part:'head'};
   if(segmentDistance(x,y,r.neck,r.pel)<17)return {zone:'torso',part:'torso'};
   for(const side of ['N','F']){
     if(segmentDistance(x,y,r.sh,r['e'+side])<8)return {zone:'torso',side,part:'u'+side};

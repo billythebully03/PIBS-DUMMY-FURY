@@ -1,11 +1,9 @@
 // @ts-nocheck
 import Matter from 'matter-js';
-import { setRadio } from './radio';
 import { drawProceduralProp, drawBathFront, drawPropLight } from './propArt';
 import { drawWeaponProp } from './weaponArt';
 
-// Props retain their own rigid-body physics. In the social sandbox people
-// pass through them unless they deliberately sit, pick up, or strike one.
+// Interactive props retain rigid-body physics and remain solid combat obstacles.
 export type PropKind = 'table' | 'chair' | 'radio' | 'microphone' | 'lamp' | 'bat' | 'guitar' | 'pistol' | 'plant' | 'bath';
 export const PROP_KINDS = ['table', 'chair', 'radio', 'microphone', 'lamp', 'bat', 'guitar', 'pistol', 'plant', 'bath'] as const;
 export const CARRY_KINDS = ['radio','lamp','bat','guitar','pistol'];
@@ -18,9 +16,8 @@ export function canCarry(f,p){
   if(current&&!WEAPON_KINDS.includes(current.kind))return false;
   return !f.weaponSlots?.[slot]&&(!current||weaponSlot(current.kind)!==slot);
 }
-// Shared by the chair orientation and the speaker/listener AI.
+// The nearest microphone takes precedence when a chair is oriented in the editor.
 export const MICROPHONE_RADIUS = 420;
-export const RADIO_PICKUP_GRAB_AT = .4, RADIO_PICKUP_LIFT_DURATION = 1.2;
 const { Engine, Bodies, Body, Composite, Events, Sleeping } = Matter;
 const STEP = 1 / 120, BRIDGE = -610, TOP = -1080;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -121,13 +118,7 @@ export function flipProp(game,p){
 }
 export function removeProp(game,p){
   if(!p||!game.props.includes(p))return false;
-  if(p.kind==='radio')setRadio(game,p,false);
-  if(p.occupiedBy){
-    const f=p.occupiedBy;p.occupiedBy=null;
-    if(f.seatProp===p)f.seatProp=null;
-    if(f.bathProp===p){f.bathProp=null;f.wetTime=12;}
-    if(['sit_enter','social_sit','sit_exit','bath_enter','social_bath','bath_exit'].includes(f.state)){f.state='idle';f.st=0;}
-  }
+  p.occupiedBy=null;
   if(p.holder){
     const owner=p.holder;
     if(owner.carriedProp===p||Object.values(owner.weaponSlots||{}).includes(p))dropCarried(owner,p);
@@ -155,7 +146,6 @@ export function drawProp(g,p) {
   if(p.kind==='fragment')drawFragment(g,p,kind);
   else if(['bat','guitar','pistol'].includes(p.kind))drawWeaponProp(g,p);
   else drawProceduralProp(g,p);
-  if(p.kind==='radio'&&p.playing){g.fillStyle='#f4b582';g.fillRect(p.w*.145,-p.h*.045,3,3);}
   g.restore();
 }
 export function drawProps(g,game) {
@@ -320,9 +310,7 @@ export function updateProps(game,dt){
   if(game.props.some(p=>p.kind==='microphone'))orientChairs(game);
 }
 export function disposeProps(game){
-  for(const p of game.props)if(p.kind==='radio')setRadio(game,p,false);
   if(game.propPhysics){Composite.clear(game.propPhysics.engine.world,false,true);Engine.clear(game.propPhysics.engine);game.propPhysics=null;}
-  game.radioNotes=[];
 }
 
 export function carriedWeapons(f){
@@ -374,8 +362,7 @@ export function stowsCarriedWeapon(f,p=f?.carriedProp){
   if(p!==f.carriedProp)return true;
   if(p.kind==='pistol')return !(f.gunDraw>.001&&['idle','run','pistol_fire','pistol_reload'].includes(f.state));
   if(f.state==='attack'&&!f.boxing)return false;
-  // Small weapons rest at the hip; larger ones go on the back. Both are
-  // ready in combat, while social actions keep the hands free.
+  // Small weapons rest at the hip; larger ones go on the back until combat starts.
   return !((f.peaceful===false||f.combatTarget)&&['idle','run','hop','air','dash'].includes(f.state));
 }
 function positionItem(f,p){
@@ -383,11 +370,7 @@ function positionItem(f,p){
   p.floor=f.gy;p.vx=p.vy=p.spin=0;
   const stowed=stowsCarriedWeapon(f,p);p.carriedStowed=stowed;
   let x,y,angle,facing=1,flip=1;
-  if(p.kind==='radio'){
-    // Its near bottom corner rests on the shoulder; the rest sits behind
-    // the portrait rather than spanning the face or penetrating the chest.
-    x=R.sh.x-f.dir*(p.w*.5+4);y=R.sh.y-p.h*.5+2;angle=0;facing=f.dir;
-  }else if(stowed&&weaponSlot(p.kind)==='holster'){
+  if(stowed&&weaponSlot(p.kind)==='holster'){
     // Barrel/blade down beside the rear hip, never over the face or hands.
     x=R.pel.x-f.dir*22;y=R.pel.y+6;angle=Math.PI/2;flip=f.dir;
   }else if(stowed){
@@ -415,19 +398,8 @@ function positionItem(f,p){
     angle=p.kind==='lamp'?0:f.dir*.22;facing=f.dir;
   }
   if(p.pickupFrom&&f.state==='prop_pickup'){
-    const start=p.pickupFrom,duration=p.kind==='radio'?RADIO_PICKUP_LIFT_DURATION:.4;
-    const progress=(f.st-RADIO_PICKUP_GRAB_AT)/duration;
-    const u=p.kind==='radio'?clamp(progress,0,1):ease(progress);
-    if(p.kind==='radio'){
-      // First bring the box up in front of the chest, then guide its inner
-      // corner onto the shoulder. Both endpoints follow the moving rig.
-      const middle={x:R.sh.x+f.dir*p.w*.18,y:R.sh.y+p.h*.43};
-      if(u<.55){const t=ease(u/.55);x=lerp(start.x,middle.x,t);y=lerp(start.y,middle.y,t);}
-      else {
-        const t=ease((u-.55)/.45);
-        x=lerp(middle.x,x,t);y=lerp(middle.y,y,t)-Math.sin(Math.PI*t)*34;
-      }
-    }else{x=lerp(start.x,x,u);y=lerp(start.y,y,u);}
+    const start=p.pickupFrom,u=ease(clamp((f.st-.4)/.4,0,1));
+    x=lerp(start.x,x,u);y=lerp(start.y,y,u);
     const da=Math.atan2(Math.sin(angle-start.angle),Math.cos(angle-start.angle));angle=start.angle+da*u;
   }else p.pickupFrom=null;
   p.x=x;p.y=y;p.angle=angle;p.facing=facing;p.weaponFlip=flip;
@@ -471,9 +443,6 @@ function topAt(p,x){
   return Number.isFinite(top)?top:null;
 }
 export function ragdollSurface(game,f,point,previousBottom){
-  // In the playable social sandbox furniture lives on a separate layer: it
-  // can be used deliberately, but cannot catch falling bodies or feet.
-  if(game.socialMode)return null;
   const bottom=point.y+point.r;let best=null;
   for(const p of [...game.props,...game.propDebris]){
     if(!availableSurface(p,f.gy))continue;const top=topAt(p,point.x);
@@ -482,7 +451,6 @@ export function ragdollSurface(game,f,point,previousBottom){
   }return best;
 }
 export function ragdollFloor(game,f,point){
-  if(game.socialMode)return {top:f.gy,prop:null};
   let floor=f.gy,best=null;
   for(const p of [...game.props,...game.propDebris]){
     if(!availableSurface(p,f.gy))continue;const top=topAt(p,point.x),bottom=point.y+point.r;
@@ -508,9 +476,9 @@ function shiftProp(game,p,dx){
   p.x=target;return p.x-start;
 }
 export function resolveFighterProps(game,dt,previous){
-  if(game.socialMode||(!game.props.length&&!game.propDebris.length))return;
+  if(!game.props.length&&!game.propDebris.length)return;
   for(const f of game.fighters){
-    if(!f.visible||!f.rig||['ragdoll','lamp_hang','sit_enter','social_sit','sit_exit'].includes(f.state)||f.gorePieces)continue;
+    if(!f.visible||!f.rig||['ragdoll','lamp_hang'].includes(f.state))continue;
     const old=previous?.get(f)||{x:f.x,y:f.y,vy:f.vy,floor:f.gy};
     if(Math.abs(old.floor-f.gy)>30){f.propSupport=null;continue;}
     const support=f.propSupport;
@@ -554,10 +522,10 @@ export function resolveFighterProps(game,dt,previous){
   }
 }
 export function navigateProps(game,f,dt){
-  if(game.socialMode||!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx)return false;
+  if(!game.props.length||f.skin==='hector'||f.hp<=0||!['idle','run'].includes(f.state)||!f.ctrl.mx)return false;
   f.propDecisionT=Math.max(0,(f.propDecisionT||0)-dt);if(f.propDecisionT>0)return false;
   const dir=Math.sign(f.ctrl.mx),feet=f.gy-f.y;
-  const candidates=game.props.filter(p=>availableSurface(p,f.gy)&&p!==f.socialGoal?.target).map(p=>{
+  const candidates=game.props.filter(p=>availableSurface(p,f.gy)).map(p=>{
     const b=propBounds(p);return {p,edge:(p.x-f.x)*dir-b.ex-18,height:feet-b.top};
   }).filter(o=>o.edge>=-8&&o.edge<=55&&o.height>18&&o.height<=155).sort((a,b)=>a.edge-b.edge);
   if(!candidates.length)return false;
