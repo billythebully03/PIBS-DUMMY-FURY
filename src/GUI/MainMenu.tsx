@@ -7,12 +7,21 @@ import type { PrototypeSceneHandle } from "../game/prototypeScene";
 // (#202020) справа со столом, радио и танцующим NPC; левая панель, список
 // карт, правая панель, соцдок, модалка. Всё как в прототипе, включая
 // JS-геометрию списка карт и растрирование соцконок под пиксель-арт.
+// Всё меню масштабируется transform'ом от эталонного 1710×1112 (15" MacBook
+// Air) и целиком вписывается в любое окно — одинаковый вид хоть на А4.
 // Единственное перенесённое из старого меню — промежуточный экран загрузки
 // по «Играть на карте»: быстрое затемнение, спиннер, осветление в игру.
 // Отличия от прототипа (ранее согласованы): NPC — случайный из всех скинов
 // игры (не три облегчённых), у Хоумлендера — верлет-плащ движка; вместо
-// пустых картинок-заглушек в окнах карт — живой кадр нижнего уровня арены
-// (captureLowerArena).
+// пустых картинок-заглушек в окнах карт — снимок нижнего уровня арены
+// (captureLowerArena), вставляемый как обычная картинка, когда готов.
+
+// Эталонное логическое разрешение 15" MacBook Air: меню масштабируется
+// от этого размера ко всему окну (целиком вписывается).
+export const MENU_REF_WIDTH = 1710;
+export const MENU_REF_HEIGHT = 1112;
+const computeMenuScale = () =>
+  typeof window === "undefined" ? 1 : Math.min(window.innerWidth / MENU_REF_WIDTH, window.innerHeight / MENU_REF_HEIGHT);
 
 type Props = {
   onStart: () => void;
@@ -38,6 +47,8 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   const [socialOpen, setSocialOpen] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [launchVisible, setLaunchVisible] = useState(false);
+  const [menuScale, setMenuScale] = useState(computeMenuScale);
+  const [arenaImage, setArenaImage] = useState<string | null>(null);
   const [dots, setDots] = useState(1);
   const [sessionId] = useState(() => {
     const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -52,12 +63,17 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   const mapListRef = useRef<HTMLElement | null>(null);
   const playPanelRef = useRef<HTMLElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
-  const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const socialDockRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeTimer = useRef<number | null>(null);
   const launchTimers = useRef<number[]>([]);
+
+  // Единый масштаб меню под любые окна.
+  useEffect(() => {
+    const onResize = () => setMenuScale(computeMenuScale());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   // Живая сцена прототипа: тёмно-серый фон, стол, радио и танцующий NPC.
   useEffect(() => {
@@ -73,21 +89,29 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skin]);
 
-  // Миниатюры карт: живой кадр нижнего уровня арены (16:9) в окно карточки
-  // и в превью справа. Без арены движка окно остаётся заглушкой прототипа.
+  // Картинка арены: один снимок нижнего уровня (16:9), вставляется сразу
+  // в оба окна как обычное изображение. Пока его нет, окна показывают
+  // мигающую заглушку прототипа.
   useEffect(() => {
-    const capture = () => {
-      if (!engine?.captureLowerArena) return;
+    if (!engine?.captureLowerArena) return;
+    let alive = true;
+    let tries = 0;
+    const attempt = () => {
+      if (!alive) return;
+      const dst = document.createElement("canvas");
+      dst.width = 480;
+      dst.height = 270;
       try {
-        if (thumbCanvasRef.current) engine.captureLowerArena(thumbCanvasRef.current);
-        if (previewCanvasRef.current) engine.captureLowerArena(previewCanvasRef.current);
+        engine.captureLowerArena?.(dst);
+        const url = dst.toDataURL("image/png");
+        if (alive) setArenaImage(url);
       } catch {
-        // Оставляем заглушку, как в прототипе.
+        tries += 1;
+        if (tries < 12 && alive) window.setTimeout(attempt, 250);
       }
     };
-    capture();
-    const id = window.setInterval(capture, 250);
-    return () => window.clearInterval(id);
+    attempt();
+    return () => { alive = false; };
   }, [engine]);
 
   // Модалка подсвечивает левую панель, как body.modal-open в прототипе.
@@ -119,7 +143,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     const syncMapCardGeometry = () => {
       const sampleThumb = mapList.querySelector(".map-card:not(.locked) .map-card-thumb");
       if (!sampleThumb) return;
-      const thumbWidth = (sampleThumb as HTMLElement).getBoundingClientRect().width;
+      const thumbWidth = (sampleThumb as HTMLElement).offsetWidth;
       if (thumbWidth < 1) return;
       const thumbHeight = Math.round(thumbWidth * 9 / 16);
       mapList.querySelectorAll(".map-card").forEach(card => {
@@ -140,8 +164,8 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
       });
     };
     const updateMapListLayout = () => {
-      const backEdge = backButton.getBoundingClientRect().right;
-      const panelLeft = window.innerWidth - playPanel.offsetWidth;
+      const backEdge = backButton.offsetLeft + backButton.offsetWidth;
+      const panelLeft = MENU_REF_WIDTH - playPanel.offsetWidth;
       const freeWidth = Math.max(0, panelLeft - backEdge);
       const gutter = freeWidth * 0.10;
       mapList.style.left = `${backEdge + gutter}px`;
@@ -254,8 +278,9 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   const stageClass = `menu-stage${playing ? " playing" : ""}${closing ? " closing" : ""}${menuReturned ? " menu-returned" : ""}${launching ? " launching" : ""}`;
 
   return (
-    <>
-      <main className={stageClass} aria-label="Главное меню">
+    <div className="menu-root">
+      <div className="menu-box" style={{ "--menu-scale": menuScale } as any}>
+        <main className={stageClass} aria-label="Главное меню">
         <canvas className="scene-canvas" ref={sceneCanvasRef} aria-hidden="true" />
         <aside className="left-panel">
           <section className="menu-content" aria-label="Главное меню">
@@ -274,7 +299,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
         <section className="map-list" ref={mapListRef} aria-label="Выбор карты">
           <article className="map-card">
             <div className="map-card-thumb" aria-hidden="true">
-              <canvas ref={thumbCanvasRef} className="map-thumb-canvas" width={320} height={180} />
+              {arenaImage && <img src={arenaImage} alt="" />}
             </div>
             <div className="map-card-copy">
               <h2 className="map-card-title">Арена</h2>
@@ -303,7 +328,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
 
         <aside className="play-panel" ref={playPanelRef} aria-label="Выбранная карта">
           <div className="map-preview" role="img" aria-label="Бесконечно прокручивающийся вид арены">
-            <canvas ref={previewCanvasRef} className="map-preview-canvas" width={480} height={270} />
+            {arenaImage && <img src={arenaImage} alt="" />}
           </div>
           <h2 className="selected-map-title">Арена</h2>
           <a className="map-author" href="#" onClick={event => event.preventDefault()}>
@@ -377,6 +402,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
           <p className="menuLoadingText">Загрузка<span className="menuDots">{".".repeat(dots).padEnd(3, "\u00a0")}</span></p>
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }
