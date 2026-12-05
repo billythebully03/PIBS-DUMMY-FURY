@@ -232,10 +232,21 @@ test('the main menu follows the v18 prototype with live arena thumbnails and a r
   assert.match(css, /\.map-thumb-canvas, \.map-preview-canvas\s*\{[^}]*image-rendering:\s*pixelated/s);
   assert.match(css, /\.menu-stage\.playing \.map-list\s*\{[^}]*opacity:\s*1/s);
   assert.match(css, /\.menu-stage\.playing ~ \.back-button\s*\{[^}]*opacity:\s*1/s);
-  assert.match(css, /#game\.menu-playing #gameCv\s*\{[^}]*opacity:\s*0/s);
+  assert.match(css, /\.menu-stage\.playing \.scene-canvas\s*\{[^}]*opacity:\s*0/s);
   assert.match(css, /@keyframes map-card-appear/);
   assert.match(css, /@keyframes modal-grow/);
   assert.match(css, /@keyframes social-icon-sway/);
+
+  // Prototype scene: own canvas, dark-grey world with the dancing NPC.
+  assert.match(menu, /scene-canvas/);
+  assert.match(menu, /createPrototypeScene/);
+  const sceneSrc = await readFile(new URL('../src/game/prototypeScene.ts', import.meta.url), 'utf8');
+  assert.match(sceneSrc, /g\.fillStyle='#202020'/);
+  assert.match(sceneSrc, /MENU_SKIN_SPRITES/);
+  assert.match(sceneSrc, /class MenuCape/);
+  const engineSrc = await readFile(new URL('../src/game/engine.ts', import.meta.url), 'utf8');
+  assert.match(engineSrc, /export const MENU_SKIN_SPRITES=SK_/);
+  assert.match(engineSrc, /captureLowerArena\(dst\)/);
 
   // Intermediate loading: quick fade to black, spinner, fade back into the game.
   assert.match(menu, /menu-loading-overlay/);
