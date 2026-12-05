@@ -988,6 +988,8 @@ for (const k in DEF) {
 }
 // Composite blood into each original limb sprite, not into world space. The
 // alpha mask and the usual limb transform keep stains on the moving skin.
+// Все пиксельные спрайты, нужные сцене меню (все скины механики DEF).
+export const MENU_SKIN_SPRITES=SK_;
 const STAINED_SKIN_CACHE=new WeakMap();
 function stainedSkinSprite(sprite,part,level){
   if(!sprite||!level)return sprite;
@@ -6312,13 +6314,6 @@ const Game={
     ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.clearRect(0,0,this.cv.width,this.cv.height);
     ctx.setTransform(S,0,0,S,0,0);
     ctx.imageSmoothingEnabled=false;
-    // Главное меню: вместо арены рисуем ровный тёмно-серый фон под сцену
-    // (стол, радио, NPC справа), камеру и слои бойцов оставляем как есть.
-    const menuBackdrop=!!this.menuBackdrop;
-    if(menuBackdrop){
-      ctx.fillStyle='#202020';
-      ctx.fillRect(0,0,W,H);
-    }
     if(this.special?.phase==='desert'){
       drawFamilyCutaway(this,ctx,W,H,this.special);
       drawCinematicBars(ctx,W,H,this.special);return;
@@ -6331,65 +6326,57 @@ const Game={
     if(camera){ctx.translate(W/2,H/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);}
     const viewY=camera?clamp(camera.y-H/2,WORLD_TOP,0):0;
     for(const layer of [this.ropeLayer,this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
-    if(!menuBackdrop)ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
+    ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
     // The LED title is live: letters flicker and drop out, see sign.ts.
-    if(!menuBackdrop&&this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_TOP);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
+    if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_TOP);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
     // Upper rope runs belong behind the platform; the bridge then hides them.
-    if(!menuBackdrop){
-      clearPixelLayer(this.ropeLayer);
-      for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
-      ctx.drawImage(this.ropeLayer.canvas,0,viewY,W,H);
-      ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
-    }
-    // Keep the crowd layer fresh in menu mode too: captureLowerArena() uses it
-    // to build the map thumbnails shown in the menu.
+    clearPixelLayer(this.ropeLayer);
+    for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
+    ctx.drawImage(this.ropeLayer.canvas,0,viewY,W,H);
+    ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
     clearPixelLayer(this.audienceLayer);
     if(this.audience)this.audience.draw(this.audienceLayer.ctx);
-    if(!menuBackdrop)ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
-    if(!menuBackdrop)ctx.drawImage(this.bg.front,0,0,W,H);
-    if(!menuBackdrop){
-      clearPixelLayer(this.lampLayer);
-      for(const lamp of this.lamps){drawLampRope(this.lampLayer.ctx,lamp,'lower');drawLamp(this.lampLayer.ctx,lamp);}
-      if(viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-140)drawBridgeLantern(this.lampLayer.ctx,W,this.time);
-      ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
-      ctx.drawImage(this.dc,0,0,W,H);
+    ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
+    ctx.drawImage(this.bg.front,0,0,W,H);
+    clearPixelLayer(this.lampLayer);
+    for(const lamp of this.lamps){drawLampRope(this.lampLayer.ctx,lamp,'lower');drawLamp(this.lampLayer.ctx,lamp);}
+    if(viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-140)drawBridgeLantern(this.lampLayer.ctx,W,this.time);
+    ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
+    ctx.drawImage(this.dc,0,0,W,H);
+    const blood=this.fx.bloodField;
+    if(this.bloodVersion!==blood.version){
+      clearPixelLayer(this.bloodLayer);blood.drawBase(this.bloodLayer.ctx);
+      clearPixelLayer(this.puddleMaskLayer);blood.drawReflectionMask(this.puddleMaskLayer.ctx,this.puddleMaskLayer.scale);
+      if(!blood.hasPuddles())clearPixelLayer(this.reflectionLayer);
+      this.bloodVersion=blood.version;
     }
-    if(!menuBackdrop){
-      const blood=this.fx.bloodField;
-      if(this.bloodVersion!==blood.version){
-        clearPixelLayer(this.bloodLayer);blood.drawBase(this.bloodLayer.ctx);
-        clearPixelLayer(this.puddleMaskLayer);blood.drawReflectionMask(this.puddleMaskLayer.ctx,this.puddleMaskLayer.scale);
-        if(!blood.hasPuddles())clearPixelLayer(this.reflectionLayer);
-        this.bloodVersion=blood.version;
+    ctx.drawImage(this.bloodLayer.canvas,0,0,W,H);
+    if(viewY<0){
+      if(this.bridgeBloodVersion!==blood.version||this.bridgeBloodOffset!==viewY){
+        this.bridgeBloodLayer.offsetY=viewY;clearPixelLayer(this.bridgeBloodLayer);blood.drawBase(this.bridgeBloodLayer.ctx);
+        clearPixelLayer(this.bridgePuddleMaskLayer);
+        blood.drawReflectionMask(this.bridgePuddleMaskLayer.ctx,this.bridgePuddleMaskLayer.scale,viewY);
+        this.bridgeBloodVersion=blood.version;this.bridgeBloodOffset=viewY;
       }
-      ctx.drawImage(this.bloodLayer.canvas,0,0,W,H);
-      if(viewY<0){
-        if(this.bridgeBloodVersion!==blood.version||this.bridgeBloodOffset!==viewY){
-          this.bridgeBloodLayer.offsetY=viewY;clearPixelLayer(this.bridgeBloodLayer);blood.drawBase(this.bridgeBloodLayer.ctx);
-          clearPixelLayer(this.bridgePuddleMaskLayer);
-          blood.drawReflectionMask(this.bridgePuddleMaskLayer.ctx,this.bridgePuddleMaskLayer.scale,viewY);
-          this.bridgeBloodVersion=blood.version;this.bridgeBloodOffset=viewY;
-        }
-        ctx.drawImage(this.bridgeBloodLayer.canvas,0,viewY,W,H);
-        const bridgeVisible=viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-3;
-        if(bridgeVisible&&blood.hasPuddles(BRIDGE_Y)){
-          this.bridgeReflectionLayer.offsetY=viewY;clearPixelLayer(this.bridgeReflectionLayer);
-          blood.drawReflections(this.bridgeReflectionLayer.ctx,this.fighters,this.time,this.bridgePuddleMaskLayer.canvas,drawReflectedFighter,BRIDGE_Y);
-          ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.bridgeReflectionLayer.canvas,0,viewY,W,H);ctx.restore();
-        }
+      ctx.drawImage(this.bridgeBloodLayer.canvas,0,viewY,W,H);
+      const bridgeVisible=viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-3;
+      if(bridgeVisible&&blood.hasPuddles(BRIDGE_Y)){
+        this.bridgeReflectionLayer.offsetY=viewY;clearPixelLayer(this.bridgeReflectionLayer);
+        blood.drawReflections(this.bridgeReflectionLayer.ctx,this.fighters,this.time,this.bridgePuddleMaskLayer.canvas,drawReflectedFighter,BRIDGE_Y);
+        ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.bridgeReflectionLayer.canvas,0,viewY,W,H);ctx.restore();
       }
-      const floorVisible=!camera||camera.y+H/(2*camera.zoom)>=blood.ground-3;
-      if(floorVisible&&blood.hasPuddles(blood.ground)){
-        clearPixelLayer(this.reflectionLayer);
-        blood.drawReflections(this.reflectionLayer.ctx,this.fighters,this.time,this.puddleMaskLayer.canvas,drawReflectedFighter);
-        ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.reflectionLayer.canvas,0,0,W,H);ctx.restore();
-      }
-      // fading laser scorch marks on the floor / walls
-      if(this.fx.marks.length){
-        clearPixelLayer(this.markLayer);
-        this.fx.drawMarks(this.markLayer.ctx);
-        ctx.drawImage(this.markLayer.canvas,0,viewY,W,H);
-      }
+    }
+    const floorVisible=!camera||camera.y+H/(2*camera.zoom)>=blood.ground-3;
+    if(floorVisible&&blood.hasPuddles(blood.ground)){
+      clearPixelLayer(this.reflectionLayer);
+      blood.drawReflections(this.reflectionLayer.ctx,this.fighters,this.time,this.puddleMaskLayer.canvas,drawReflectedFighter);
+      ctx.save();ctx.globalAlpha=.16;ctx.drawImage(this.reflectionLayer.canvas,0,0,W,H);ctx.restore();
+    }
+    // fading laser scorch marks on the floor / walls
+    if(this.fx.marks.length){
+      clearPixelLayer(this.markLayer);
+      this.fx.drawMarks(this.markLayer.ctx);
+      ctx.drawImage(this.markLayer.canvas,0,viewY,W,H);
     }
     // Real wooden props and released planks use world coordinates on either
     // floor. Held chairs are drawn with their fighter later in the stack.
@@ -6565,40 +6552,36 @@ const Game={
         drawDizzyStars(this.fxLayer.ctx,f);
       }
     }
-    if(!menuBackdrop){
-      this.fx.draw(this.fxLayer.ctx);
-      drawFirearms(this.fxLayer.ctx,this);
-    }
+    this.fx.draw(this.fxLayer.ctx);
+    drawFirearms(this.fxLayer.ctx,this);
     drawRadioNotes(this.fxLayer.ctx,this);
-    if(!menuBackdrop&&this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
+    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
     // Bits are character acting, not sandbox UI: a phone or a wave has to show
     // in the arena as well, or the brain's best moments stay invisible.
-    if(!menuBackdrop)drawBits(this.fxLayer.ctx,this);
+    drawBits(this.fxLayer.ctx,this);
     ctx.drawImage(this.fxLayer.canvas,0,viewY,W,H);
-    if(!menuBackdrop&&this.fx.laserSparks.length){
+    if(this.fx.laserSparks.length){
       clearPixelLayer(this.laserLayer);this.fx.drawLaserSparks(this.laserLayer.ctx);
       ctx.drawImage(this.laserLayer.canvas,0,viewY,W,H);
     }
 
-    if(!menuBackdrop){
-      ctx.save();ctx.globalCompositeOperation='lighter';
-      for(const lamp of this.lamps){
-        if(lamp.detached)continue;
-        const lx=lamp.x,ly=lamp.y+18,r=380,fl=.96+Math.sin(this.time*2.3+lx*.01)*.025;
-        const g=ctx.createRadialGradient(lx,ly,0,lx,ly,r);
-        // Fill the entire gradient: truncating its bounds makes hard light bands.
-        g.addColorStop(0,`rgba(255,215,150,${.24*fl})`);
-        g.addColorStop(.22,`rgba(255,215,150,${.14*fl})`);
-        g.addColorStop(.5,`rgba(255,215,150,${.045*fl})`);
-        g.addColorStop(.78,`rgba(255,215,150,${.006*fl})`);
-        g.addColorStop(1,'rgba(255,215,150,0)');
-        ctx.fillStyle=g;ctx.fillRect(lx-r,ly-r,r*2,r*2);
-      }
-      ctx.restore();
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(const lamp of this.lamps){
+      if(lamp.detached)continue;
+      const lx=lamp.x,ly=lamp.y+18,r=380,fl=.96+Math.sin(this.time*2.3+lx*.01)*.025;
+      const g=ctx.createRadialGradient(lx,ly,0,lx,ly,r);
+      // Fill the entire gradient: truncating its bounds makes hard light bands.
+      g.addColorStop(0,`rgba(255,215,150,${.24*fl})`);
+      g.addColorStop(.22,`rgba(255,215,150,${.14*fl})`);
+      g.addColorStop(.5,`rgba(255,215,150,${.045*fl})`);
+      g.addColorStop(.78,`rgba(255,215,150,${.006*fl})`);
+      g.addColorStop(1,'rgba(255,215,150,0)');
+      ctx.fillStyle=g;ctx.fillRect(lx-r,ly-r,r*2,r*2);
     }
+    ctx.restore();
     ctx.restore(); // Camera transform; vignettes stay fixed to the screen.
     ctx.imageSmoothingEnabled=true;
-    if(!menuBackdrop)ctx.drawImage(this.vig,0,0,W,H);
+    ctx.drawImage(this.vig,0,0,W,H);
     drawCinematicBars(ctx,W,H,this.special);
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.setTransform(S,0,0,S,0,0);
   }
@@ -6921,13 +6904,13 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     // variation (standing vs dancing) at any time.
     createScene(options){
       menuScene=createMenuScene(Game,options||{});
-      Game.menuBackdrop=true;
       Game.paused=true;touches.clear();cancelGesture();closeLink();
       return menuScene;
     },
-    setMenuScene(scene){menuScene=scene||null;Game.menuBackdrop=!!menuScene;if(!menuScene&&Game.paused)redrawPaused();},
-    // Снимок нижнего уровня арены для миниатюр и превью в меню: кэшированные
-    // слои (стена, толпа, рейлинг, пол, декали) компонуются в 16:9 без камеры.
+    setMenuScene(scene){menuScene=scene||null;if(!menuScene&&Game.paused)redrawPaused();},
+    // Снимок нижнего уровня арены для миниатюр/превью в меню: стена, толпа,
+    // рейлинг, пол и декали компонуются без камеры; толпа обновляется прямо
+    // здесь, чтобы снимок был свежим даже при поставленной на паузу арене.
     captureLowerArena(dst){
       if(!dst)return;
       const W=Game.W,H=540,S=Game.S;
@@ -6940,7 +6923,10 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
       g.fillStyle='#0b0a10';g.fillRect(0,0,sw,sh);
       g.setTransform(S,0,0,S,0,0);
       if(Game.bg&&Game.bg.back)g.drawImage(Game.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
-      if(Game.audienceLayer)g.drawImage(Game.audienceLayer.canvas,0,0,W,H);
+      if(Game.audienceLayer&&Game.audience){
+        clearPixelLayer(Game.audienceLayer);Game.audience.draw(Game.audienceLayer.ctx);
+        g.drawImage(Game.audienceLayer.canvas,0,0,W,H);
+      }
       if(Game.bg&&Game.bg.front)g.drawImage(Game.bg.front,0,0,W,H);
       if(Game.dc)g.drawImage(Game.dc,0,0,W,H);
       // Полная высота кадра (нижний уровень арены) по центру, ширина 16:9.
