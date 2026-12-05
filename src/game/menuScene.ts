@@ -92,7 +92,13 @@ export function createMenuScene(Game, { skin = 'jane', seated = false } = {}) {
           npc.danceBeat = 0;
           npc.dancePhase = 0;
         }
+        npc.t += dt;
         npc.buildRig(0);
+        // Полная физика из движка, а не облегчённая статичная версия из
+        // прототипа: галстук Сола и плащ Хоумлендера (Verlet-цепь) живут
+        // своей жизнью, пока NPC танцует за меню.
+        if (npc.updateTie) npc.updateTie(dt);
+        if (npc.updateCape) npc.updateCape(dt);
       }
       updateRadioNotes(Game, dt);
       for (const r of Game.props) if (r.kind === 'radio' && dance) {

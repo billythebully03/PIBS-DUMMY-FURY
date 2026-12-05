@@ -227,103 +227,488 @@ button { font: inherit; }
 }
 
 /* ============================ MAIN MENU ============================ */
-/* The menu sits over the live arena. No per-button boxes: a row only lights
-   up its own background on hover, and the backdrop blurs only while a dialog
-   is open, exactly like the reference layout. */
-.mainMenu {
-  position: absolute; inset: 0; z-index: 30; display: flex; align-items: stretch;
-  font-family: "Press Start 2P", monospace; color: #f2eef2;
+/* Главное меню по прототипу dummy_fury_prototype_v18: левая панель, список
+   карт, правая панель выбранной карты, соцдок и модалка. Фон — живая сцена
+   движка на #gameCv; при выборе карты он плавно гаснет, как scene-canvas
+   в прототипе. Миниатюры карт — живой захват нижнего уровня арены. */
+:root {
+  --white: #eeeeee;
+  --muted: rgba(238, 238, 238, .58);
+  --panel: rgba(0, 0, 0, .7);
+  --panel-width: min(440px, 42vw);
+  --slide-duration: 680ms;
+}
+#gameCv { transition: opacity 190ms ease; }
+#game.menu-playing #gameCv { opacity: 0; }
+.menu-stage {
+  position: absolute; inset: 0; overflow: hidden; isolation: isolate;
+  font-family: Arial, Helvetica, sans-serif; color: var(--white);
+}
+.left-panel,
+.play-panel {
+  position: absolute; top: 0; z-index: 2;
+  width: var(--panel-width); min-width: 340px; height: 100%;
+  background: var(--panel); will-change: transform;
+  transition: transform var(--slide-duration) cubic-bezier(.22, .72, .2, 1);
+  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+}
+.left-panel {
+  left: 0; display: flex; align-items: center;
+  padding: 64px 58px; transform: translateX(0); opacity: 1;
+  animation: menu-intro 680ms cubic-bezier(.22, .72, .2, 1) both;
+  transition: background-color 160ms ease, opacity 240ms ease;
+}
+.play-panel { right: 0; transform: translateX(100%); opacity: 0; }
+/* The outgoing menu panel fades in place; it no longer slides away. */
+.menu-stage.playing .left-panel {
+  transform: translateX(0);
+  opacity: 0;
+  animation: none;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+.menu-stage.playing .play-panel {
+  transform: translateX(0);
+  opacity: 1;
+}
+/* On Back, the right panel fades out while the left menu fades back in. */
+.menu-stage.closing .left-panel {
+  transform: translateX(0);
+  opacity: 1;
+  animation: none;
+  pointer-events: auto;
+  transition: opacity 240ms ease;
+}
+.menu-stage.closing .play-panel {
+  transform: translateX(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+.menu-stage.menu-returned .left-panel { animation: none; }
+@keyframes menu-intro {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes menu-exit {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
+.menu-content { width: 100%; display: flex; flex-direction: column; align-items: flex-start; }
+.brand-block { display: flex; flex-direction: column; align-items: flex-start; margin: 0 0 58px; }
+.game-title {
+  margin: 0; color: var(--white); font-family: "Pixelify Sans", "Courier New", monospace;
+  font-size: clamp(38px, 3.8vw, 52px); line-height: 1; font-weight: 400; letter-spacing: 0; white-space: nowrap;
+}
+.build-label { margin-top: 9px; color: rgba(238, 238, 238, .62); font-size: 12px; line-height: 1; letter-spacing: .3px; }
+.menu-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+.menu-button {
+  min-width: 190px; min-height: 30px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--white); text-align: left; font: inherit;
+  font-size: 21px; font-weight: 400; cursor: pointer;
+}
+.menu-button:focus-visible, .modal-confirm:focus-visible, .back-button:focus-visible {
+  outline: 1px solid var(--white); outline-offset: 5px;
+}
+.menu-button.disabled-look { color: var(--muted); opacity: 1; }
+.map-list {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 24px;
+  width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transform: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.menu-stage.playing .map-list {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.map-card {
+  --card-visible-opacity: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(88px, min(34%, clamp(88px, 16vw, 210px))) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 18px;
+  padding: 16px;
+  background: rgba(0,0,0,.7);
+  opacity: 0;
+  transform: translateY(14px);
+  transform-origin: center;
+}
+.menu-stage.playing .map-card { animation: map-card-appear 860ms cubic-bezier(.4, 0, .2, 1) both; }
+.menu-stage.playing .map-card:nth-child(1) { animation-delay: 100ms; }
+.menu-stage.playing .map-card:nth-child(2) { animation-delay: 280ms; }
+.menu-stage.playing .map-card:nth-child(3) { animation-delay: 460ms; }
+.map-card.locked { --card-visible-opacity: .25; }
+@keyframes map-card-appear {
+  0% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: var(--card-visible-opacity); transform: translateY(0); }
+}
+.map-card-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  align-self: start;
+  position: relative;
+  overflow: hidden;
+  background: #292929;
+  image-rendering: pixelated;
+}
+.map-card:not(.locked) .map-card-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #505050;
+  opacity: .42;
+  animation: loading-rectangle-blink 1.15s ease-in-out infinite alternate;
+}
+.map-thumb-canvas, .map-preview-canvas {
+  position: relative; z-index: 1;
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated;
+}
+.map-card-copy {
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+}
+.map-card-title {
+  flex: none;
+  margin: 0;
+  color: var(--white);
+  font-family: "Pixelify Sans", "Courier New", monospace;
+  font-size: 23px;
+  line-height: 1.05;
+  font-weight: 400;
+}
+.map-card-desc {
+  width: 100%;
+  margin: 8px 0 0;
+  color: rgba(238,238,238,.78);
+  font-size: 13px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-card.locked { opacity: 1; }
+.map-card.locked .map-card-thumb { display: flex; align-items: center; justify-content: center; color: #eee; font-size: 27px; }
+.map-card.locked .map-card-thumb::before { content: none; }
+.map-card.locked .map-card-copy {
+  display: flex;
+  height: auto;
+  min-height: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+}
+.map-card.locked .map-card-title { color: var(--white); }
+.map-card.locked .map-card-desc { color: rgba(238,238,238,.78); }
+.play-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 24px 34px 42px;
+  overflow-y: auto;
+  color: var(--white);
+}
+.map-preview {
+  width: 100%;
+  height: clamp(150px, 22vh, 220px);
+  margin: 0 0 22px;
+  display: block;
+  overflow: hidden;
+  position: relative;
+  background: #292929;
+  image-rendering: pixelated;
+}
+.map-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #505050;
+  opacity: .42;
+  animation: loading-rectangle-blink 1.15s ease-in-out infinite alternate;
+  image-rendering: pixelated;
+}
+@keyframes loading-rectangle-blink {
+  from { opacity: .36; }
+  to { opacity: .82; }
+}
+.selected-map-title {
+  margin: 0 0 5px;
+  font-family: "Pixelify Sans", "Courier New", monospace;
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 400;
+}
+.map-author {
+  align-self: flex-start;
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #73bfff;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+  align-items: center;
+  gap: 6px;
+  line-height: 16px;
+}
+.map-author svg { position: relative; top: 1px; flex: none; }
+.selected-map-desc {
+  margin: 0; color: rgba(238,238,238,.82); font-size: 15px; line-height: 1.55;
+}
+.map-author:focus-visible { outline: 1px solid #73bfff; outline-offset: 4px; }
+.play-actions {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  bottom: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+.launch-map-button { grid-column: 2; justify-self: center; }
+.launch-map-button,
+.favorite-map-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
+  color: var(--white);
+  font: inherit;
+  cursor: pointer;
 }
-.menuShade {
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(120% 100% at 18% 50%, rgba(5, 4, 8, .90) 0%, rgba(5, 4, 8, .74) 38%, rgba(5, 4, 8, .18) 72%, rgba(5, 4, 8, .05) 100%),
-    linear-gradient(90deg, rgba(4, 3, 6, .86) 0%, rgba(4, 3, 6, .40) 46%, rgba(4, 3, 6, 0) 78%);
-  backdrop-filter: blur(1.5px) saturate(.9);
-  -webkit-backdrop-filter: blur(1.5px) saturate(.9);
-  transition: backdrop-filter .22s ease, background .22s ease;
+.launch-map-button { min-height: 28px; font-size: 18px; }
+.favorite-map-button { grid-column: 3; justify-self: start; margin-left: 14px; width: 24px; height: 28px; }
+.favorite-map-button svg { display: block; width: 20px; height: 20px; }
+.favorite-map-button svg path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: miter; }
+.favorite-map-button[aria-pressed="true"] svg path { fill: currentColor; }
+.launch-map-button:focus-visible,
+.favorite-map-button:focus-visible { outline: 1px solid var(--white); outline-offset: 5px; }
+
+.session-id {
+  position: absolute; z-index: 3; top: 24px; right: 26px;
+  color: rgba(238, 238, 238, .62); font-size: 12px; line-height: 1;
+  letter-spacing: .45px; user-select: text; transition: opacity 140ms ease;
 }
-.menuShadeBlur {
-  background: rgba(4, 3, 6, .74);
-  backdrop-filter: blur(7px) saturate(.8);
-  -webkit-backdrop-filter: blur(7px) saturate(.8);
+.menu-stage.playing .session-id { display: none !important; }
+.back-button {
+  position: absolute; z-index: 4; top: 24px; left: 24px;
+  display: inline-flex; align-items: center; gap: 11px;
+  min-height: 48px; padding: 0 18px; border: 0; border-radius: 0;
+  background: var(--panel); color: var(--white); font: inherit; font-size: 17px;
+  font-family: Arial, Helvetica, sans-serif;
+  cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.back-button svg { display: block; width: 17px; height: 17px; flex: none; }
+.menu-stage.playing ~ .back-button {
+  opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 180ms;
+}
+.modal-layer {
+  position: absolute; inset: 0; z-index: 5; display: flex;
+  align-items: center; justify-content: center; padding: 24px;
+  background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 150ms ease, visibility 0s linear 180ms;
+  font-family: Arial, Helvetica, sans-serif; color: var(--white);
+}
+.modal-layer.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 150ms ease; }
+.modal {
+  position: relative; width: min(460px, 100%); padding: 38px 38px 30px;
+  border: 0; border-radius: 0; background: rgba(0, 0, 0, .7); text-align: center;
+  opacity: 0; transform: scale(.72); transform-origin: center center;
+}
+.modal-layer.open .modal { animation: modal-grow 260ms cubic-bezier(.18, .78, .22, 1) forwards; }
+@keyframes modal-grow { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
+.modal h2 { margin: 0 0 20px; color: var(--white); font-size: 27px; line-height: 1.15; font-weight: 400; }
+.modal p { margin: 0 auto 30px; max-width: 360px; color: rgba(238, 238, 238, .82); font-size: 16px; line-height: 1.55; }
+.modal-confirm { min-width: 120px; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--white); font: inherit; font-size: 17px; cursor: pointer; }
+@media (max-width: 600px) {
+  :root { --panel-width: min(42vw, 260px); }
+  .left-panel { min-width: 0; padding: 42px 32px; }
+  .play-panel { min-width: 0; padding: 78px 22px 28px; }
+  .map-card {
+    grid-template-columns: minmax(64px, min(34%, clamp(58px, 18vw, 104px))) minmax(0,1fr);
+    min-height: 0;
+    gap: 10px;
+    padding: 10px;
+  }
+  .map-card-thumb { height: auto; aspect-ratio: 16 / 9; }
+  .map-card-copy { height: auto; min-height: 0; }
+  .map-card.locked .map-card-copy { display: flex; }
+  .map-card-title { font-size: 19px; }
+  .map-card-desc { margin-top: 6px; font-size: 11px; line-height: 1.3; -webkit-line-clamp: 2; }
+  .map-preview { height: 140px; }
+  .selected-map-title { font-size: 28px; }
+  .game-title { font-size: 46px; }
+  .session-id { top: 18px; right: 18px; }
+  .play-actions { left: 22px; right: 22px; bottom: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .left-panel { animation-duration: 1ms; }
+  .menu-stage.playing .left-panel, .menu-stage.playing .play-panel, .menu-stage.closing .left-panel, .menu-stage.closing .play-panel { transition-duration: 1ms; }
+  .back-button { transition-duration: 1ms; }
+  .modal-layer.open .modal { animation-duration: 1ms; }
+  .menu-stage.playing .map-card { animation-duration: 1ms; }
 }
 
-/* Left column: logo over the list, vertically centred, never wider than the
-   screen it sits on. */
-.menuLeft {
-  position: relative; z-index: 2; display: flex; flex-direction: column;
-  justify-content: center; gap: clamp(14px, 3.2vh, 40px);
-  width: min(62%, 760px); padding: clamp(16px, 4vw, 72px);
-  padding-left: max(clamp(16px, 4vw, 72px), env(safe-area-inset-left));
+/* Social shortcuts: the icon stays anchored while its color-matched plate grows left. */
+.social-dock {
+  position: absolute;
+  z-index: 10;
+  right: 26px;
+  bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 0s linear;
 }
-.menuLogo {
-  display: block; width: 100%; max-width: min(560px, 62vw); height: auto;
-  aspect-ratio: 640 / 230;
-  /* The logo is its own pixel canvas; keep the browser from softening it. */
-  image-rendering: pixelated; -webkit-user-drag: none;
-  opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease;
+.menu-stage.playing .social-dock,
+.menu-stage.closing .social-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 130ms ease, visibility 0s linear 130ms;
 }
-.menuShown .menuLogo { opacity: 1; transform: none; }
+.social-item {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 44px;
+  overflow: visible;
+  pointer-events: auto;
+  transition: width 230ms cubic-bezier(.2,.7,.2,1);
+}
+.social-item:not(.is-open) { transition-duration: 115ms; }
+.social-item::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 1px;
+  right: 0;
+  width: 8px;
+  height: 42px;
+  opacity: 0;
+  transition: width 230ms cubic-bezier(.2,.7,.2,1), opacity 90ms ease;
+}
+.social-item:not(.is-open)::before { transition-duration: 115ms, 90ms; }
+.social-item.social-tiktok::before { background: #111111; }
+.social-item.social-telegram::before { background: #229ED9; }
+.social-item.is-open { width: 254px; }
+.social-item.is-open::before { width: 100%; opacity: 1; }
+.social-icon-button {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  width: 42px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.social-icon-button svg,
+.social-icon-button .social-pixel-icon {
+  display: block;
+  width: 32px;
+  height: 32px;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+  transform-origin: 50% 50%;
+  animation: social-icon-sway 2.45s ease-in-out infinite;
+}
+.social-label {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 14px;
+  right: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 90ms ease, visibility 0s linear 90ms;
+}
+.social-item.social-tiktok .social-label { color: #eeeeee; }
+.social-item.is-open .social-label {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 100ms ease 175ms, visibility 0s linear 175ms;
+}
+@keyframes social-icon-sway {
+  0%, 100% { transform: translateX(-2px) rotate(-3deg); }
+  50% { transform: translateX(2px) rotate(3deg); }
+}
+.social-item.social-telegram .social-icon-button svg,
+.social-item.social-telegram .social-icon-button .social-pixel-icon { animation-delay: -1.05s; }
+.social-icon-button:focus-visible { outline: 1px solid #eeeeee; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .social-dock { right: 14px; bottom: 14px; gap: 8px; }
+  .social-item { width: 40px; height: 42px; }
+  .social-item::before { height: 40px; }
+  .social-item.is-open { width: min(230px, calc(100vw - 28px)); }
+  .social-icon-button { width: 40px; height: 42px; }
+  .social-icon-button svg, .social-icon-button .social-pixel-icon { width: 30px; height: 30px; }
+  .social-label { height: 42px; font-size: 12px; right: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .social-item, .social-item::before, .social-label { transition-duration: 1ms !important; transition-delay: 0ms !important; }
+}
 
-.menuList { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(4px, .9vh, 10px); }
-.menuItem {
-  position: relative; display: block; padding: clamp(6px, 1.1vh, 11px) clamp(10px, 1.4vw, 18px);
-  border: 0; background: transparent; color: rgba(240, 236, 240, .82);
-  font: inherit; font-size: clamp(12px, calc(6px + 1.05vw), 26px);
-  letter-spacing: .06em; text-align: left; cursor: pointer;
-  transition: color .14s ease, background .14s ease, padding-left .14s ease;
-  touch-action: manipulation;
+/* Промежуточная загрузка по «Играть на карте»: быстрое затемнение, спиннер,
+   затем осветление в игру. Единственная логика из старого меню. */
+.menu-loading-overlay {
+  position: absolute; inset: 0; z-index: 30;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: #050408; opacity: 0; transition: opacity 260ms ease;
+  font-family: Arial, Helvetica, sans-serif; color: var(--white);
 }
-/* Hover lights the row: a dark grey band, never pink. */
-.menuItemHot { color: #fff; background: rgba(58, 55, 63, .78); padding-left: clamp(16px, 2vw, 26px); }
-.menuItem:focus-visible { outline: 2px solid rgba(255, 255, 255, .85); outline-offset: 2px; }
-.menuItem:active { background: rgba(74, 70, 80, .9); }
-
-/* Social list, stacked in the bottom-right corner. */
-.menuSocial {
-  position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
-  z-index: 3; display: flex; flex-direction: column; gap: 8px;
-}
-.socialBtn {
-  display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
-  border: 0; background: rgba(18, 16, 22, .55); color: rgba(242, 238, 242, .82);
-  cursor: pointer; transition: background .14s ease, color .14s ease;
-}
-.socialBtn:hover { background: rgba(58, 55, 63, .85); color: #fff; }
-.socialBtn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.socialBtn svg { image-rendering: pixelated; }
-
-/* Dialog grows from its own centre; the arena behind it is blurred. */
-.menuDialogLayer { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; }
-.menuDialog {
-  width: min(460px, calc(100vw - 32px)); padding: clamp(16px, 2.6vw, 28px);
-  background: rgba(20, 18, 24, .94); color: #ece7ec; text-align: center;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 24px 70px rgba(0, 0, 0, .65);
-  animation: menuDialogGrow .18s ease-out both;
-}
-.menuDialog h2 { margin: 0 0 clamp(12px, 2vh, 20px); font-size: clamp(11px, 1.5vw, 18px); line-height: 1.5; color: #fff; }
-.menuDialog p { margin: 0 auto clamp(16px, 2.6vh, 26px); max-width: 40ch; font-family: "Russo One", sans-serif; font-size: clamp(12px, 1.3vw, 15px); line-height: 1.55; color: #d5d0d6; }
-.menuDialogOk {
-  min-width: 128px; min-height: 44px; padding: 10px 20px; border: 0;
-  background: #3a3740; color: #fff; font: inherit; font-size: clamp(9px, 1.1vw, 12px); cursor: pointer;
-  transition: background .14s ease;
-}
-.menuDialogOk:hover { background: #4a4650; }
-.menuDialogOk:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-@keyframes menuDialogGrow {
-  from { opacity: 0; transform: scale(.86); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-/* Leaving for the sandbox: fade to dark, spinner, quick fade back in. */
-.menuLeaving { animation: menuFadeOut .62s ease-in both; pointer-events: none; }
-@keyframes menuFadeOut { to { opacity: 0; background: #050408; } }
-.menuLoader {
-  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 18px; background: #050408;
-}
+.menu-loading-overlay.is-in { opacity: 1; }
 .menuSpinner { position: relative; width: 46px; height: 46px; animation: menuSpin 1.15s steps(8) infinite; }
 .menuSpinner span {
   position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
@@ -332,27 +717,9 @@ button { font: inherit; }
   opacity: calc(.16 + var(--i) * .105);
 }
 @keyframes menuSpin { to { transform: rotate(360deg); } }
-/* A fixed-width dot slot keeps the loading line perfectly still. */
-.menuLoadingText { margin: 0; display: inline-flex; align-items: baseline; font-size: clamp(10px, 1.3vw, 14px); letter-spacing: .06em; }
+.menuLoadingText { margin: 0; display: inline-flex; align-items: baseline; font-size: 15px; letter-spacing: .06em; }
 .menuDots { display: inline-block; min-width: 3ch; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   .menuSpinner { animation-duration: 2.4s; }
-  .menuDialog, .menuLogo, .menuShade { animation: none; transition: none; }
+  .menu-loading-overlay { transition-duration: 1ms; }
 }
-@media (max-width: 720px) {
-  .mainMenu { align-items: center; }
-  .menuLeft { width: 100%; justify-content: flex-end; padding-bottom: 92px; }
-  .menuLogo { max-width: min(420px, 78vw); }
-  .menuShade { background: linear-gradient(180deg, rgba(4, 3, 6, .45) 0%, rgba(4, 3, 6, .82) 55%, rgba(4, 3, 6, .95) 100%); }
-  .menuSocial { flex-direction: row; }
-}
-/* A quiet control that toggles the menu's staged variation (standing/dancing).
-   It is deliberately small: the scene, not the control, is the point. */
-.menuSceneHint {
-  position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top));
-  z-index: 3; padding: 8px 10px; border: 0; background: rgba(18, 16, 22, .45);
-  color: rgba(242, 238, 242, .55); font: inherit; font-size: 9px; letter-spacing: .04em;
-  cursor: pointer; transition: color .14s ease, background .14s ease;
-}
-.menuSceneHint:hover { color: #fff; background: rgba(58, 55, 63, .8); }
-.menuSceneHint:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
