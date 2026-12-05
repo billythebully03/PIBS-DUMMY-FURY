@@ -5,7 +5,7 @@
  * puddle has one outline and a mostly uniform interior. Coordinates are world
  * coordinates; the same field is used for both rendering and foot contacts.
  */
-const Q = 3;
+const Q = 2;
 const STRIDE = 1024, ROW_ORIGIN = 512;
 const MAX_GROUPS = 260;
 const MAX_CELLS = 12000;
@@ -131,8 +131,8 @@ export class BloodField {
       // Repeated local deposits spread liquid rather than stacking dark stamps.
       // The taper leaves an irregular, contiguous edge and a solid interior.
       const root = Math.sqrt(localMass);
-      const rx = Math.min(12, Math.max(2, Math.round(1 + root * 1.05)));
-      const ry = Math.min(4, Math.max(1, Math.floor(.65 + root * .42)));
+      const rx = Math.min(8, Math.max(2, Math.round(1 + root * .78)));
+      const ry = Math.min(3, Math.max(1, Math.floor(.55 + root * .3)));
       const phase = Math.floor(this.random() * 10000);
       for (let dy = -ry; dy <= ry; dy++) {
         const taper = Math.sqrt(Math.max(0, 1 - (dy / (ry + .65)) ** 2));

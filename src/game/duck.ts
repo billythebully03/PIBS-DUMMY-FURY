@@ -86,7 +86,7 @@ const CAPSULES = [
   ['neck','eN',7], ['eN','wN',6], ['neck','eF',7], ['eF','wF',6],
 ];
 function bodyContact(f, d) {
-  const R = f.rig; if (!R || f.gorePieces || f.state === 'spawn' || !f.visible) return null;
+  const R = f.rig; if (!R || f.state === 'spawn' || !f.visible) return null;
   if (Math.abs(d.x - R.pel.x) > 180) return null;
   let best = null;
   const check = (p, radius) => {
@@ -97,7 +97,7 @@ function bodyContact(f, d) {
         ny: dist > .001 ? dy / dist : -d.vy / speed, depth };
     }
   };
-  if (!f.headDestroyed) check({ x: R.head.x, y: R.head.y - 6 }, 16);
+  check({ x: R.head.x, y: R.head.y - 6 }, 16);
   for (const [a,b,r] of CAPSULES) check(closestOnSegment(d.x,d.y,R[a],R[b]), r);
   return best;
 }
