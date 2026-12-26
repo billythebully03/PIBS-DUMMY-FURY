@@ -36,6 +36,8 @@ const HL_HOVER=19;
 // The original 540-unit floor view remains at y=0..540. The expanded world
 // extends upward, so existing combat/floor coordinates do not move.
 const WORLD_TOP=-1080, BRIDGE_Y=-610, VIEW_H=540;
+const CLASSIC_BACKGROUND='#505050', CLASSIC_FLOOR='#3b3b3b', CLASSIC_EDGE='#666';
+const classicPanRange=W=>W*.25;
 const RUN_SPD=520, RUN_ACC=1250;
 const BOX_GAP=.1, OVEREXTEND_DUR=1.12, FLANK_DUR=.34;
 const CHOKE_OFFSET=48, CHOKE_DPS=2.2, COUNTER_RELEASE=.43, COUNTER_DUR=.86;
@@ -2619,7 +2621,7 @@ class Fighter{
     this.assistTarget=null;this.assistedBy=null;this.assistStarted=false;
     this.specialUsed=false;this.specialCombatT=0;
   }
-  spawn(delay){this.state='spawn';this.sp=0;this.spT=delay||.05;this.visible=false;this.y=this.spawnY;this.vy=0;this.vx=0;this.st=0;this.cur=null;this.hoverY=0;}
+  spawn(delay){this.state='spawn';this.sp=0;this.spT=Game.classic ? .02 : (delay||.05);this.visible=false;this.y=this.spawnY;this.vy=0;this.vx=0;this.st=0;this.cur=null;this.hoverY=0;}
   canBeHit(){return this.hp>0&&!['hector_crawl','hector_remount'].includes(this.state)&&this.state!=='ragdoll'&&this.state!=='getup'&&this.state!=='spawn'&&this.state!=='win'&&this.invT<=0;}
   faceOpp(o){if(this.ctrl.noFace||(this.rollBlindT>0&&this.rollBlindBy===o))return;if(this.skin==='homelander'&&this.hlBrake>.42)return;
     if(!o||(this.y>2&&!this.propSupport))return;
@@ -3481,7 +3483,7 @@ class Fighter{
     if(this.state==='spawn'||this.invT>0)return;
     addLaserRip(this,mark);
     if(this.hp<=0)return;
-    if(first||(Game.socialMode&&this.combatTarget!==att))noticeSocialHit(Game,this,att);
+    if(first||((Game.socialMode||Game.classic)&&this.combatTarget!==att))noticeSocialHit(Game,this,att);
     const wasStaggering=this.state==='push_stagger'||this.state==='stagger_fall';
     this.lampPullTarget=null;this.shoveTarget=null;
     this.breakChoke();this.breakAssist();this.boxing=false;
@@ -3700,12 +3702,12 @@ class Fighter{
       else if(this.sp===1){
         this.vy-=2600*dt;this.y+=this.vy*dt;
         if(this.fx&&Math.random()<.5&&this.rig)this.fx.spark(this.rig.pel.x+rnd(-20,20),this.rig.pel.y+rnd(-60,60),1,'120,200,255');
-        if(this.y<=0){this.y=0;this.vy=0;this.sp=2;this.spT=.55;this.st=0;
+        if(this.y<=0){this.y=0;this.vy=0;this.sp=2;this.spT=Game.classic ? .08 : .55;this.st=0;
           this.queueBloodFootfall(null,1,true);
           if(this.fx){this.fx.landing(this.x,this.gy,1.2);for(let i=0;i<4;i++)this.fx.smoke(this.x+rnd(-20,20),this.gy-rnd(0,20),rnd(-60,60),-rnd(20,90),rnd(12,22),rnd(20,40),rnd(.8,1.4),.5,1);this.fx.crack(this.x,this.gy+8,1);}
           Snd.stomp();}
       }
-      else if(this.sp===2){if(this.spT<=0){this.sp=3;this.spT=.45;}}
+      else if(this.sp===2){if(this.spT<=0){this.sp=3;this.spT=Game.classic ? .08 : .45;}}
       else if(this.spT<=0){this.state='idle';this.st=0;}
       break;}
      case 'idle':{
@@ -4702,7 +4704,7 @@ class AutoCombat{
   }
   setMode(m){this.mode=m;this.modeT=0;}
   wander(dt,f,st){
-    if(st!=='idle'&&st!=='run')return;
+    if(Game.classic||(st!=='idle'&&st!=='run'))return;
     const c=f.ctrl;
     this.wanderT-=dt;
     if(this.wanderT<=0){
@@ -4871,7 +4873,7 @@ class AutoCombat{
       c.noFace=true;this.reconsiderRope(dt,f);return;
     }
     if(['hector_crawl','hector_remount','wheel_bump','wheel_dodge','assist_lift','hector_phone','car_exit'].includes(st)){c.noFace=true;return;}
-    if((st!=='run'&&this.helpFamily(f,o))||this.rallyToHector(f,o))return;
+    if(!Game.classic&&((st!=='run'&&this.helpFamily(f,o))||this.rallyToHector(f,o)))return;
     if(f.rollBlindT>0&&f.rollBlindBy&&['tactical_roll','standing_dropkick'].includes(f.rollBlindBy.state)&&
        ['idle','run'].includes(st)){
       c.noFace=true;f.dir=f.rollBlindDir;return;
@@ -4883,15 +4885,15 @@ class AutoCombat{
       this.vaultTarget=null;this.downTarget=null;this.setMode('engage');
     }
     const living=Game.fighters.filter(e=>e.hp>0).length;
-    if(st==='run'&&(o?.state==='ragdoll'||o?.state==='getup'||o?.state==='spawn')){
+    if(st==='run'&&(o?.state==='ragdoll'||o?.state==='getup'||(o?.state==='spawn'&&!Game.classic))){
       // Re-target a standing enemy if there is one. If the last opponent
       // falls, brake instead of blindly sprinting into or through their body.
       const active=all.filter(e=>e!==f&&!areAllies(f,e)&&e.hp>0&&
-        !['ragdoll','getup','spawn'].includes(e.state));
+        !['ragdoll','getup',...(Game.classic?[]:['spawn'])].includes(e.state));
       if(active.length)o=active.sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
       else{this.setMode('engage');c.noFace=true;return;}
     }
-    if(st==='run'&&o&&!['ragdoll','getup','spawn'].includes(o.state)&&Math.abs(f.vx)>220){
+    if(st==='run'&&o&&!['ragdoll','getup',...(Game.classic?[]:['spawn'])].includes(o.state)&&Math.abs(f.vx)>220){
       const obstacle=all.find(e=>e!==f&&e!==o&&!areAllies(f,e)&&e.hp>0&&
         ['ragdoll','getup'].includes(e.state)&&Math.abs(e.gy-f.gy)<30&&
         (e.x-f.x)*f.dir>=55&&(e.x-f.x)*f.dir<=175&&(o.x-e.x)*f.dir>0);
@@ -5043,13 +5045,13 @@ class AutoCombat{
       if(this.afterHop>0){ // landed: sometimes answer with a charge
         this.afterHop-=dt;
         if(this.afterHop<=0){
-          const dn=o.state==='ragdoll'||o.state==='getup'||o.state==='spawn';
+          const dn=o.state==='ragdoll'||o.state==='getup'||(!Game.classic&&o.state==='spawn');
           if(!dn&&dist>170&&Math.random()<.4){this.startCharge(dist);}
         }
       }
     }
 
-    const oppDown=o.state==='ragdoll'||o.state==='getup'||o.state==='spawn';
+    const oppDown=o.state==='ragdoll'||o.state==='getup'||(!Game.classic&&o.state==='spawn');
     if(this.mode==='avoid_down'){
       const body=this.avoidBody;
       if(!body||!all.includes(body)||body.hp<=0||!['ragdoll','getup'].includes(body.state)||
@@ -5224,7 +5226,7 @@ class AutoCombat{
         if(f.startShove(o))return;
       }
     }
-    if(this.lampCheck<=0&&dist>150&&o.state!=='lamp_hang'){
+    if(!Game.classic&&this.lampCheck<=0&&dist>150&&o.state!=='lamp_hang'){
       this.lampCheck=rnd(5,9);
       if(Math.random()<.06){
         const lamp=Game.lamps.filter(l=>!l.detached&&l.canGrab()&&Math.abs(l.x-f.x)<200)
@@ -5416,6 +5418,18 @@ function drawFence(g,W,y0,y1){
     g.beginPath();g.moveTo(k-y0,y0);g.lineTo(k-y1,y1);g.stroke();
   }
 }
+function drawClassicBackground(g,W,H,gy){
+  const margin=classicPanRange(W);
+  g.fillStyle=CLASSIC_BACKGROUND;g.fillRect(-margin,0,W+margin*2,H);
+  g.fillStyle=CLASSIC_FLOOR;g.fillRect(-margin,gy-4,W+margin*2,H-gy+4);
+  g.fillStyle=CLASSIC_EDGE;g.fillRect(-margin,gy-4,W+margin*2,2);
+}
+function makeClassicBG(W,H,gy,S){
+  const px=S/BODY_PIXEL,back=document.createElement('canvas'),front=document.createElement('canvas');
+  back.width=front.width=Math.ceil(W*px);back.height=front.height=Math.ceil(H*px);
+  const g=back.getContext('2d');g.imageSmoothingEnabled=false;g.scale(px,px);drawClassicBackground(g,W,H,gy);
+  return {back,front};
+}
 function makeBG(W,H,gy,S){
   const c=document.createElement('canvas'),px=S/BODY_PIXEL,worldH=H-WORLD_TOP;
   c.width=Math.ceil(W*px);c.height=Math.ceil(worldH*px);
@@ -5606,9 +5620,10 @@ const Game={
   respawnTimer:0,
   koCount:0,
   fx:null,
-  init({sandbox=false,social=false}={}){
+  init({sandbox=false,social=false,classic=false}={}){
     if(this.props?.length||this.propPhysics)disposeProps(this);
-    this.propPhysics=null;this.radioNotes=[];this.socialSpeech=[];this.socialLink=null;this.objectMenu=null;this.socialMode=!!social;this.friendLinks=[];
+    this.classic=!!classic;
+    this.propPhysics=null;this.radioNotes=[];this.socialSpeech=[];this.socialLink=null;this.objectMenu=null;this.socialMode=!!social&&!this.classic;this.friendLinks=[];
     resetSandboxEffects(this);resetFirearms(this);
     this.cv=document.querySelector('#gameCv');
     this.ctx=this.cv.getContext('2d');
@@ -5616,18 +5631,19 @@ const Game={
     this.fighters=[];this.droppedBats=[];this.ducks=[];this.props=[];this.propDebris=[];this.cars=[];this.pendingCalls=[];this.special=null;this.lamps=[];this.detachedLamps=0;
     this.koCount=0;this.shake=0;this.shakeSources=[];this.hs=0;this.ts=1;this.tsT=0;this.time=0;this.paused=false;this.soundEnabled=Snd.on;this.respawnTimer=0;this.autoSpawn=!sandbox;this.shiftCrouch=false;
     this.hectorSpecialEnabled=false;
-    this.camera={x:this.W/2,y:270,targetY:270,zoom:1,vignette:0};this.audience=null;
+    this.camera={x:this.W/2,y:270,targetX:this.W/2,targetY:270,zoom:1,vignette:0};this.audience=null;
     skinCursor=0;
     this.fx=new FX();
     this.dc=document.createElement('canvas');
     this.dctx=this.dc.getContext('2d');
     this.resize();
-    this.audience=new Audience(this.W,this.gy);
-    // Seeded without Math.random: a decorative sign must never shift the
-    // seeded sequence that drives the fighters and the lamps.
-    this.sign=new LedSign(this.W,((Date.now()^(this.W*2654435761))>>>0)||1);
-    this.lamps=makeLamps(this.W);
-    this.camera.x=this.W/2;
+    if(!this.classic){
+      this.audience=new Audience(this.W,this.gy);
+      // The decorative sign must never shift the seeded combat sequence.
+      this.sign=new LedSign(this.W,((Date.now()^(this.W*2654435761))>>>0)||1);
+      this.lamps=makeLamps(this.W);
+    }else this.sign=null;
+    this.camera.x=this.camera.targetX=this.W/2;
     this.fx.decal=this.dctx;
     this.fx.floorY=this.gy;
     if(!sandbox)this.spawnPair();
@@ -5643,12 +5659,22 @@ const Game={
     this.S=Math.min(WORLD_RENDER_SCALE,this.displayScale*clamp(devicePixelRatio||1,1,2));
     this.cv.width=Math.round(this.W*this.S);this.cv.height=Math.round(540*this.S);
     this.cv.style.height=displayH+'px';this.cv.style.width=(this.W*displayH/540)+'px';
-    this.cv.style.top=((ih-displayH)/2)+'px';
+    const top=this.classic?(ih-displayH)*(this.gy-4)/540:(ih-displayH)/2;
+    this.cv.style.top=top+'px';
+    if(this.classic)this.cv.parentElement?.style?.setProperty?.('--floor-height',`${Math.max(0,ih-top-displayH*(this.gy-4)/540)}px`);
+    else this.cv.parentElement?.style?.removeProperty?.('--floor-height');
     if(this.camera){
       const halfW=this.W/(2*this.camera.zoom),halfH=270/this.camera.zoom;
-      this.camera.x=clamp(this.camera.x,halfW,this.W-halfW);
-      this.camera.y=clamp(this.camera.y,WORLD_TOP+halfH,540-halfH);
-      this.camera.targetY=clamp(this.camera.targetY??this.camera.y,WORLD_TOP+halfH,540-halfH);
+      if(this.classic){
+        const range=classicPanRange(this.W);
+        this.camera.x=clamp(this.camera.x,this.W/2-range,this.W/2+range);
+        this.camera.targetX=clamp(this.camera.targetX??this.camera.x,this.W/2-range,this.W/2+range);
+        this.camera.y=this.camera.targetY=VIEW_H/2;
+      }else{
+        this.camera.x=clamp(this.camera.x,halfW,this.W-halfW);
+        this.camera.y=clamp(this.camera.y,WORLD_TOP+halfH,540-halfH);
+        this.camera.targetY=clamp(this.camera.targetY??this.camera.y,WORLD_TOP+halfH,540-halfH);
+      }
     }
     for(const lamp of this.lamps)lamp.resize(this.W);
     if(this.audience)this.audience.resize(this.W,this.gy);
@@ -5704,7 +5730,9 @@ const Game={
     }
   },
   buildBG(){
-    this.bg=makeBG(this.W,540,this.gy,WORLD_RENDER_SCALE);this.upperBG=makeUpperBG(this.W,WORLD_RENDER_SCALE);this.vig=makeVignette(this.W,540,this.S);
+    this.bg=this.classic?makeClassicBG(this.W,540,this.gy,WORLD_RENDER_SCALE):makeBG(this.W,540,this.gy,WORLD_RENDER_SCALE);
+    this.upperBG=this.classic?null:makeUpperBG(this.W,WORLD_RENDER_SCALE);
+    this.vig=this.classic?null:makeVignette(this.W,540,this.S);
     const keep=this.dc&&this.dc.width>0?this.dc:null;
     const old=document.createElement('canvas');
     if(keep){old.width=this.dc.width;old.height=this.dc.height;old.getContext('2d').drawImage(this.dc,0,0);}
@@ -5888,24 +5916,24 @@ const Game={
     const meta=SKIN_META[chosenSkin];
     const px=clamp(x!==undefined?x:rnd(130,this.W-130),80,this.W-80);
     const d=dir||(px<this.W/2?1:-1);
-    const onBridge=!!options.onBridge;
+    const onBridge=!this.classic&&!!options.onBridge;
     const f=new Fighter({
-      fx:this.fx,gy:onBridge?BRIDGE_Y:this.gy,minX:70,maxX:this.W-70,spawnY:options.spawnY??620,
+      fx:this.fx,gy:onBridge?BRIDGE_Y:this.gy,minX:70,maxX:this.W-70,spawnY:options.spawnY??(this.classic?Math.min(620,this.gy-180):620),
       skin:chosenSkin,col:{hex:meta.color},x:px,dir:d,
       name:`#${NEXT_ID} · ${meta.label}`
     });
-    initSocial(f,options.behavior||'passive');
+    initSocial(f,options.behavior||(this.classic?'evil':'passive'));
     f.spawn(delay!==undefined?delay:.05);f.onBridge=onBridge;
     this.fighters.push(f);
+    if(this.classic)for(const other of this.fighters)if(other.hp>0)this.findBestOpponent(other);
     return f;
   },
-  spawnAt(x,y,skin,behavior='passive'){
+  spawnAt(x,y,skin,behavior){
     if(!Number.isFinite(x)||!Number.isFinite(y)||!SKIN_META[skin])return null;
-    const px=clamp(x,80,this.W-80),onBridge=y<=BRIDGE_Y;
+    const px=clamp(x,80,this.W-80),onBridge=!this.classic&&y<=BRIDGE_Y;
     const floor=onBridge?BRIDGE_Y:this.gy;
-    // Keep the head inside the ceiling/under the bridge while dropping the
-    // fighter onto the level actually clicked, not through the bridge.
-    const maxHeight=onBridge?BRIDGE_Y-WORLD_TOP-180:this.gy-(BRIDGE_Y+18+170);
+    // Classic has no second floor; keep a new fighter's head inside the view.
+    const maxHeight=this.classic?Math.max(70,this.gy-180):onBridge?BRIDGE_Y-WORLD_TOP-180:this.gy-(BRIDGE_Y+18+170);
     const height=clamp(floor-y,70,maxHeight);
     const occupied=this.fighters.some(f=>{
       if(f.state==='spawn'&&Math.abs(f.x-px)<65&&Math.abs(f.gy-floor)<50)return true;
@@ -5922,7 +5950,7 @@ const Game={
     }
     return this.spawnFighter(px,dir,0,skin,{onBridge,spawnY:height,behavior});
   },
-  spawnPropAt(x,y,kind){return spawnProp(this,kind,x,y,BRIDGE_Y,WORLD_TOP);},
+  spawnPropAt(x,y,kind){if(this.classic)return null;return spawnProp(this,kind,x,y,BRIDGE_Y,WORLD_TOP);},
   propSound(x,y,power){Snd.bat(power);this.shakeAt(power*2,x,y);},
   spawnPair(){
     this.spawnFighter(this.W*.32,1,.08);
@@ -5953,7 +5981,13 @@ const Game={
   updateCamera(dt){
     const c=this.camera;if(!c)return;
     const k=1-Math.exp(-dt*7),ky=1-Math.exp(-dt*(c.focusSpeed||7));
-    c.zoom+=(1-c.zoom)*k;c.x+=(this.W/2-c.x)*k;
+    c.zoom+=(1-c.zoom)*k;
+    if(this.classic){
+      const range=classicPanRange(this.W);
+      c.targetX=clamp(c.targetX??this.W/2,this.W/2-range,this.W/2+range);
+      c.x+=(c.targetX-c.x)*k;c.y=c.targetY=VIEW_H/2;return;
+    }
+    c.x+=(this.W/2-c.x)*k;
     c.targetY=clamp(c.targetY??c.y,WORLD_TOP+VIEW_H/2,VIEW_H/2);
     c.y+=(c.targetY-c.y)*ky;
     if(c.focusSpeed&&Math.abs(c.targetY-c.y)<1)c.focusSpeed=0;
@@ -5968,9 +6002,12 @@ const Game={
   moveCamera(delta){
     if(!this.camera||!Number.isFinite(delta))return;
     this.camera.focusSpeed=0;
-    this.camera.targetY=clamp(this.camera.targetY+delta,WORLD_TOP+VIEW_H/2,VIEW_H/2);
+    if(this.classic){
+      const range=classicPanRange(this.W);
+      this.camera.targetX=clamp((this.camera.targetX??this.camera.x)+delta,this.W/2-range,this.W/2+range);
+    }else this.camera.targetY=clamp(this.camera.targetY+delta,WORLD_TOP+VIEW_H/2,VIEW_H/2);
   },
-  resetCamera(){if(this.camera){this.camera.focusSpeed=0;this.camera.targetY=VIEW_H/2;}},
+  resetCamera(){if(this.camera){this.camera.focusSpeed=0;this.camera.targetY=VIEW_H/2;if(this.classic)this.camera.targetX=this.W/2;}},
   screenToWorldY(y){
     const c=this.camera;return c?(y-this.H/2)/c.zoom+c.y:y;
   },
@@ -6069,7 +6106,7 @@ const Game={
     for(let t=4;t<3400;t+=4){
       px=x+ux*t;py=y+uy*t;
       for(const g of others)if(bodyHit(g,px,py))return{x:px,y:py,surf:'body',f:g};
-      if((previousY<BRIDGE_Y&&py>=BRIDGE_Y)||(previousY>BRIDGE_Y+18&&py<=BRIDGE_Y+18))
+      if(!this.classic&&((previousY<BRIDGE_Y&&py>=BRIDGE_Y)||(previousY>BRIDGE_Y+18&&py<=BRIDGE_Y+18)))
         return{x:px,y:previousY<BRIDGE_Y?BRIDGE_Y:BRIDGE_Y+18,surf:'bridge',f:null};
       previousY=py;
       if(py>=gy+3)return{x:px,y:gy+3,surf:'floor',f:null};
@@ -6146,17 +6183,24 @@ const Game={
     this.respawnTimer=2.4;
   },
   findBestOpponent(f){
+    const current=f.combatTarget;
+    if(this.classic&&current&&current!==f&&current.hp>0&&this.fighters.includes(current)&&!areAllies(f,current)&&canSeeFighter(f,current)){
+      const down=['ragdoll','getup'].includes(current.state);
+      const standing=this.fighters.some(o=>o!==f&&o!==current&&o.hp>0&&!areAllies(f,o)&&canSeeFighter(f,o)&&!['ragdoll','getup'].includes(o.state));
+      if(!down||!standing)return current;
+    }
     let best=null,bestScore=1e9;
     for(const o of this.fighters){
       if(o===f||areAllies(f,o)||o.hp<=0||!canSeeFighter(f,o))continue;
       const dist=Math.abs(o.x-f.x);
       const vertical=f.rig&&o.rig?Math.abs(f.rig.pel.y-o.rig.pel.y):Math.abs((f.gy-f.y)-(o.gy-o.y));
-      const downPenalty=(o.state==='ragdoll'||o.state==='getup'||o.state==='spawn')?460:0;
+      const downPenalty=(o.state==='ragdoll'||o.state==='getup'||(!this.classic&&o.state==='spawn'))?460:0;
       const threatening=vertical<120&&dist<240&&(f.x-o.x)*o.dir>0&&
         (o.state==='attack'||o.dive||o.state==='run');
       const sc=dist+Math.min(600,vertical*.6)+downPenalty-(threatening?75:0);
       if(sc<bestScore){bestScore=sc;best=o;}
     }
+    if(this.classic)f.combatTarget=best;
     return best;
   },
   update(dt){
@@ -6200,6 +6244,8 @@ const Game={
         // Shift is a temporary crouch command for the first living fighter;
         // releasing it returns the fighter to the normal autonomous AI.
         const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=true;
+      }else if(f.hp>0&&this.classic&&!opp){
+        const c=f.ctrl;c.mx=0;c.jump=false;c.punch=false;c.run=false;c.hop=false;c.laser=false;c.noFace=false;c.crouch=false;
       }else if(f.hp>0&&this.socialMode&&!opp){
         updateSocialAI(this,f,dt);
         if(f.hp>0&&!f.combatTarget&&['idle','run'].includes(f.state)){
@@ -6213,7 +6259,7 @@ const Game={
         // A lull in the fight is the right moment for a bit: a taunt aimed at
         // nobody in particular, a showman's pose, a bully's laugh. Only when
         // the opponent is genuinely far away, so it can never cost a hit.
-        const lull=!this.special&&['idle','run'].includes(f.state)&&
+        const lull=!this.classic&&!this.special&&['idle','run'].includes(f.state)&&
           (!opp||Math.abs(opp.x-f.x)>430);
         if(lull&&playBit(f,f.brain,this,dt))f.autopilot.update(dt,f,opp,visible);
         else{
@@ -6230,13 +6276,13 @@ const Game={
     for(const f of this.fighters){
       if(f.state==='choke'&&f.chokeTarget&&f.chokeTarget.rig)f.buildRig(0);
     }
-    if(this.hectorSpecialEnabled&&!this.special){
+    if(!this.classic&&this.hectorSpecialEnabled&&!this.special){
       // Another Hector may be out of sight or unable to call; don't let him
       // prevent a different eligible fighter from using his own ability.
       const caller=this.fighters.find(f=>this.canHectorCall(f));
       if(caller)this.beginHectorSpecial(caller);
     }
-    updateDucks(this,dt,BRIDGE_Y,WORLD_TOP);
+    updateDucks(this,dt,this.classic?-Infinity:BRIDGE_Y,WORLD_TOP);
     for(const b of this.droppedBats){
       if(b.settled){b.fade=Math.min(.14,b.fade+dt*.018);continue;}
       b.vy+=1650*dt;
@@ -6300,8 +6346,8 @@ const Game={
     // Resolve the solid obstacle after fighter/fighter separation as well as
     // movement, so another combatant cannot shove someone through it.
     if(hasProps){updateProps(this,dt);if(propPrevious)resolveFighterProps(this,dt,propPrevious);}
-    updateFirearms(this,dt,BRIDGE_Y,WORLD_TOP);
-    updateRadioNotes(this,dt);updateSocialEffects(this,dt);
+    updateFirearms(this,dt,this.classic?-Infinity:BRIDGE_Y,WORLD_TOP);
+    if(!this.classic){updateRadioNotes(this,dt);updateSocialEffects(this,dt);}
     if(this.socialMode)updateSandboxEffects(this,dt);
     this.fx.update(dt);
     if(this.audience)this.audience.update(worldReal);
@@ -6326,22 +6372,24 @@ const Game={
     if(camera){ctx.translate(W/2,H/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);}
     const viewY=camera?clamp(camera.y-H/2,WORLD_TOP,0):0;
     for(const layer of [this.ropeLayer,this.lampLayer,this.bodyLayer,this.goreLayer,this.headLayer,this.batLayer,this.frontLayer,this.fxLayer,this.laserLayer,this.markLayer])layer.offsetY=viewY;
-    ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
-    // The LED title is live: letters flicker and drop out, see sign.ts.
-    if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_TOP);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
-    // Upper rope runs belong behind the platform; the bridge then hides them.
-    clearPixelLayer(this.ropeLayer);
-    for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
-    ctx.drawImage(this.ropeLayer.canvas,0,viewY,W,H);
-    ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
-    clearPixelLayer(this.audienceLayer);
-    if(this.audience)this.audience.draw(this.audienceLayer.ctx);
-    ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
-    ctx.drawImage(this.bg.front,0,0,W,H);
-    clearPixelLayer(this.lampLayer);
-    for(const lamp of this.lamps){drawLampRope(this.lampLayer.ctx,lamp,'lower');drawLamp(this.lampLayer.ctx,lamp);}
-    if(viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-140)drawBridgeLantern(this.lampLayer.ctx,W,this.time);
-    ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
+    if(this.classic){
+      drawClassicBackground(ctx,W,H,this.gy);
+    }else{
+      ctx.drawImage(this.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
+      if(this.sign){clearPixelLayer(this.signLayer);this.sign.draw(this.signLayer.ctx,(W-SIGN_WIDTH)/2,SIGN_TOP);ctx.drawImage(this.signLayer.canvas,0,0,W,H);}
+      clearPixelLayer(this.ropeLayer);
+      for(const lamp of this.lamps)drawLampRope(this.ropeLayer.ctx,lamp,'upper');
+      ctx.drawImage(this.ropeLayer.canvas,0,viewY,W,H);
+      ctx.drawImage(this.upperBG,0,WORLD_TOP,W,-WORLD_TOP);
+      clearPixelLayer(this.audienceLayer);
+      if(this.audience)this.audience.draw(this.audienceLayer.ctx);
+      ctx.drawImage(this.audienceLayer.canvas,0,0,W,H);
+      ctx.drawImage(this.bg.front,0,0,W,H);
+      clearPixelLayer(this.lampLayer);
+      for(const lamp of this.lamps){drawLampRope(this.lampLayer.ctx,lamp,'lower');drawLamp(this.lampLayer.ctx,lamp);}
+      if(viewY<=BRIDGE_Y+40&&viewY+H>=BRIDGE_Y-140)drawBridgeLantern(this.lampLayer.ctx,W,this.time);
+      ctx.drawImage(this.lampLayer.canvas,0,viewY,W,H);
+    }
     ctx.drawImage(this.dc,0,0,W,H);
     const blood=this.fx.bloodField;
     if(this.bloodVersion!==blood.version){
@@ -6554,11 +6602,11 @@ const Game={
     }
     this.fx.draw(this.fxLayer.ctx);
     drawFirearms(this.fxLayer.ctx,this);
-    drawRadioNotes(this.fxLayer.ctx,this);
-    if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
-    // Bits are character acting, not sandbox UI: a phone or a wave has to show
-    // in the arena as well, or the brain's best moments stay invisible.
-    drawBits(this.fxLayer.ctx,this);
+    if(!this.classic){
+      drawRadioNotes(this.fxLayer.ctx,this);
+      if(this.socialMode){drawSandboxEffects(this.fxLayer.ctx,this);drawSocialEffects(this.fxLayer.ctx,this);drawBehaviorIcons(this.fxLayer.ctx,this);}
+      drawBits(this.fxLayer.ctx,this);
+    }
     ctx.drawImage(this.fxLayer.canvas,0,viewY,W,H);
     if(this.fx.laserSparks.length){
       clearPixelLayer(this.laserLayer);this.fx.drawLaserSparks(this.laserLayer.ctx);
@@ -6580,21 +6628,16 @@ const Game={
     }
     ctx.restore();
     ctx.restore(); // Camera transform; vignettes stay fixed to the screen.
-    ctx.imageSmoothingEnabled=true;
-    ctx.drawImage(this.vig,0,0,W,H);
+    if(this.vig){ctx.imageSmoothingEnabled=true;ctx.drawImage(this.vig,0,0,W,H);}
     drawCinematicBars(ctx,W,H,this.special);
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.setTransform(S,0,0,S,0,0);
   }
 };
 /* ============================ ENTRY POINT ============================ */
-export function startGame(onCommandMenu=(menu:any)=>{}){
-  // The public game starts empty; the legacy pair/auto-spawn setup remains
-  // available to the engine's autonomous combat simulations.
-  Game.init({sandbox:true,social:true});
+export function startGame(onCommandMenu=(menu:any)=>{}, {classic=true}={}){
+  Game.init({sandbox:true,social:!classic,classic});
   const cv=Game.cv;
-  let gesture=null,selectedSkin=null,selectedBehavior='passive',selectedProp=null,menuOpen=false;
-  // The main menu borrows the real arena: a staged scene is updated and drawn
-  // instead of the simulation until the player enters the sandbox.
+  let gesture=null,selectedSkin=null,selectedBehavior=classic?'evil':'passive',selectedProp=null,menuOpen=false;
   let menuScene=null;
   const touches=new Set(),LINK_HOLD_MS=140,LINK_INTENT_MS=90,DRAG_PX=10;
   const redrawPaused=()=>{if(Game.paused)Game.render();};
@@ -6602,7 +6645,10 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     Game.moveCamera(delta);
     // Physics and animation remain frozen, but manual camera changes must be
     // visible immediately even though the normal camera easing is paused.
-    if(Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.updateShake(0);Game.render();}
+    if(Game.paused&&Game.camera){
+      if(Game.classic)Game.camera.x=Game.camera.targetX;else Game.camera.y=Game.camera.targetY;
+      Game.updateShake(0);Game.render();
+    }
   };
   const capture=e=>{if(cv.setPointerCapture)try{cv.setPointerCapture(e.pointerId);}catch{}};
   const closeLink=()=>{Game.socialLink=null;Game.objectMenu=null;onCommandMenu(null);redrawPaused();};
@@ -6612,10 +6658,11 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     redrawPaused();
   };
   const worldPoint=e=>{
-    const r=cv.getBoundingClientRect();
-    if(!r.width||!r.height||e.clientX<r.left||e.clientX>r.left+r.width||e.clientY<r.top||e.clientY>r.top+r.height)return null;
+    const r=cv.getBoundingClientRect(),parent=cv.parentElement?.getBoundingClientRect?.();
+    const top=Game.classic&&parent?parent.top:r.top,bottom=Game.classic&&parent?(parent.bottom??parent.top+parent.height):r.top+r.height;
+    if(!r.width||!r.height||e.clientX<r.left||e.clientX>r.left+r.width||e.clientY<top||e.clientY>bottom)return null;
     return {x:Game.screenToWorldX((e.clientX-r.left)/r.width*Game.W),
-      y:Game.screenToWorldY((e.clientY-r.top)/r.height*VIEW_H)};
+      y:Game.screenToWorldY(clamp(e.clientY-r.top,0,r.height)/r.height*VIEW_H)};
   };
   const fighterAt=(point,except=null,includeDead=false)=>{
     if(!point)return null;
@@ -6722,21 +6769,20 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     const kind=touch?'touch':button===2?'pan':'place';
     if(!Game.paused)Snd.init();
     const point=worldPoint(e);if(!point)return;
-    const friend=kind==='pan'?null:friendAt(point);
-    const hitF=menuOpen||friend?null:fighterAt(point,null,kind==='pan');
-    const hitP=menuOpen||friend?null:propAt(point);
+    const friend=Game.classic||kind==='pan'?null:friendAt(point);
+    const hitF=menuOpen||friend?null:fighterAt(point,null,!Game.classic&&kind==='pan');
+    const hitP=Game.classic||menuOpen||friend?null:propAt(point);
     const prop=hitP&&(!hitF||hitP.holder||hitP.kind==='bath'||point.y>hitF.rig.pel.y+18)?hitP:null;
     const actor=prop?null:hitF;
     gesture={id:e.pointerId,kind,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY,
       startTime:performance.now(),origin:point,dragged:false,panStarted:false,panIntent:false,
       suppressSpawn:menuOpen,actor,prop,friend,menuOpened:false,holdTimer:null};
     const current=gesture;
-    if(kind!=='pan'&&actor&&actor.hp>0)current.holdTimer=setTimeout(()=>{
+    if(!Game.classic&&kind!=='pan'&&actor&&actor.hp>0)current.holdTimer=setTimeout(()=>{
       current.holdTimer=null;startLink(current);
     },LINK_HOLD_MS);
-    // Desktop context menus belong to a single right click. Touch keeps a
-    // longer press for an object because there is no secondary mouse button.
-    else if(touch&&prop)current.holdTimer=setTimeout(()=>{
+    // Legacy context menus; Classic only uses right-drag to pan.
+    else if(!Game.classic&&touch&&prop)current.holdTimer=setTimeout(()=>{
       current.holdTimer=null;
       if(gesture!==current||current.dragged||current.suppressSpawn||!Game.props.includes(prop)||prop.broken)return;
       current.menuOpened=true;Game.objectMenu=prop;
@@ -6746,11 +6792,11 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   };
   const onMove=e=>{
     if(!gesture||e.pointerId!==gesture.id)return;
-    const g=gesture,previousY=g.lastY,dist=Math.hypot(e.clientX-g.startX,e.clientY-g.startY);
+    const g=gesture,previousX=g.lastX,previousY=g.lastY,dist=Math.hypot(e.clientX-g.startX,e.clientY-g.startY);
     if(dist>DRAG_PX)g.dragged=true;
     g.lastX=e.clientX;g.lastY=e.clientY;
     if(Game.socialLink&&!Game.socialLink.menuOpen){updateLink(e);redrawPaused();return;}
-    if(g.actor&&g.actor.hp>0&&g.kind!=='pan'&&!g.suppressSpawn&&!g.panIntent){
+    if(!Game.classic&&g.actor&&g.actor.hp>0&&g.kind!=='pan'&&!g.suppressSpawn&&!g.panIntent){
       const elapsed=performance.now()-g.startTime;
       // A deliberate short hold followed by a drag can start the line even
       // when the hand began moving before the full hold timer expired.
@@ -6767,8 +6813,14 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     }
     if(g.dragged&&g.holdTimer){clearTimeout(g.holdTimer);g.holdTimer=null;}
     if(g.kind==='pan'||(g.kind==='touch'&&g.dragged)){
-      const rect=cv.getBoundingClientRect(),fromY=g.panStarted?previousY:g.startY;
-      if(rect.height)panCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
+      const rect=cv.getBoundingClientRect();
+      if(Game.classic){
+        const fromX=g.panStarted?previousX:g.startX;
+        if(rect.width)panCamera(-(e.clientX-fromX)*Game.W/(rect.width*Game.camera.zoom));
+      }else{
+        const fromY=g.panStarted?previousY:g.startY;
+        if(rect.height)panCamera(-(e.clientY-fromY)*VIEW_H/(rect.height*Game.camera.zoom));
+      }
       g.panStarted=true;
     }
   };
@@ -6790,7 +6842,7 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     if(g.kind==='pan'){
       const target=g.prop||g.actor;
       cancelGesture();
-      if(!moved&&!g.suppressSpawn&&!menuOpen&&target&&
+      if(!Game.classic&&!moved&&!g.suppressSpawn&&!menuOpen&&target&&
          (target.kind?Game.props.includes(target)&&!target.broken:Game.fighters.includes(target))){
         Game.objectMenu=target;
         onCommandMenu({kind:'context',actions:contextActions(target),x:e.clientX,y:e.clientY});redrawPaused();
@@ -6807,8 +6859,8 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     }
     if(moved||Game.paused)return;
     const point=worldPoint(e);if(!point)return;
-    const friend=friendAt(point);if(friend){Game.focusFriend(friend.friend);return;}
-    const prop=propAt(point);
+    const friend=Game.classic?null:friendAt(point);if(friend){Game.focusFriend(friend.friend);return;}
+    const prop=Game.classic?null:propAt(point);
     if(prop){
       if(prop.kind==='radio')toggleRadio(Game,prop);
       else if(prop.kind==='lamp')prop.on=!prop.on;
@@ -6830,25 +6882,40 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
   const onCtx=e=>e.preventDefault();
   const onWheel=e=>{
     e.preventDefault();
-    const unit=e.deltaMode===1?28:e.deltaMode===2?VIEW_H:1;
-    panCamera(e.deltaY*unit);
+    const unit=e.deltaMode===1?28:e.deltaMode===2?(Game.classic?Game.W:VIEW_H):1;
+    panCamera((Game.classic?(e.deltaX||e.deltaY):e.deltaY)*unit);
   };
   const onKeyDown=e=>{
     if(e.key==='Escape'&&(Game.socialLink?.menuOpen||Game.objectMenu)){closeLink();return;}
     if(!Game.paused&&e.key==='Shift'&&!e.ctrlKey&&!e.altKey&&!e.metaKey)Game.shiftCrouch=true;
     const focusedControl=e.target?.classList?.contains('pauseToggle')||e.target?.classList?.contains('soundToggle');
     if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&(!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target?.tagName)||focusedControl)){
-      if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();panCamera(-180);}
-      if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();panCamera(180);}
+      if(Game.classic){
+        if(e.key==='ArrowLeft'){e.preventDefault();panCamera(-180);}
+        if(e.key==='ArrowRight'){e.preventDefault();panCamera(180);}
+      }else{
+        if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();panCamera(-180);}
+        if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();panCamera(180);}
+      }
       if(e.key==='Home'){
         e.preventDefault();Game.resetCamera();
-        if(Game.paused&&Game.camera){Game.camera.y=Game.camera.targetY;Game.updateShake(0);Game.render();}
+        if(Game.paused&&Game.camera){
+          if(Game.classic)Game.camera.x=Game.camera.targetX;else Game.camera.y=Game.camera.targetY;
+          Game.updateShake(0);Game.render();
+        }
       }
     }
   };
   const onKeyUp=e=>{if(e.key==='Shift')Game.shiftCrouch=false;};
   const onBlur=()=>{Game.shiftCrouch=false;touches.clear();cancelGesture();};
   cv.addEventListener('pointerdown',onDown);cv.addEventListener('pointermove',onMove);cv.addEventListener('pointerup',onUp);cv.addEventListener('pointercancel',onCancel);cv.addEventListener('lostpointercapture',onCancel);
+  const parent=cv.parentElement;
+  const backgroundDown=e=>{if(Game.classic&&e.target===parent)onDown(e);};
+  const backgroundMove=e=>{if(Game.classic&&e.target===parent)onMove(e);};
+  const backgroundUp=e=>{if(Game.classic&&e.target===parent)onUp(e);};
+  const backgroundCancel=e=>{if(Game.classic&&e.target===parent)onCancel(e);};
+  parent?.addEventListener?.('pointerdown',backgroundDown);parent?.addEventListener?.('pointermove',backgroundMove);
+  parent?.addEventListener?.('pointerup',backgroundUp);parent?.addEventListener?.('pointercancel',backgroundCancel);
   cv.addEventListener('contextmenu',onCtx);cv.addEventListener('wheel',onWheel,{passive:false});
   addEventListener('resize',onResize);
   addEventListener('keydown',onKeyDown);addEventListener('keyup',onKeyUp);addEventListener('blur',onBlur);
@@ -6897,8 +6964,8 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     clearBodies(){closeLink();Game.clearBodies();redrawPaused();},
     clearBlood(){Game.clearBlood();redrawPaused();},
     restoreMap(){Game.restoreMap();redrawPaused();},
-    selectSkin(skin,behavior='passive'){selectedSkin=SKIN_META[skin]?skin:null;selectedBehavior=isBehavior(behavior)?behavior:'passive';selectedProp=null;cancelGesture();},
-    selectProp(kind){selectedProp=PROP_KINDS.includes(kind)?kind:null;selectedSkin=null;cancelGesture();},
+    selectSkin(skin,behavior: string | undefined = undefined){selectedSkin=SKIN_META[skin]?skin:null;selectedBehavior=isBehavior(behavior)?behavior:Game.classic?'evil':'passive';selectedProp=null;cancelGesture();},
+    selectProp(kind){if(Game.classic)return;selectedProp=PROP_KINDS.includes(kind)?kind:null;selectedSkin=null;cancelGesture();},
     setMenuOpen(open){menuOpen=!!open;cancelGesture();if(open)closeLink();},
     // Main-menu scene: the caller owns the returned object and may toggle the
     // variation (standing vs dancing) at any time.
@@ -6908,9 +6975,6 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
       return menuScene;
     },
     setMenuScene(scene){menuScene=scene||null;if(!menuScene&&Game.paused)redrawPaused();},
-    // Снимок нижнего уровня арены для миниатюр/превью в меню: стена, толпа,
-    // рейлинг, пол и декали компонуются без камеры; толпа обновляется прямо
-    // здесь, чтобы снимок был свежим даже при поставленной на паузу арене.
     captureLowerArena(dst){
       if(!dst)return;
       const W=Game.W,H=540,S=Game.S;
@@ -6920,22 +6984,23 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
       if(snap.width!==sw||snap.height!==sh){snap.width=sw;snap.height=sh;}
       const g=snap.getContext('2d');if(!g)return;
       g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.imageSmoothingEnabled=false;
-      g.fillStyle='#0b0a10';g.fillRect(0,0,sw,sh);
+      g.fillStyle=Game.classic?CLASSIC_BACKGROUND:'#0b0a10';g.fillRect(0,0,sw,sh);
       g.setTransform(S,0,0,S,0,0);
-      if(Game.bg&&Game.bg.back)g.drawImage(Game.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
+      if(Game.classic)drawClassicBackground(g,W,H,Game.gy);
+      else if(Game.bg&&Game.bg.back)g.drawImage(Game.bg.back,0,WORLD_TOP,W,H-WORLD_TOP);
       if(Game.audienceLayer&&Game.audience){
         clearPixelLayer(Game.audienceLayer);Game.audience.draw(Game.audienceLayer.ctx);
         g.drawImage(Game.audienceLayer.canvas,0,0,W,H);
       }
-      if(Game.bg&&Game.bg.front)g.drawImage(Game.bg.front,0,0,W,H);
+      if(!Game.classic&&Game.bg&&Game.bg.front)g.drawImage(Game.bg.front,0,0,W,H);
       if(Game.dc)g.drawImage(Game.dc,0,0,W,H);
-      // Полная высота кадра (нижний уровень арены) по центру, ширина 16:9.
       const cropW=Math.min(sw, Math.floor(sh*16/9)), sx=Math.floor((sw-cropW)/2);
       const d=dst.getContext('2d');if(!d)return;
       d.setTransform(1,0,0,1,0,0);d.imageSmoothingEnabled=false;d.clearRect(0,0,dst.width,dst.height);
       d.drawImage(snap,sx,0,cropW,sh,0,0,dst.width,dst.height);
     },
     socialCommand(action){
+      if(Game.classic)return false;
       const link=Game.socialLink,p=Game.objectMenu;
       let result=false;
       if(p&&!p.kind&&Game.fighters.includes(p)){
@@ -6964,6 +7029,8 @@ export function startGame(onCommandMenu=(menu:any)=>{}){
     destroy(){
       running=false;cancelAnimationFrame(raf);touches.clear();cancelGesture();closeLink();disposeProps(Game);
       cv.removeEventListener('pointerdown',onDown);cv.removeEventListener('pointermove',onMove);cv.removeEventListener('pointerup',onUp);cv.removeEventListener('pointercancel',onCancel);cv.removeEventListener('lostpointercapture',onCancel);
+      parent?.removeEventListener?.('pointerdown',backgroundDown);parent?.removeEventListener?.('pointermove',backgroundMove);
+      parent?.removeEventListener?.('pointerup',backgroundUp);parent?.removeEventListener?.('pointercancel',backgroundCancel);
       cv.removeEventListener('contextmenu',onCtx);cv.removeEventListener('wheel',onWheel);
       removeEventListener('resize',onResize);
       removeEventListener('keydown',onKeyDown);removeEventListener('keyup',onKeyUp);removeEventListener('blur',onBlur);

@@ -13,9 +13,13 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-body { background: #05050a; color: #fff; overscroll-behavior: none; user-select: none; }
+body { background: #505050; color: #fff; overscroll-behavior: none; user-select: none; }
 button { font: inherit; }
-#game { position: fixed; inset: 0; overflow: hidden; background: #000; }
+#game { position: fixed; inset: 0; overflow: hidden; isolation: isolate; background: #505050; }
+#game::before {
+  content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: var(--floor-height, 14.07%);
+  background: #3b3b3b; border-top: 2px solid #666; pointer-events: none;
+}
 #gameCv {
   display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
   height: 100%; cursor: crosshair; image-rendering: pixelated; touch-action: none;
@@ -49,8 +53,8 @@ button { font: inherit; }
 .soundToggle { top: calc(max(12px, env(safe-area-inset-top)) + 48px); }
 .soundToggle[aria-pressed="false"] { opacity: .38; }
 .pickerToggle img, .pauseToggle img, .soundToggle img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-.pickerToggle:focus-visible, .pauseToggle:focus-visible, .soundToggle:focus-visible, .menuTab:focus-visible,
-.characterCard:focus-visible, .sectionToggle:focus-visible, .menuAction:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.pickerToggle:focus-visible, .pauseToggle:focus-visible, .soundToggle:focus-visible,
+.characterCard:focus-visible, .sectionToggle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .menuDrawer {
   position: absolute; top: 0; bottom: 0; left: 0; width: var(--drawer-width);
   transform: translateX(-100%); visibility: hidden; pointer-events: none;
@@ -67,26 +71,13 @@ button { font: inherit; }
   display: flex; flex-direction: column; overflow: hidden;
   border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
 }
-.menuTabs {
-  flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px; padding: var(--edge-top) 12px 0;
-}
-.menuTab {
-  position: relative; min-width: 0; height: 44px; display: grid; place-items: center;
-  padding: 7px; border: 0; border-radius: 0; background: transparent; cursor: pointer;
-}
-.menuTab img { display: block; width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; opacity: .6; }
-.menuTab[aria-selected="true"] { background: rgba(255, 255, 255, .09); }
-.menuTab[aria-selected="true"] img, .menuTab:hover img { opacity: 1; }
-.menuBody { flex: 1 1 auto; min-height: 0; padding: 16px 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-color: #56515a transparent; }
+.menuBody { flex: 1 1 auto; min-height: 0; padding: max(16px, calc(var(--edge-top) + 8px)) 12px 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-color: #56515a transparent; }
 .menuBody [hidden] { display: none; }
-.menuHint { margin: 0 0 18px; color: #aaa5ab; font: 11px/1.45 "Russo One", sans-serif; }
 .characterSection + .characterSection { margin-top: 24px; }
 .no-icon::after {
   content: attr(data-fallback); position: absolute; inset: 0; display: grid; place-items: center;
   color: #eee8e4; font: 18px/1 "Russo One", sans-serif; pointer-events: none;
 }
-.behaviorButton.no-icon::after { font-size: 11px; }
 .characterSectionTitle {
   margin: 0 0 12px; color: #ccc8ce; font-family: "Russo One", sans-serif;
   font-size: 12px; line-height: 1.25; font-weight: 400; text-align: left;
@@ -119,122 +110,53 @@ button { font: inherit; }
 .characterNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .seasonChevron { flex: none; width: 11px; height: 11px; object-fit: contain; background: transparent; image-rendering: pixelated; }
 .characterCard:hover .characterName, .characterCard[aria-pressed="true"] .characterName { color: var(--accent); }
-.menuActions {
-  flex: none; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px; padding: 10px 12px max(12px, env(safe-area-inset-bottom));
-  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-}
-.socialIcons {
-  grid-column: 1 / -1; display: flex; justify-content: center; align-items: center;
-  gap: 8px; padding: 0 0 6px;
-}
-.socialIcon {
-  width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
-  border: 0; background: transparent; cursor: pointer;
-}
-.socialIcon img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; opacity: .68; transition: opacity 160ms ease, filter 160ms ease; }
-.socialIcon:hover img, .socialIcon:focus-visible img { opacity: 1; filter: brightness(1.12); }
-.socialIcon:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.menuAction {
-  min-width: 0; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 0;
-  background: #303037; color: #f5f2f4; font-family: "Russo One", sans-serif; font-size: 12px; line-height: 1.25;
-  text-align: center; overflow-wrap: anywhere; cursor: pointer;
-}
-.menuAction:hover { background: #3c3a42; }
-@media (max-width: 350px) {
-  .menuAction { font-size: 10px; padding-inline: 4px; }
-}
 @media (max-width: 340px) {
   .characterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-/* Keep the long Russian action labels whole as the available panel narrows. */
-@media (max-width: 313px) {
-  .menuActions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 300px) {
   .characterGrid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 235px) {
-  .menuTabs { gap: 0; padding-inline: 4px; }
-  .menuTab { padding: 2px; }
-  .menuTab img { width: min(20px, 100%); }
-  .menuBody, .menuActions { padding-inline: 4px; }
-  .menuActions, .characterGrid { grid-template-columns: minmax(0, 1fr); }
-  .menuActions { grid-auto-rows: max-content; }
-  .socialIcons { gap: min(8px, 5%); }
-  .socialIcons img { width: min(20px, 100%); height: auto; aspect-ratio: 1; }
+  .menuBody { padding-inline: 4px; }
+  .characterGrid { grid-template-columns: minmax(0, 1fr); }
   .characterNameText { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-height: 420px) {
-  .menuTab { height: 38px; padding: 5px; }
-  .menuTab img { width: 20px; height: 20px; }
   .menuBody { padding-top: 8px; padding-bottom: 8px; }
-  .menuActions { padding-top: 5px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  .menuAction { min-height: 34px; padding-block: 4px; }
 }
-/* On exceptionally tiny windows the actions can scroll, rather than being
-   clipped. Normal phone layouts keep all four visible. */
 @media (max-width: 270px) and (max-height: 400px) {
   .menuBody { flex-basis: 0; padding-block: 0; }
-  .menuActions { flex: 0 1 auto; max-height: 45dvh; }
 }
 @media (max-height: 220px) {
   .menuBody { flex-basis: 0; padding-block: 0; }
-  .menuActions { flex: 0 1 auto; max-height: 40dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .menuDrawer, .pickerOpen, .sectionContent, .sectionToggle, .sectionArrow { transition-duration: 0s; transition-delay: 0s; }
 }
 
-/* Behavior controls live over each bust without changing the card's hit area. */
 .characterCardWrap { position: relative; min-width: 0; }
 .characterCardWrap > .characterCard { width: 100%; }
-.behaviorButton {
-  position: absolute; top: 0; right: 0; z-index: 1; width: 25px; height: 25px;
-  padding: 4px; border: 0; background: transparent; cursor: pointer; touch-action: manipulation;
-  -webkit-touch-callout: none;
-}
-.behaviorButton img { display: block; width: 17px; height: 17px; object-fit: contain; image-rendering: pixelated; -webkit-user-drag: none; }
-.behaviorButton:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-.behaviorTooltip {
-  position: fixed; z-index: 40; width: min(220px, calc(100vw - 16px)); padding: 11px 13px;
-  color: #e8e3e5; background: rgba(28, 27, 33, .98); font-family: "Russo One", sans-serif;
-  font-size: 12px; line-height: 1.42; font-weight: 400; pointer-events: none;
-}
-.behaviorTooltip strong { display: block; color: #fff; margin-bottom: 3px; }
-.behaviorTooltip span { display: block; }
-.commandLayer { position: fixed; inset: 0; z-index: 9; }
-.commandMenu {
-  position: fixed; width: 180px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
-  display: grid; gap: 6px; padding: 8px;
-  border: 0; border-radius: 0; background: rgba(17, 16, 22, .96);
-  font-family: "Russo One", sans-serif;
-}
-.commandMenu button {
-  width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0;
-  background: #303037; color: #f5f2f4; font-size: 12px; cursor: pointer;
-}
-.commandMenu button:hover { background: #3c3a42; }
-.commandMenu button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-/* Context and command popovers use less of a phone's play area while keeping
-   readable labels and generous, separate touch targets. */
-@media (max-width: 600px), (max-height: 480px) {
-  .commandMenu { width: min(156px, calc(100vw - 16px)); gap: 4px; padding: 6px; }
-  .commandMenu button { min-height: 40px; padding: 7px 8px; font-size: 12px; line-height: 1.25; }
-}
-@media (max-height: 320px) {
-  .commandMenu button { min-height: 36px; padding-block: 5px; }
-}
 
+.gameGuide {
+  position: absolute; z-index: 5; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(680px, calc(100% - 48px)); max-height: calc(100dvh - 100px); display: flex; flex-direction: column; padding-bottom: 8px;
+  color: #eee; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(14px, 1.25vw, 18px); line-height: 1.3; font-weight: 400; user-select: text;
+}
+.guideText { min-height: 0; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; overflow-y: auto;
+  overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #777 transparent; }
+.guideText:focus-visible { outline: none; }
+.guideClose {
+  display: block; flex: none; align-self: flex-end; margin: 8px 0 0 auto; padding: 8px 0 8px 12px; border: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; cursor: pointer; outline: none;
+}
+.guideClose:hover { color: #fff; }
+.guideClose:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 600px), (max-height: 480px) {
+  .gameGuide { width: min(680px, calc(100% - 32px)); max-height: calc(100dvh - 88px); font-size: 14px; line-height: 1.3; }
+}
 
 /* ============================ MAIN MENU ============================ */
-/* Меню из прототипа dummy_fury_prototype_v18 дословно (панели, карточки,
-   JS-геометрия списка карт, соцдок, модалка). Адаптация под разные экраны —
-   та самая из прототипа: clamp-переменные + медиа-запрос 600px + расчёт
-   полосы карт по кнопке «Назад» и правой панели. Фон — тёмно-серая сцена
-   (#202020) со столом, радио и случайным NPC (prototypeScene.ts), миниатюры
-   карт — живой кадр нижнего уровня арены (captureLowerArena). Перенесённое
-   из старого меню: только экран загрузки по «Играть на карте». */
 :root {
   --white: #eeeeee;
   --muted: rgba(238, 238, 238, .58);
@@ -242,14 +164,15 @@ button { font: inherit; }
   --panel-width: min(440px, 42vw);
   --slide-duration: 680ms;
 }
-.menu-stage { position: fixed; inset: 0; overflow: hidden; isolation: isolate; }
+.menu-stage { position: fixed; inset: 0; overflow: hidden; isolation: isolate; background: #202020; }
 .scene-canvas {
   position: absolute; inset: 0; z-index: 0;
   display: block; width: 100%; height: 100%;
   image-rendering: pixelated; pointer-events: none;
   opacity: 1; transition: opacity 190ms ease;
 }
-.menu-stage.playing .scene-canvas { opacity: 0; }
+.menu-stage.playing .scene-canvas { opacity: 0; visibility: hidden; transition: none; }
+.menu-stage.playing .play-panel, .menu-stage.playing .map-card { background: #171717; }
 .left-panel,
 .play-panel {
   position: absolute; top: 0; z-index: 2;
@@ -354,9 +277,6 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 }
 .menu-stage.playing .map-card { animation: map-card-appear 860ms cubic-bezier(.4, 0, .2, 1) both; }
 .menu-stage.playing .map-card:nth-child(1) { animation-delay: 100ms; }
-.menu-stage.playing .map-card:nth-child(2) { animation-delay: 280ms; }
-.menu-stage.playing .map-card:nth-child(3) { animation-delay: 460ms; }
-.map-card.locked { --card-visible-opacity: .25; }
 @keyframes map-card-appear {
   0% { opacity: 0; transform: translateY(14px); }
   100% { opacity: var(--card-visible-opacity); transform: translateY(0); }
@@ -369,16 +289,12 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   align-self: start;
   position: relative;
   overflow: hidden;
-  background: #292929;
+  background: #505050;
   image-rendering: pixelated;
 }
-.map-card:not(.locked) .map-card-thumb::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #505050;
-  opacity: .42;
-  animation: loading-rectangle-blink 1.15s ease-in-out infinite alternate;
+.map-card-thumb::after, .map-preview::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 13.33%;
+  background: #3b3b3b; border-top: 2px solid #666;
 }
 .map-card-copy {
   min-width: 0;
@@ -410,19 +326,6 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.map-card.locked { opacity: 1; }
-.map-card.locked .map-card-thumb { display: flex; align-items: center; justify-content: center; color: #eee; font-size: 27px; }
-.map-card.locked .map-card-thumb::before { content: none; }
-.map-card.locked .map-card-copy {
-  display: flex;
-  height: auto;
-  min-height: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  overflow: hidden;
-}
-.map-card.locked .map-card-title { color: var(--white); }
-.map-card.locked .map-card-desc { color: rgba(238,238,238,.78); }
 .play-panel {
   display: flex;
   flex-direction: column;
@@ -438,21 +341,8 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   display: block;
   overflow: hidden;
   position: relative;
-  background: #292929;
-  image-rendering: pixelated;
-}
-.map-preview::before {
-  content: "";
-  position: absolute;
-  inset: 0;
   background: #505050;
-  opacity: .42;
-  animation: loading-rectangle-blink 1.15s ease-in-out infinite alternate;
   image-rendering: pixelated;
-}
-@keyframes loading-rectangle-blink {
-  from { opacity: .36; }
-  to { opacity: .82; }
 }
 .selected-map-title {
   margin: 0 0 5px;
@@ -530,7 +420,7 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 }
 .back-button svg { display: block; width: 17px; height: 17px; flex: none; }
 .menu-stage.playing ~ .back-button {
-  opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 180ms;
+  opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 180ms; background: #171717;
 }
 .modal-layer {
   position: fixed; inset: 0; z-index: 5; display: flex;
@@ -552,8 +442,10 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
 .modal-confirm { min-width: 120px; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--white); font: inherit; font-size: 17px; cursor: pointer; }
 @media (max-width: 600px) {
   :root { --panel-width: min(42vw, 260px); }
-  .left-panel { min-width: 0; padding: 42px 32px; }
-  .play-panel { min-width: 0; padding: 78px 22px 28px; }
+  .left-panel { width: min(78vw, 300px); min-width: 0; padding: 42px 24px; }
+  .menu-button { min-width: 0; width: 100%; }
+  .play-panel { width: 100%; min-width: 0; padding: 88px 24px 100px; }
+  .menu-stage.playing .map-list { display: none; }
   .map-card {
     grid-template-columns: minmax(64px, min(34%, clamp(58px, 18vw, 104px))) minmax(0,1fr);
     min-height: 0;
@@ -562,14 +454,15 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   }
   .map-card-thumb { height: auto; aspect-ratio: 16 / 9; }
   .map-card-copy { height: auto; min-height: 0; }
-  .map-card.locked .map-card-copy { display: flex; }
   .map-card-title { font-size: 19px; }
   .map-card-desc { margin-top: 6px; font-size: 11px; line-height: 1.3; -webkit-line-clamp: 2; }
-  .map-preview { height: 140px; }
+  .map-preview { height: clamp(140px, 25vh, 200px); }
   .selected-map-title { font-size: 28px; }
-  .game-title { font-size: 46px; }
+  .game-title { font-size: clamp(30px, 8vw, 46px); }
   .session-id { top: 18px; right: 18px; }
-  .play-actions { left: 22px; right: 22px; bottom: 18px; }
+  .play-actions { left: 24px; right: 24px; bottom: 24px; display: flex; justify-content: center; gap: 12px; }
+  .launch-map-button { white-space: nowrap; }
+  .favorite-map-button { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .left-panel { animation-duration: 1ms; }
@@ -579,133 +472,6 @@ body.modal-open .left-panel { background: rgba(0, 0, 0, .12); }
   .menu-stage.playing .map-card { animation-duration: 1ms; }
 }
 
-/* Social shortcuts: the icon stays anchored while its color-matched plate grows left. */
-.social-dock {
-  position: absolute;
-  z-index: 10;
-  right: 26px;
-  bottom: 26px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: none;
-  transition: opacity 150ms ease, visibility 0s linear;
-}
-.menu-stage.playing .social-dock,
-.menu-stage.closing .social-dock {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 130ms ease, visibility 0s linear 130ms;
-}
-.social-item {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 44px;
-  overflow: visible;
-  pointer-events: auto;
-  transition: width 230ms cubic-bezier(.2,.7,.2,1);
-}
-.social-item:not(.is-open) { transition-duration: 115ms; }
-.social-item::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  top: 1px;
-  right: 0;
-  width: 8px;
-  height: 42px;
-  opacity: 0;
-  transition: width 230ms cubic-bezier(.2,.7,.2,1), opacity 90ms ease;
-}
-.social-item:not(.is-open)::before { transition-duration: 115ms, 90ms; }
-.social-item.social-tiktok::before { background: #111111; }
-.social-item.social-telegram::before { background: #229ED9; }
-.social-item.is-open { width: 254px; }
-.social-item.is-open::before { width: 100%; opacity: 1; }
-.social-icon-button {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  width: 42px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #ffffff;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.social-icon-button svg,
-.social-icon-button .social-pixel-icon {
-  display: block;
-  width: 32px;
-  height: 32px;
-  shape-rendering: crispEdges;
-  image-rendering: pixelated;
-  transform-origin: 50% 50%;
-  animation: social-icon-sway 2.45s ease-in-out infinite;
-}
-.social-label {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: 14px;
-  right: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  color: #ffffff;
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 90ms ease, visibility 0s linear 90ms;
-}
-.social-item.social-tiktok .social-label { color: #eeeeee; }
-.social-item.is-open .social-label {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 100ms ease 175ms, visibility 0s linear 175ms;
-}
-@keyframes social-icon-sway {
-  0%, 100% { transform: translateX(-2px) rotate(-3deg); }
-  50% { transform: translateX(2px) rotate(3deg); }
-}
-.social-item.social-telegram .social-icon-button svg,
-.social-item.social-telegram .social-icon-button .social-pixel-icon { animation-delay: -1.05s; }
-.social-icon-button:focus-visible { outline: 1px solid #eeeeee; outline-offset: 3px; }
-@media (max-width: 600px) {
-  .social-dock { right: 14px; bottom: 14px; gap: 8px; }
-  .social-item { width: 40px; height: 42px; }
-  .social-item::before { height: 40px; }
-  .social-item.is-open { width: min(230px, calc(100vw - 28px)); }
-  .social-icon-button { width: 40px; height: 42px; }
-  .social-icon-button svg, .social-icon-button .social-pixel-icon { width: 30px; height: 30px; }
-  .social-label { height: 42px; font-size: 12px; right: 46px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .social-item, .social-item::before, .social-label { transition-duration: 1ms !important; transition-delay: 0ms !important; }
-}
-
-/* Плитки-картинки карт: живой кадр нижнего уровня арены (16:9) без вечного
-   мигания заглушек, когда снимок доступен. */
-.map-thumb-canvas, .map-preview-canvas {
-  position: relative; z-index: 1;
-  display: block; width: 100%; height: 100%;
-  image-rendering: pixelated;
-}
 /* Переход к игре: вся сцена выбора скрывается за тёмным оверлеем —
    никакого мелькания интерфейса при осветлении. */
 .menu-stage { transition: opacity 150ms ease; }
