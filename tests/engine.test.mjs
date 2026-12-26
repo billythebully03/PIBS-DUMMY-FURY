@@ -2828,7 +2828,7 @@ test('sandbox mouse and touch gestures separate placement from panning without a
     listeners.get(type)?.({ button, pointerType, pointerId: id, clientX: x, clientY: y, preventDefault() {} });
   let api;
   try {
-    api = startGame();
+    api = startGame(undefined, {classic:false});
     assert.equal(Game.autoSpawn, false); assert.equal(Game.fighters.length, 0, 'the sandbox starts empty');
     send('pointerdown', 300, 100); send('pointerup', 300, 100);
     assert.equal(Game.fighters.length, 0, 'placing requires a selected character');
@@ -3649,7 +3649,7 @@ test('sandbox: pause freezes physics, clocks and sound but permits camera moveme
     resume() { this.calls.push('resume'); this.state = 'running'; return Promise.resolve(); } };
   let api;
   try {
-    api = startGame(); Game.socialMode = false; Snd.ac = audio; api.selectSkin('jane');
+    api = startGame(undefined, {classic:false}); Game.socialMode = false; Snd.ac = audio; api.selectSkin('jane');
     const f = fighter(400, 1, 'jane'); disableAI(f); f.ctrl.mx = 1;
     const base = performance.now(); frame(base + 20);
     api.setPaused(true);
@@ -5295,7 +5295,7 @@ test('held mouse and touch links validate targets, slow the world, issue command
   const send=(type,where,pointerType='mouse',id=1)=>listeners.get(type)?.({button:0,pointerType,pointerId:id,
     clientX:where.x,clientY:where.y,preventDefault(){}});
   try{
-    api=startGame(value=>{menu=value});
+    api=startGame(value=>{menu=value}, {classic:false});
     Game.audioFactory=()=>({play(){return Promise.resolve()},pause(){},currentTime:0});
     for(const pointerType of ['mouse','touch'])for(const upper of [false,true]){
       api.clearAll();Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
@@ -5887,7 +5887,7 @@ test('friend-label pointer ownership prevents accidental spawns and focuses the 
     y:(y-Game.camera.y)*Game.camera.zoom+270});
   let api;
   try{
-    api=startGame();
+    api=startGame(undefined, {classic:false});
     for(const pointerType of ['mouse','touch'])for(const selected of ['prop','fighter']){
       api.clearAll();Game.camera.y=Game.camera.targetY=270;
       const a=socialFighter(360,1,'saul'),b=socialFighter(580,-1,'jane','good',true);disableAI(a,b);
@@ -6496,7 +6496,7 @@ test('mouse and touch can target overlapping carried hip and back weapons indepe
   const send=(type,where,pointerType,button=0)=>listeners.get(type)?.({button,pointerType,pointerId:1,
     clientX:where.x,clientY:where.y,preventDefault(){}});
   try{
-    api=startGame(value=>{menu=value});
+    api=startGame(value=>{menu=value}, {classic:false});
     for(const pointerType of ['mouse','touch'])for(const upper of [false,true])for(const dir of [-1,1]){
       api.clearAll();Game.camera.y=Game.camera.targetY=upper?BRIDGE_Y-180:270;
       const floor=upper?BRIDGE_Y:Game.gy;
@@ -6913,7 +6913,7 @@ test('corpse-limit cleanup releases a weapon even during the fatal stumbling ani
 
 // Exercise the actual canvas listeners with a deterministic clock. In
 // particular, fast swipes and short deliberate holds must not be confused.
-function sandboxInputHarness() {
+function sandboxInputHarness(options={classic:false}) {
   const canvasListeners=new Map(),windowListeners=new Map(),timers=new Map();
   const saved={add:gameCanvas.addEventListener,remove:gameCanvas.removeEventListener,
     rect:gameCanvas.getBoundingClientRect,capture:gameCanvas.setPointerCapture,classes:gameCanvas.classList,
@@ -6930,7 +6930,7 @@ function sandboxInputHarness() {
   globalThis.cancelAnimationFrame=()=>{};globalThis.performance={now:()=>now};
   globalThis.setTimeout=(fn,ms)=>{const id=++sequence;timers.set(id,{fn,at:now+ms});return id};
   globalThis.clearTimeout=id=>timers.delete(id);Snd.ac=null;Snd.on=true;
-  const api=startGame(value=>{menu=value});
+  const api=startGame(value=>{menu=value}, options);
   const advance=ms=>{
     const end=now+ms;
     while(true){
@@ -6954,6 +6954,59 @@ function sandboxInputHarness() {
       globalThis.cancelAnimationFrame=saved.cancel;Snd.ac=saved.audio;Snd.on=saved.soundOn;
     }};
 }
+
+test('Classic starts empty, paints only gray and a floor, and NPCs acquire and pursue enemies immediately', () => {
+  const h=sandboxInputHarness({classic:true});
+  try{
+    assert.equal(Game.classic,true);assert.equal(Game.socialMode,false);assert.equal(Game.autoSpawn,false);
+    assert.equal(Game.fighters.length,0);assert.equal(Game.props.length,0);assert.equal(Game.lamps.length,0);
+    assert.equal(Game.audience,null);assert.equal(Game.sign,null);assert.equal(Game.upperBG,null);assert.equal(Game.vig,null);
+    assert.equal(Game.spawnPropAt(400,300,'table'),null);
+    const colors=Game.bg.back.getContext('2d').stats.colors;
+    for(const color of ['#505050','#3b3b3b','#666'])assert.ok(colors.has(color),color);
+    const draws=[],draw=Game.ctx.drawImage;
+    try{Game.ctx.drawImage=(image,...args)=>{draws.push(image);return draw.call(Game.ctx,image,...args)};Game.render();}
+    finally{Game.ctx.drawImage=draw;}
+    assert.ok(!draws.includes(Game.signLayer.canvas));assert.ok(!draws.includes(Game.audienceLayer.canvas));
+    h.api.selectSkin('jane');h.send('pointerdown',{x:280,y:350});h.send('pointerup',{x:280,y:350});
+    h.api.selectSkin('walt');h.send('pointerdown',{x:680,y:350});h.send('pointerup',{x:680,y:350});
+    assert.equal(Game.fighters.length,2);
+    const [a,b]=Game.fighters;
+    assert.equal(a.behavior,'evil');assert.equal(b.behavior,'evil');assert.equal(a.combatTarget,b);assert.equal(b.combatTarget,a);
+    const start=Math.abs(b.x-a.x);
+    for(let i=0;i<90;i++)Game.update(1/60);
+    assert.ok(Math.abs(b.x-a.x)<start-40,'fighters move towards each other without a social delay');
+    assert.ok(a.state!=='spawn'&&b.state!=='spawn');
+    assert.equal(a.socialGoal,null);assert.equal(b.socialGoal,null);assert.equal(a.brain.bit,null);assert.equal(b.brain.bit,null);
+    assert.equal(Game.socialSpeech.length,0);assert.equal(Game.props.length,0);
+  }finally{h.close();}
+});
+
+test('Classic pans horizontally while paused and disables held actions, context menus and prop selection', () => {
+  const h=sandboxInputHarness({classic:true});
+  try{
+    h.api.setPaused(true);const center=Game.camera.targetX;
+    h.canvasListeners.get('wheel')({deltaY:-80,deltaMode:0,preventDefault(){}});
+    assert.equal(Game.camera.x,center-80);assert.equal(Game.camera.targetX,center-80);assert.equal(Game.camera.y,270);
+    h.send('pointerdown',{x:500,y:200},'mouse',2);h.send('pointermove',{x:545,y:200},'mouse',2);h.send('pointerup',{x:545,y:200},'mouse',2);
+    assert.equal(Game.camera.x,center-125);
+    h.send('pointerdown',{x:500,y:200},'touch');h.send('pointermove',{x:465,y:200},'touch');h.send('pointerup',{x:465,y:200},'touch');
+    assert.equal(Game.camera.x,center-90);
+    h.windowListeners.get('keydown')({key:'ArrowRight',target:{tagName:'BODY'},preventDefault(){}});
+    assert.equal(Game.camera.x,center+90);
+    h.windowListeners.get('keydown')({key:'Home',target:{tagName:'BODY'},preventDefault(){}});
+    assert.equal(Game.camera.x,center);assert.equal(Game.camera.y,270);
+    h.api.setPaused(false);const f=Game.spawnAt(450,350,'jane');
+    for(let i=0;i<45;i++)Game.update(1/60);
+    const head=h.point(f.rig.head.x,f.rig.head.y);
+    h.send('pointerdown',head);h.advance(220);h.send('pointerup',head);
+    assert.equal(Game.socialLink,null);assert.equal(h.menu,null);assert.equal(h.api.socialCommand('chat'),false);
+    h.send('pointerdown',head,'mouse',2);h.send('pointerup',head,'mouse',2);
+    assert.equal(Game.objectMenu,null);assert.equal(h.menu,null);
+    h.api.selectProp('table');h.send('pointerdown',{x:750,y:350});h.send('pointerup',{x:750,y:350});
+    assert.equal(Game.props.length,0);assert.equal(Game.fighters.length,1);
+  }finally{h.close();}
+});
 
 test('short intentional mouse and touch links work while paused, but taps, swipes and multitouch do not link', () => {
   const h=sandboxInputHarness();

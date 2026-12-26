@@ -109,7 +109,7 @@ MenuCape.TEX=(()=>{
 
 export type PrototypeSceneHandle = { destroy: () => void };
 
-export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane' }: { skin?: string } = {}): PrototypeSceneHandle {
+export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane', dance = true }: { skin?: string; dance?: boolean } = {}): PrototypeSceneHandle {
   const g = canvas.getContext('2d');
   const S = MENU_SKIN_SPRITES?.[skin] || MENU_SKIN_SPRITES?.jane;
   const headURL = HEAD_URL[skin as keyof typeof HEAD_URL] || HEAD_URL.jane;
@@ -136,6 +136,7 @@ export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane' 
     [DANCE_DURATION,HOME]
   ];
   function poseAt(time) {
+    if (!dance) return { ...HOME, H: 85, tl: 0, hd: 0, a1: 5, e1: 22, a2: -5, e2: 25, f1x: 19, f2x: -17 };
     const u=(time*DANCE_RATE)%DANCE_DURATION;
     for(let i=1;i<FRAMES.length;i++) if(u<=FRAMES[i][0]) {
       const [ta,a]=FRAMES[i-1],[tb,b]=FRAMES[i],k=ease((u-ta)/(tb-ta)),out={};
@@ -348,8 +349,8 @@ export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane' 
         if(r.vy<18&&r.vy>-18){r.vy=0;r.settled=true;r.angle=0;}
       }
     }
-    // Radio note timing, colors, lanes, lifetimes and rise speed follow radio.ts.
-    if(r.settled) {
+    // Radio notes are only part of the optional dance scene.
+    if(r.settled && dance) {
       r.noteTimer-=dt;
       if(r.noteTimer<=0) {
         r.noteTimer+=.22+Math.random()*.24;
@@ -393,9 +394,7 @@ export function createPrototypeScene(canvas: HTMLCanvasElement, { skin = 'jane' 
   function frame(ts) {
     raf=requestAnimationFrame(frame);
     const dt=Math.min(.033,Math.max(0,(ts-last)/1000));last=ts;dtGlobal=dt;state.time+=dt;
-    // Танец: NPC качается на месте (амплитуда 10px), как menuScene —
-    // скорость нужна плачу для задержки вбок.
-    const px=width*.845+Math.sin(state.time*1.7)*10;
+    const px=width*.845+(dance?Math.sin(state.time*1.7)*10:0);
     state.person.prevX=state.person.x; state.person.x=px;
     state.person.vx=dt>0?(state.person.x-state.person.prevX)/dt:0;
     updateRadio(dt);drawScene(state.time);

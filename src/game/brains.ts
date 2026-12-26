@@ -165,7 +165,7 @@ const SITUATION_BITS = {
 };
 
 export function canBit(f, brain, game) {
-  if (!f || f.hp <= 0 || brain.bit) return false;
+  if (game?.classic || !f || f.hp <= 0 || brain.bit) return false;
   if (!['idle', 'run'].includes(f.state)) return false;
   if (f.combatTarget || f.heldProp || f.carriedProp?.kind === 'pistol') return false;
   // Bits are floor theatre. A narrow bridge and the middle of a jump need the
@@ -176,7 +176,7 @@ export function canBit(f, brain, game) {
 }
 
 export function startBit(game, f, brain, kind, target = null) {
-  if (!kind) return false;
+  if (game?.classic || !kind) return false;
   brain.bit = { kind, until: (f.t || 0) + (BIT_DURATION[kind] || 1), started: f.t || 0, target };
   brain.bitCool = (f.t || 0) + between(f, 4, 11) / (ROLES[brain.role]?.chatter || .6);
   const lines = BIT_LINES[kind];
@@ -206,6 +206,7 @@ export function maybeBit(game, f, brain) {
 // Returns true while a bit owns the body. The caller must still run the normal
 // controller afterwards (for attacks and physics) but may skip pathing.
 export function playBit(f, brain, game, dt) {
+  if (game?.classic) return false;
   const bit = brain.bit;
   if (!bit) return false;
   const now = f.t || 0, age = now - bit.started, dur = bit.until - bit.started;
@@ -247,7 +248,7 @@ export function updateBrain(game, f, dt) {
     brain.steering.wall = -brain.steering.wall || 1;
     brain.steering.until = now + .6;
     brain.nudge = now + .5;
-    if (!brain.bit && game.socialMode !== true) {
+    if (!brain.bit && game.socialMode !== true && !game.classic) {
       // In combat, a stuck fighter is better served by backing off and having
       // a look; in the sandbox the moment is worth a little theatre.
       startBit(game, f, brain, situation === 'raid' ? 'flinch' : 'taunt');

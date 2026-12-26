@@ -3,39 +3,19 @@ import { SKINS } from "../Gameplay/HEROES/CHARACTERS/characters";
 import { createPrototypeScene } from "../game/prototypeScene";
 import type { PrototypeSceneHandle } from "../game/prototypeScene";
 
-// Главное меню — порт прототипа dummy_fury_prototype_v18: тёмно-серая сцена
-// (#202020) справа со столом, радио и танцующим NPC; левая панель, список
-// карт, правая панель, соцдок, модалка. Всё как в прототипе, включая
-// JS-геометрию списка карт и растрирование соцконок под пиксель-арт.
-// Единственное перенесённое из старого меню — промежуточный экран загрузки
-// по «Играть на карте»: быстрое затемнение, спиннер, осветление в игру.
-// Отличия от прототипа (ранее согласованы): NPC — случайный из всех скинов
-// игры (не три облегчённых), у Хоумлендера — верлет-плащ движка; вместо
-// пустых картинок-заглушек в окнах карт — живой кадр нижнего уровня арены
-// (captureLowerArena).
-
 type Props = {
   onStart: () => void;
-  onOpenChange?: (open: boolean) => void;
-  engine: {
-    captureLowerArena?: (dst: HTMLCanvasElement) => void;
-  } | null;
 };
 
-const MAP_DESC =
-  "Выходи на арену и устрой такой беспредел, чтобы трибуны взорвались от восторга! Зрители уже на местах, да и бойцы не прочь помять друг другу кабины, уф! Спокойно отсюда уже точно никто не уйдет. Кстати, между нами девочками, это первая карта в Dummy Fury, так что покажи всем, на что способен";
-// Как в прототипе: карточка показывает обрезанное описание, полный текст —
-// в подсказке и в правой панели.
-const CARD_DESC =
-  MAP_DESC.length > 118 ? MAP_DESC.slice(0, 118).trimEnd() + "…" : MAP_DESC;
+const MAP_DESC = "Пустая серая площадка и пол. Добавляй персонажей и наблюдай, как начинается бой.";
+const CARD_DESC = MAP_DESC;
 
-export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
+export default function MainMenu({ onStart }: Props) {
   const [playing, setPlaying] = useState(false);
   const [closing, setClosing] = useState(false);
   const [menuReturned, setMenuReturned] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [favorite, setFavorite] = useState(false);
-  const [socialOpen, setSocialOpen] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [launchVisible, setLaunchVisible] = useState(false);
   const [dots, setDots] = useState(1);
@@ -43,8 +23,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     return Array.from({ length: 10 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
   });
-  // Случайный NPC из всех персонажей игры (ранее согласовано; у Хоумлендера
-  // работает верлет-плащ движка, см. prototypeScene.ts).
   const [skin] = useState(() => SKINS[Math.floor(Math.random() * SKINS.length)]);
 
   const sceneCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -52,43 +30,19 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
   const mapListRef = useRef<HTMLElement | null>(null);
   const playPanelRef = useRef<HTMLElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
-  const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const socialDockRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeTimer = useRef<number | null>(null);
   const launchTimers = useRef<number[]>([]);
 
-  // Живая сцена прототипа: тёмно-серый фон, стол, радио и танцующий NPC.
   useEffect(() => {
-    onOpenChange?.(true);
     if (sceneCanvasRef.current) {
-      sceneRef.current = createPrototypeScene(sceneCanvasRef.current, { skin });
+      sceneRef.current = createPrototypeScene(sceneCanvasRef.current, { skin, dance: false });
     }
     return () => {
       sceneRef.current?.destroy();
       sceneRef.current = null;
-      onOpenChange?.(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skin]);
-
-  // Миниатюры карт: живой кадр нижнего уровня арены (16:9) в окно карточки
-  // и в превью справа. Без арены движка окно остаётся заглушкой прототипа.
-  useEffect(() => {
-    const capture = () => {
-      if (!engine?.captureLowerArena) return;
-      try {
-        if (thumbCanvasRef.current) engine.captureLowerArena(thumbCanvasRef.current);
-        if (previewCanvasRef.current) engine.captureLowerArena(previewCanvasRef.current);
-      } catch {
-        // Оставляем заглушку, как в прототипе.
-      }
-    };
-    capture();
-    const id = window.setInterval(capture, 250);
-    return () => window.clearInterval(id);
-  }, [engine]);
 
   // Модалка подсвечивает левую панель, как body.modal-open в прототипе.
   useEffect(() => {
@@ -117,7 +71,7 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     const backButton = backButtonRef.current;
     if (!mapList || !playPanel || !backButton) return;
     const syncMapCardGeometry = () => {
-      const sampleThumb = mapList.querySelector(".map-card:not(.locked) .map-card-thumb");
+      const sampleThumb = mapList.querySelector(".map-card .map-card-thumb");
       if (!sampleThumb) return;
       const thumbWidth = (sampleThumb as HTMLElement).getBoundingClientRect().width;
       if (thumbWidth < 1) return;
@@ -154,34 +108,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     return () => window.removeEventListener("resize", updateMapListLayout);
   }, []);
 
-  // Соцкнопки прототипа растрируются в 16×16 пиксельные канвасы — CSS
-  // растягивает их без сглаживания, как весь пиксель-арт сцены.
-  useEffect(() => {
-    const dock = socialDockRef.current;
-    if (!dock) return;
-    dock.querySelectorAll(".social-icon-button svg").forEach(svg => {
-      const source = svg.cloneNode(true) as SVGSVGElement;
-      source.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      source.setAttribute("width", "16");
-      source.setAttribute("height", "16");
-      const svgMarkup = new XMLSerializer().serializeToString(source);
-      const image = new Image();
-      image.onload = () => {
-        const pixelCanvas = document.createElement("canvas");
-        pixelCanvas.width = 16;
-        pixelCanvas.height = 16;
-        pixelCanvas.className = "social-pixel-icon";
-        pixelCanvas.setAttribute("aria-hidden", "true");
-        const context = pixelCanvas.getContext("2d");
-        if (!context) return;
-        context.imageSmoothingEnabled = false;
-        context.drawImage(image, 0, 0, 16, 16);
-        svg.replaceWith(pixelCanvas);
-      };
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
-    });
-  }, []);
-
   const closeMapSelection = () => {
     if (!playing) return;
     setClosing(true);
@@ -212,17 +138,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modalOpen, playing]);
 
-  // Соцплашки: ховер на десктопе, тап — на тачскрине, клик вне дока закрывает.
-  useEffect(() => {
-    const onDown = (event: PointerEvent) => {
-      if (socialDockRef.current && !socialDockRef.current.contains(event.target as Node)) {
-        setSocialOpen(null);
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, []);
-
   useEffect(() => {
     if (modalOpen) closeButtonRef.current?.focus();
   }, [modalOpen]);
@@ -238,17 +153,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
       window.setTimeout(() => setLaunchVisible(true), 30),
       window.setTimeout(onStart, 1000),
     ];
-  };
-
-  const socialEnter = (key: string) => (event: React.PointerEvent) => {
-    if (event.pointerType === "mouse") setSocialOpen(key);
-  };
-  const socialLeave = (event: React.PointerEvent) => {
-    if (event.pointerType === "mouse") setSocialOpen(null);
-  };
-  const socialFocusIn = (key: string) => () => setSocialOpen(key);
-  const socialFocusOut = (event: React.FocusEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node)) setSocialOpen(null);
   };
 
   const stageClass = `menu-stage${playing ? " playing" : ""}${closing ? " closing" : ""}${menuReturned ? " menu-returned" : ""}${launching ? " launching" : ""}`;
@@ -273,39 +177,17 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
 
         <section className="map-list" ref={mapListRef} aria-label="Выбор карты">
           <article className="map-card">
-            <div className="map-card-thumb" aria-hidden="true">
-              <canvas ref={thumbCanvasRef} className="map-thumb-canvas" width={320} height={180} />
-            </div>
+            <div className="map-card-thumb" aria-hidden="true" />
             <div className="map-card-copy">
-              <h2 className="map-card-title">Арена</h2>
+              <h2 className="map-card-title">Классика</h2>
               <p className="map-card-desc" title={MAP_DESC}>{CARD_DESC}</p>
-            </div>
-          </article>
-          <article className="map-card locked" aria-label="Скоро">
-            <div className="map-card-thumb" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="25" height="25" fill="none"><rect x="5" y="10" width="14" height="11" stroke="currentColor" strokeWidth="1.7" /><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.7" /></svg>
-            </div>
-            <div className="map-card-copy">
-              <h2 className="map-card-title">Скоро...</h2>
-              <p className="map-card-desc">Мы пока работаем над этой штукой, так что следи за анонсами в нашем канале или приходи позже</p>
-            </div>
-          </article>
-          <article className="map-card locked" aria-label="В разработке">
-            <div className="map-card-thumb" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="25" height="25" fill="none"><rect x="5" y="10" width="14" height="11" stroke="currentColor" strokeWidth="1.7" /><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.7" /></svg>
-            </div>
-            <div className="map-card-copy">
-              <h2 className="map-card-title">В Разработке!!!</h2>
-              <p className="map-card-desc">Мы пока работаем над этой штукой, так что следи за анонсами в нашем канале или приходи позже</p>
             </div>
           </article>
         </section>
 
         <aside className="play-panel" ref={playPanelRef} aria-label="Выбранная карта">
-          <div className="map-preview" role="img" aria-label="Бесконечно прокручивающийся вид арены">
-            <canvas ref={previewCanvasRef} className="map-preview-canvas" width={480} height={270} />
-          </div>
-          <h2 className="selected-map-title">Арена</h2>
+          <div className="map-preview" aria-hidden="true" />
+          <h2 className="selected-map-title">Классика</h2>
           <a className="map-author" href="#" onClick={event => event.preventDefault()}>
             от PIBS
             <svg viewBox="0 0 16 16" width="15" height="15" aria-label="Подтверждённый автор" role="img"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m4.5 8.1 2.2 2.1 4.7-4.7" fill="none" stroke="#202020" strokeWidth="1.6" strokeLinecap="square" strokeLinejoin="miter" /></svg>
@@ -323,34 +205,6 @@ export default function MainMenu({ onStart, onOpenChange, engine }: Props) {
         </aside>
 
         <div className="session-id">ID: {sessionId}</div>
-
-        <div className="social-dock" ref={socialDockRef} aria-label="Социальные сети">
-          <div className={`social-item social-tiktok${socialOpen === "tiktok" ? " is-open" : ""}`}
-            onPointerEnter={socialEnter("tiktok")} onPointerLeave={socialLeave}
-            onFocus={socialFocusIn("tiktok")} onBlur={socialFocusOut}>
-            <span className="social-label" aria-hidden="true">Узнать больше об акции</span>
-            <button className="social-icon-button" type="button" aria-label="TikTok: узнать больше об акции"
-              aria-expanded={socialOpen === "tiktok"} onClick={() => setSocialOpen("tiktok")}>
-              <svg viewBox="0 0 16 16" role="img" aria-hidden="true" shapeRendering="crispEdges">
-                <path fill="#25F4EE" d="M9 1h4v2h1v2h2v3h-3V6h-2v6h-2v2H7v1H4v-1H2v-3h2v-1h2v1h1v-1h2V1z" />
-                <path fill="#FE2C55" d="M8 1h4v2h1v2h2v3h-3V6h-2v6h-2v2H6v1H3v-1H1v-3h2v-1h2v1h1v-1h2V1z" />
-                <path fill="#FFFFFF" d="M9 1h2v2h1v2h2v2h-3V6h-2v6H7v2H5v1H3v-3h2v-1h2v-1h2V1z" />
-              </svg>
-            </button>
-          </div>
-          <div className={`social-item social-telegram${socialOpen === "telegram" ? " is-open" : ""}`}
-            onPointerEnter={socialEnter("telegram")} onPointerLeave={socialLeave}
-            onFocus={socialFocusIn("telegram")} onBlur={socialFocusOut}>
-            <span className="social-label" aria-hidden="true">Узнать больше об акции</span>
-            <button className="social-icon-button" type="button" aria-label="Telegram: узнать больше об акции"
-              aria-expanded={socialOpen === "telegram"} onClick={() => setSocialOpen("telegram")}>
-              <svg viewBox="0 0 16 16" role="img" aria-hidden="true" shapeRendering="crispEdges">
-                <path fill="#FFFFFF" d="M1 7 15 1 12 15 9 12 7 14 6 11 5 9 2 8 1 7Zm5 1 1 3 2-3 3-4-6 4Z" />
-                <path fill="#BFEAFF" d="M6 8 12 4 8 9 7 11 6 8Z" />
-              </svg>
-            </button>
-          </div>
-        </div>
       </main>
 
       <button className="back-button" ref={backButtonRef} type="button" aria-label="Назад" onClick={closeMapSelection}>

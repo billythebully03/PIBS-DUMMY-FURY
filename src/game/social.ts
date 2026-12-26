@@ -247,6 +247,10 @@ function witnessesMisconduct(game,source,victim,severity=1){
   }
 }
 export function noticeSocialHit(game,victim,attacker){
+  if(game.classic){
+    if(validTarget(game,victim,attacker)&&usable(victim)&&game.fighters.includes(attacker))victim.combatTarget=attacker;
+    return;
+  }
   if(!game.socialMode||!validTarget(game,victim,attacker)||!usable(victim))return;
   // An argument's preliminary shoves, including one possible reply, are a
   // bounded exchange rather than an immediate fight. Decide the reply only
